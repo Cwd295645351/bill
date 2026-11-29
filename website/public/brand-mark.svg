@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="记亿由薪">
+  <defs>
+    <linearGradient id="mark-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2a8a72"/>
+      <stop offset="100%" stop-color="#195949"/>
+    </linearGradient>
+    <linearGradient id="page" x1="20" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f3f7f5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 圆角底 -->
+  <rect width="64" height="64" rx="16" fill="url(#mark-bg)"/>
+
+  <!-- 账本本体 -->
+  <rect x="15" y="15" width="34" height="34" rx="6" fill="url(#page)"/>
+  <!-- 装订边 -->
+  <path d="M15 21h7a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2h-7V21z" fill="#d8ebe4"/>
+  <circle cx="18.5" cy="27" r="1.2" fill="#1f6f5b" opacity="0.35"/>
+  <circle cx="18.5" cy="32" r="1.2" fill="#1f6f5b" opacity="0.35"/>
+  <circle cx="18.5" cy="37" r="1.2" fill="#1f6f5b" opacity="0.35"/>
+
+  <!-- 账目线条 -->
+  <rect x="28" y="24" width="16" height="2.4" rx="1.2" fill="#1f6f5b"/>
+  <rect x="28" y="30.5" width="12" height="2.4" rx="1.2" fill="#1f6f5b" opacity="0.55"/>
+  <rect x="28" y="37" width="14" height="2.4" rx="1.2" fill="#1f6f5b" opacity="0.35"/>
+
+  <!-- 右上角确认点：记清楚 -->
+  <circle cx="45" cy="20" r="6" fill="#1f6f5b"/>
+  <path d="M42.4 20.1l1.8 1.8 3.4-3.6" fill="none" stroke="#fffcf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

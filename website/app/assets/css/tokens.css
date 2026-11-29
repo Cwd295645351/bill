@@ -1,0 +1,48 @@
+/* 品牌 Design Token：对齐 frontend ledger 纸面色 / 墨色 / 主色语义 */
+:root {
+  --color-paper: #f6f5f2;
+  --color-surface: #fffcf8;
+  --color-ink: #1f2430;
+  --color-muted: #6b7280;
+  --color-faint: #9aa193;
+  --color-line: #eceae4;
+  --color-accent: #1f6f5b;
+  --color-accent-soft: #e7f3ef;
+  --color-accent-dark: #195949;
+
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-body: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.75rem;
+  --text-hero: clamp(2.25rem, 5vw, 3.5rem);
+
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.7;
+  --leading-relaxed: 1.85;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-9: 6rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-soft: 0 12px 40px rgba(31, 36, 48, 0.06);
+  --container: min(1120px, calc(100% - 2.5rem));
+  --header-h: 4rem;
+  --touch-min: 44px;
+}

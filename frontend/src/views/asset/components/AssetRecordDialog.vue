@@ -118,7 +118,7 @@ defineExpose({ open: recordsApi.open })
   th,
   td {
     padding: 8px 0;
-    border-bottom: 1px solid #f2f2f2;
+    border-bottom: 1px solid var(--ledger-line);
     text-align: left;
   }
 
@@ -136,16 +136,16 @@ defineExpose({ open: recordsApi.open })
   border: none;
   padding: 0;
   background: transparent;
-  color: rgb(64, 158, 255);
+  color: var(--ledger-accent);
   font-size: 14px;
   cursor: pointer;
 
   &.danger {
-    color: rgb(247, 79, 79);
+    color: var(--ledger-expense);
   }
 
   &:disabled {
-    color: #c0c4cc;
+    color: #c4c1b8;
     cursor: not-allowed;
   }
 }
@@ -157,16 +157,16 @@ defineExpose({ open: recordsApi.open })
   gap: 8px;
   margin: 12px 0 4px;
   font-size: 13px;
-  color: #606266;
+  color: var(--ledger-muted);
 }
 
 .hint {
   font-size: 12px;
-  color: #909399;
+  color: var(--ledger-faint);
   margin-top: 4px;
 
   &.error {
-    color: rgb(247, 79, 79);
+    color: var(--ledger-expense);
   }
 }
 </style>

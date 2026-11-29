@@ -48,7 +48,7 @@ const cards = computed(() => order.map((name) => {
   const ytd = row?.yearChange
   return {
     name,
-    color: ASSET_COLORS[name] || '#4285f4',
+    color: ASSET_COLORS[name] || '#1f6f5b',
     current: current == null ? '—' : (name === '总净资产' ? signedText(current, view.hideAmount) : moneyText(current, view.hideAmount)),
     change: current == null ? '—' : deltaText(ytd, view.hideAmount),
     cls: changeClass(name === '总负债' && ytd != null ? -Number(ytd) : ytd),

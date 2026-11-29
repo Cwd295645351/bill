@@ -153,8 +153,8 @@ defineExpose({ reload, reset: reload })
   &__bg {
     position: relative;
     overflow: hidden;
-    border-radius: 6px;
-    background: #f0f2f5;
+    border-radius: 8px;
+    background: var(--ledger-paper, #f6f5f2);
   }
   &__bg-img {
     width: 100%;
@@ -183,8 +183,8 @@ defineExpose({ reload, reset: reload })
     margin-top: 10px;
     height: 40px;
     border-radius: 20px;
-    background: #f2f3f5;
-    border: 1px solid #e5e6eb;
+    background: var(--ledger-paper, #f6f5f2);
+    border: 1px solid var(--ledger-line, #eceae4);
     overflow: hidden;
   }
   &__track-fill {
@@ -192,7 +192,7 @@ defineExpose({ reload, reset: reload })
     left: 0;
     top: 0;
     bottom: 0;
-    background: rgba(64, 158, 255, 0.2);
+    background: rgba(31, 111, 91, 0.18);
   }
   &__knob {
     position: absolute;
@@ -200,18 +200,17 @@ defineExpose({ reload, reset: reload })
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: #409eff;
+    background: var(--ledger-accent, #1f6f5b);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: grab;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
     &.ok {
-      background: #67c23a;
+      background: var(--ledger-income, #1f7a4d);
     }
     &.fail {
-      background: #f56c6c;
+      background: var(--ledger-expense, #c2413a);
     }
   }
   &__hint {
@@ -220,13 +219,13 @@ defineExpose({ reload, reset: reload })
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #909399;
+    color: var(--ledger-muted, #6b7280);
     font-size: 13px;
     pointer-events: none;
   }
   &__error {
     margin: 6px 0 0;
-    color: #f56c6c;
+    color: var(--ledger-expense, #c2413a);
     font-size: 12px;
   }
 }

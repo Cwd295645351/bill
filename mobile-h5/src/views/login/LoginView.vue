@@ -45,7 +45,7 @@
         </template>
       </div>
       <div class="login__actions">
-        <van-button round block type="primary" native-type="submit" color="#4285F4" :loading="loading">
+        <van-button round block type="primary" native-type="submit" color="#1f6f5b" :loading="loading">
           {{ mode === 'register' ? '注册' : '登录' }}
         </van-button>
       </div>
@@ -256,7 +256,7 @@ onMounted(loadConfig)
 .login__title {
   font-size: 28px;
   font-weight: 600;
-  color: #4285f4;
+  color: #1f6f5b;
 }
 .login__sub {
   margin-top: 8px;
@@ -270,7 +270,7 @@ onMounted(loadConfig)
   padding: 0;
   border: 0;
   background: transparent;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 14px;
 }
 .login__actions {
@@ -278,7 +278,7 @@ onMounted(loadConfig)
 }
 .login__error {
   margin: 16px 28px 0;
-  color: #ee0a24;
+  color: #c2413a;
   font-size: 13px;
 }
 .login__captcha-title {

@@ -9,7 +9,7 @@
       <div v-for="item in members" :key="item.id" class="a-arow">
         <span class="grow">{{ item.name }}</span>
         <button type="button" class="a-link" style="margin:0 10px 0 0" @click="openRename(item)">改名</button>
-        <button type="button" class="a-link" style="margin:0;color:#f74f4f" @click="pending = item">隐藏</button>
+        <button type="button" class="a-link" style="margin:0;color:#c2413a" @click="pending = item">隐藏</button>
       </div>
     </div>
     <div class="a-hint">隐藏后名字离开名单，名下资产仍算在「全部」里，家庭合计不变。这名单和记账成员不是同一份。这里不列出已隐藏成员，也不能恢复。</div>

@@ -9,23 +9,27 @@
 .summary-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  gap: 16rpx;
   width: 100%;
   margin-bottom: 20rpx;
 }
 
 .invite {
   height: 56rpx;
-  margin-right: 12rpx;
-  padding: 0 20rpx;
-  color: #4285f4;
+  min-width: 220rpx;
+  margin-right: 0;
+  padding: 0 28rpx;
+  color: #1f6f5b;
   font-size: 24rpx;
   line-height: 56rpx;
+  text-align: center;
   background: rgba(255, 255, 255, 0.92);
   border-radius: 28rpx;
 }
 
 .search {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -46,8 +50,8 @@
   width: 104rpx;
   height: 104rpx;
   border-radius: 52rpx;
-  background: #4285f4;
-  box-shadow: 0 8rpx 24rpx rgba(66, 133, 244, 0.4);
+  background: #1f6f5b;
+  box-shadow: 0 8rpx 24rpx rgba(31, 111, 91, 0.28);
 }
 
 .summary {
@@ -57,7 +61,7 @@
   padding: 20rpx 24rpx 24rpx;
   border-radius: 16rpx;
   color: #333;
-  background: linear-gradient(135deg, #dcf8f9, #8eb6f8);
+  background: linear-gradient(135deg, #e7f3ef, #bcd4ce);
 }
 
 .item {
@@ -92,7 +96,7 @@
 }
 
 .type.on {
-  color: #4285f4;
+  color: #1f6f5b;
   font-weight: 600;
 }
 
@@ -111,7 +115,7 @@
 
 .sum .cost,
 .money.cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 
 .row {
@@ -125,7 +129,7 @@
 }
 
 .row.mine {
-  box-shadow: inset 6rpx 0 0 #4285f4;
+  box-shadow: inset 6rpx 0 0 #1f6f5b;
 }
 
 .title {
@@ -138,10 +142,10 @@
   flex-shrink: 0;
   margin-left: 12rpx;
   padding: 0 10rpx;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 20rpx;
   line-height: 32rpx;
-  background: #e8f0fe;
+  background: #e7f3ef;
   border-radius: 8rpx;
 }
 
@@ -153,7 +157,7 @@
 
 .photo-entry {
   margin-top: 8rpx;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 24rpx;
 }
 
@@ -171,7 +175,7 @@
   justify-content: center;
   margin-bottom: 12rpx;
   color: #fff;
-  background: #f74f4f;
+  background: #c2413a;
   border-radius: 12rpx;
 }
 
@@ -209,7 +213,7 @@
 .member-name .tag {
   margin-left: 12rpx;
   font-size: 22rpx;
-  color: #4285f4;
+  color: #1f6f5b;
 }
 .members-close {
   margin: 24rpx 32rpx 0;

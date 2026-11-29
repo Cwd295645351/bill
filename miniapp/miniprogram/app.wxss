@@ -1,7 +1,33 @@
+/* 清账主题：与 Web、H5 同一套松绿变量 */
 page {
+  --ledger-paper: #f6f5f2;
+  --ledger-surface: #fffcf8;
+  --ledger-ink: #1f2430;
+  --ledger-muted: #6b7280;
+  --ledger-faint: #9aa193;
+  --ledger-line: #eceae4;
+  --ledger-accent: #1f6f5b;
+  --ledger-accent-soft: #e7f3ef;
+  --ledger-income: #1f7a4d;
+  --ledger-expense: #c2413a;
+  --ledger-amber: #c4893a;
+
+  --button-primary-background-color: #1f6f5b;
+  --button-primary-border-color: #1f6f5b;
+  --button-primary-color: #fff;
+  --tabs-bottom-bar-color: #1f6f5b;
+  --tabs-default-color: #6b7280;
+  --dialog-confirm-button-text-color: #1f6f5b;
+  --checkbox-checked-icon-color: #1f6f5b;
+  --radio-checked-icon-color: #1f6f5b;
+  --switch-on-background-color: #1f6f5b;
+  --slider-active-background-color: #1f6f5b;
+  --calendar-selected-day-background-color: #1f6f5b;
+  --picker-confirm-action-color: #1f6f5b;
+
   height: 100%;
-  background: #f5f6f8;
-  color: #333;
+  background: #f6f5f2;
+  color: #1f2430;
   font-size: 28rpx;
   box-sizing: border-box;
 }
@@ -25,9 +51,9 @@ button::after {
 }
 
 .cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 
 .income {
-  color: #18a356;
+  color: #1f7a4d;
 }

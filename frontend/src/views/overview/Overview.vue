@@ -117,8 +117,9 @@
 <script setup lang="ts">
 import { useOverview } from './hooks/use-overview'
 import { useTypeChart } from './hooks/use-type-chart'
-const colorOptions = ['#afd8ff', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc']
-const { perYearCostDatas } = useOverview({ colorOptions })
+const chartColors = ['#1f6f5b', '#c4893a', '#c2413a', '#3d8b74', '#6b7280', '#8a6a3b', '#4d6b62', '#1f7a4d', '#9b6b4a']
+const rowTints = ['#e7f3ef', '#f8f1e6', '#f8eeec', '#eef6f2', '#f3f4f6', '#f6f1ea', '#eef2f0', '#e8f5ee', '#f6f0ea']
+const { perYearCostDatas } = useOverview({ colorOptions: chartColors })
 const {
   quantityRules,
   belongCondition,
@@ -136,16 +137,16 @@ const {
   currentCategory,
   currentCategoryTotal,
   chartCount,
-} = useTypeChart({ colorOptions })
+} = useTypeChart({ colorOptions: chartColors })
 /** 金额单独一行，保留两位小数 */
 const moneyText = (value: number) => Number(value || 0).toFixed(2)
 
 /** 表格行背景色匹配年度折线/柱状图色彩 */
 const getRowStyle = ({ rowIndex }: { rowIndex: number }) => {
-  if (colorOptions[rowIndex]) {
+  if (rowTints[rowIndex]) {
     return {
-      backgroundColor: colorOptions[rowIndex],
-      '--el-table-tr-bg-color': colorOptions[rowIndex],
+      backgroundColor: rowTints[rowIndex],
+      '--el-table-tr-bg-color': rowTints[rowIndex],
     }
   }
   return {}
@@ -156,63 +157,67 @@ const getRowStyle = ({ rowIndex }: { rowIndex: number }) => {
   flex: 1;
   min-height: 0;
   width: 100%;
-  background-color: #fafafa;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
   display: flex;
   align-items: center;
   padding: 20px;
   .color-red {
-    color: rgb(247, 79, 79);
+    color: var(--ledger-expense);
   }
   .color-green {
-    color: #18a356;
+    color: var(--ledger-income);
   }
   .belong-user-module {
-    width: 240px;
+    width: 260px;
     height: 100%;
-    margin-right: 10px;
-    border-radius: 8px;
-    box-shadow: 1px 1px 5px #ddd;
-    background-color: #fff;
-    padding: 20px;
+    margin-right: 16px;
+    border: 1px solid var(--ledger-line);
+    border-radius: 12px;
+    background: var(--ledger-surface);
+    padding: 18px 18px 14px;
     display: flex;
     flex-direction: column;
     .title {
-      font-size: 26px;
-      font-weight: bold;
-      text-align: center;
-      // height: 30px;
-      // line-height: 30px;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
+      color: var(--ledger-ink);
+      font-size: 20px;
+      font-weight: 600;
     }
     .total-context {
-      padding-bottom: 10px;
-      border-top: 1px solid #ddd;
-      border-bottom: 1px solid #ddd;
+      padding-bottom: 8px;
+      border-top: 1px solid var(--ledger-line);
+      border-bottom: 1px solid var(--ledger-line);
       .metric {
-        padding-top: 10px;
+        padding-top: 12px;
       }
     }
     .metric-label {
+      color: var(--ledger-muted);
       font-size: 16px;
-      line-height: 22px;
-      color: #666;
+      line-height: 18px;
     }
     .metric-value {
-      font-size: 22px;
-      line-height: 28px;
-      font-weight: 600;
+      margin-top: 2px;
+      font-size: 26px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
     }
     .detail {
       flex: 1;
       min-height: 0;
+      overflow: auto;
       .detail-item {
-        border-bottom: 1px dotted #ccc;
-        padding-bottom: 6px;
+        border-bottom: 1px solid var(--ledger-line);
+        padding-bottom: 8px;
       }
     }
     .add-data-container {
       width: 100%;
-      border-top: 1px solid #ddd;
+      border-top: 1px solid var(--ledger-line);
+      padding-top: 12px;
       :deep(.el-form-item) {
         margin-bottom: 10px;
       }
@@ -227,21 +232,22 @@ const getRowStyle = ({ rowIndex }: { rowIndex: number }) => {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+        color: var(--ledger-ink);
       }
       .income-note,
       .effective-list {
         width: 100%;
-        font-size: 13px;
+        font-size: 12px;
         line-height: 20px;
-        color: #666;
+        color: var(--ledger-muted);
       }
       .settlement-lines {
         padding-top: 4px;
       }
       .settlement-line {
-        font-size: 16px;
-        line-height: 26px;
-        color: #333;
+        font-size: 14px;
+        line-height: 24px;
+        color: var(--ledger-ink);
       }
     }
   }
@@ -256,51 +262,52 @@ const getRowStyle = ({ rowIndex }: { rowIndex: number }) => {
       box-sizing: border-box;
     }
     .per-year-container {
-      background-color: #fff;
-      box-shadow: 1px 1px 5px #ddd;
-      border-radius: 8px;
+      background: var(--ledger-surface);
+      border: 1px solid var(--ledger-line);
+      border-radius: 12px;
       width: 100%;
       height: 572px;
-      padding: 10px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       .per-year-chart {
         flex: 1;
         min-height: 0;
         width: 100%;
-        margin-bottom: 20px;
+        margin-bottom: 16px;
       }
       .per-year-table {
         width: 100%;
         height: 194px;
-        font-size: 16px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
         .bold {
-          font-weight: bold;
+          font-weight: 650;
         }
         :deep(.el-table__cell) {
-          font-size: 16px;
-          color: #333;
+          font-size: 14px;
+          color: var(--ledger-ink);
           padding: 4px 0;
         }
         :deep(th.el-table__cell) {
-          color: #333;
-          font-weight: bold;
+          color: var(--ledger-muted);
+          font-weight: 600;
         }
       }
     }
     .belong-type-container {
-      margin-top: 10px;
+      margin-top: 14px;
       width: 100%;
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-auto-rows: 393px;
-      gap: 10px;
+      gap: 14px;
       .belong-type-chart {
-        background-color: #fff;
+        background: var(--ledger-surface);
+        border: 1px solid var(--ledger-line);
+        border-radius: 12px;
         min-width: 0;
         height: 100%;
-        box-shadow: 1px 1px 5px #ddd;
-        border-radius: 8px;
       }
     }
   }

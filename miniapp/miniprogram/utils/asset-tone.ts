@@ -1,7 +1,7 @@
 /** 资产涨跌色。与移动端 H5 使用同一套色值。 */
 
-export const TONE_UP = '#18a356'
-export const TONE_DOWN = '#f74f4f'
+export const TONE_UP = '#1f7a4d'
+export const TONE_DOWN = '#c2413a'
 export const TONE_FLAT = '#999999'
 
 export type Tone = 'up' | 'down' | 'flat'

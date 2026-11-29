@@ -62,7 +62,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
     span {
       font-size: 16px;
-      color: #666;
+      color: var(--ledger-muted);
     }
 
     button {
@@ -73,7 +73,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
   .month-note {
     margin-bottom: 10px;
     font-size: 12px;
-    color: #888;
+    color: var(--ledger-faint);
   }
 
   .month-grid {
@@ -105,7 +105,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     .meta {
       margin-top: 4px;
       font-size: 16px;
-      color: #888;
+      color: var(--ledger-faint);
       line-height: 1.4;
     }
 

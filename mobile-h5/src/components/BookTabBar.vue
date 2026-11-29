@@ -4,8 +4,8 @@
     fixed
     placeholder
     safe-area-inset-bottom
-    active-color="#4285F4"
-    inactive-color="#999999"
+    active-color="#1f6f5b"
+    inactive-color="#9aa193"
     :before-change="beforeChange"
   >
     <van-tabbar-item name="detail" icon="orders-o">记账</van-tabbar-item>

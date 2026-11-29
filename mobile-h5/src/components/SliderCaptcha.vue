@@ -136,7 +136,7 @@ defineExpose({ reload })
 .sc__puzzle { position: absolute; left: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
 .sc__refresh { position: absolute; top: 6px; right: 6px; border: 0; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; }
 .sc__track { position: relative; margin-top: 10px; height: 40px; border-radius: 20px; background: #f2f3f5; border: 1px solid #ebedf0; overflow: hidden; }
-.sc__fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(66,133,244,.2); }
+.sc__fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(31, 111, 91, 0.18); }
 .sc__knob {
   position: absolute;
   top: 2px;
@@ -144,7 +144,7 @@ defineExpose({ reload })
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #4285f4;
+  background: #1f6f5b;
   color: #fff;
   display: flex;
   align-items: center;
@@ -164,8 +164,8 @@ defineExpose({ reload })
   line-height: 31px;
   text-align: center;
 }
-.sc__knob.ok { background: #07c160; }
-.sc__knob.fail { background: #ee0a24; }
+.sc__knob.ok { background: #1f7a4d; }
+.sc__knob.fail { background: #c2413a; }
 .sc__hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #969799; font-size: 13px; pointer-events: none; }
-.sc__error { margin: 8px 0 0; color: #ee0a24; font-size: 12px; }
+.sc__error { margin: 8px 0 0; color: #c2413a; font-size: 12px; }
 </style>

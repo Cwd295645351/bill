@@ -83,9 +83,8 @@ const onRename = async (member: AssetMember, name: string) => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #fafafa;
-  color: #333;
-  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
 
   .subbar {
     display: flex;
@@ -93,8 +92,8 @@ const onRename = async (member: AssetMember, name: string) => {
     justify-content: space-between;
     padding: 0 20px;
     height: 48px;
-    background: #fff;
-    border-bottom: 1px solid #eee;
+    background: var(--ledger-surface);
+    border-bottom: 1px solid var(--ledger-line);
 
     .members,
     .tabs {
@@ -114,12 +113,13 @@ const onRename = async (member: AssetMember, name: string) => {
       border-radius: 0;
       background: transparent;
       cursor: pointer;
-      color: #333;
+      color: var(--ledger-muted);
       font-size: 14px;
 
       &.active {
-        color: rgb(111, 197, 255);
-        box-shadow: inset 0 -3px 0 rgb(111, 197, 255);
+        color: var(--ledger-ink);
+        font-weight: 600;
+        box-shadow: inset 0 -2px 0 var(--ledger-accent);
       }
     }
   }
@@ -127,7 +127,7 @@ const onRename = async (member: AssetMember, name: string) => {
   .page {
     flex: 1;
     min-height: 0;
-    padding: 16px 20px 28px;
+    padding: 20px;
     overflow: auto;
 
     &.fill {

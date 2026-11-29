@@ -5,10 +5,10 @@ import { guardPage } from '../../../utils/auth'
 import { moneyText } from '../../../utils/asset-format'
 
 const KEYS = [
-  { key: 'living', name: '活钱', color: '#5b8ff9', insurance: false },
-  { key: 'steady', name: '稳健', color: '#5ad8a6', insurance: false },
-  { key: 'longterm', name: '长期', color: '#f6bd16', insurance: false },
-  { key: 'insurance', name: '保险', color: '#b37feb', insurance: true }
+  { key: 'living', name: '活钱', color: '#1f6f5b', insurance: false },
+  { key: 'steady', name: '稳健', color: '#3d8b74', insurance: false },
+  { key: 'longterm', name: '长期', color: '#c4893a', insurance: false },
+  { key: 'insurance', name: '保险', color: '#6b7280', insurance: true }
 ]
 
 function blocksOf(assets: any[], hidden: boolean) {

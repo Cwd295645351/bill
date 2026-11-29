@@ -9,13 +9,13 @@ const echarts = require('../../components/ec-canvas/echarts')
 
 const KEYS = ['总资产', '总净资产', '流动资金', '投资理财', '固定资产', '应收款', '总负债']
 const COLORS: Record<string, string> = {
-  总资产: '#4285f4',
-  总净资产: '#18a356',
-  流动资金: '#5b8ff9',
-  投资理财: '#5ad8a6',
-  固定资产: '#f6bd16',
-  应收款: '#6dc8ec',
-  总负债: '#f74f4f'
+  总资产: '#3d8b74',
+  总净资产: '#1f7a4d',
+  流动资金: '#1f6f5b',
+  投资理财: '#c4893a',
+  固定资产: '#8a6a3b',
+  应收款: '#4d6b62',
+  总负债: '#c2413a'
 }
 
 type MonthRow = { name: string; values: (number | null)[]; color: string; highlight: number }
@@ -83,7 +83,7 @@ function barOption(row: MonthRow, hidden: boolean) {
         fontSize: 10,
         interval: 0,
         formatter: (label: string) => (Number(label) === row.highlight ? `{now|${label}}` : label),
-        rich: { now: { color: '#4285f4', fontWeight: 600, fontSize: 10 } }
+        rich: { now: { color: '#1f6f5b', fontWeight: 600, fontSize: 10 } }
       }
     },
     yAxis: {
@@ -102,7 +102,7 @@ function barOption(row: MonthRow, hidden: boolean) {
         itemStyle: {
           color: row.color,
           borderRadius: value != null && value < 0 ? [0, 0, 3, 3] : [3, 3, 0, 0],
-          borderColor: index + 1 === row.highlight && value != null ? '#1d4f91' : 'transparent',
+          borderColor: index + 1 === row.highlight && value != null ? '#195949' : 'transparent',
           borderWidth: index + 1 === row.highlight && value != null ? 1.5 : 0
         }
       }))
@@ -164,7 +164,7 @@ Page({
       return {
         name,
         values: ((row.monthlyData || []) as (number | null)[]).slice(0, limit),
-        color: COLORS[name] || '#4285f4',
+        color: COLORS[name] || '#1f6f5b',
         highlight: limit
       }
     })

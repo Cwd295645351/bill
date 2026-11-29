@@ -9,19 +9,19 @@ import type { SankeyData, SankeyNode } from '../type'
 export type SankeyMode = 'amount' | 'ratio' | 'hidden'
 
 const TYPE_COLOR: Record<string, string> = {
-  流动资金: '#409eff',
-  固定资产: '#91cc75',
-  投资理财: '#fac858',
-  应收款: '#73c0de',
-  负债: '#f74f4f',
-  净资产: '#18a356',
-  总资产: '#5b8ff9',
+  流动资金: '#1f6f5b',
+  固定资产: '#8a6a3b',
+  投资理财: '#c4893a',
+  应收款: '#4d6b62',
+  负债: '#c2413a',
+  净资产: '#1f7a4d',
+  总资产: '#3d8b74',
 }
 
-const CHANNEL_COLOR = '#67c23a'
-const CYCLE_COLOR = '#909399'
+const CHANNEL_COLOR = '#3d8b74'
+const CYCLE_COLOR = '#6b7280'
 
-const MEMBER_COLORS = ['#409eff', '#e6a23c', '#67c23a', '#909399', '#b37feb']
+const MEMBER_COLORS = ['#1f6f5b', '#c4893a', '#3d8b74', '#6b7280', '#8a6a3b']
 
 /** 构成图用 ECharts 桑基图。标注在前端切换，数字仍是实际金额 */
 export const useSankey = (memberId: Ref<string>, memberNames: Ref<{ id: string; name: string }[]>) => {
@@ -53,7 +53,7 @@ export const useSankey = (memberId: Ref<string>, memberNames: Ref<{ id: string; 
     if (TYPE_COLOR[node.name]) return TYPE_COLOR[node.name]
     const parentId = data.value.links.find((link) => link.target === node.id)?.source
     const parent = nodes.find((item) => item.id === parentId)
-    return TYPE_COLOR[parent?.name || ''] || '#409eff'
+    return TYPE_COLOR[parent?.name || ''] || '#1f6f5b'
   }
 
   const displayName = (node: SankeyNode) => {
@@ -116,7 +116,7 @@ export const useSankey = (memberId: Ref<string>, memberNames: Ref<{ id: string; 
                 itemStyle: { color: nodeColor(node, nodes) },
                 label: {
                   formatter: `${badge}${title}${detail}${valueText}`,
-                  color: '#333',
+                  color: '#1f2430',
                   fontSize: 16,
                   rich: {
                     badge: {

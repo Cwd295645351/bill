@@ -7,12 +7,12 @@ import { changeShort, moneyText, shortText, toneClass } from '../../../utils/ass
 const echarts = require('../../components/ec-canvas/echarts')
 
 const COLORS: Record<string, string> = {
-  liquid: '#5b8ff9',
-  invest: '#5ad8a6',
-  fixed: '#f6bd16',
-  receivable: '#6dc8ec',
-  liability: '#f08bb4',
-  net: '#4285f4'
+  liquid: '#1f6f5b',
+  invest: '#c4893a',
+  fixed: '#8a6a3b',
+  receivable: '#4d6b62',
+  liability: '#c2413a',
+  net: '#1f7a4d'
 }
 
 function monthText(date = new Date()) {
@@ -146,7 +146,7 @@ Page({
           fontSize: 10,
           hideOverlap: true,
           formatter: (label: string) => (label === picked ? `{now|${shortAxis(label)}}` : shortAxis(label)),
-          rich: { now: { color: '#4285f4', fontWeight: 600, fontSize: 10 } }
+          rich: { now: { color: '#1f6f5b', fontWeight: 600, fontSize: 10 } }
         }
       },
       yAxis: {
@@ -170,7 +170,7 @@ Page({
         connectNulls: false,
         showSymbol: false,
         symbol: 'none',
-        color: COLORS[item.key] || '#4285f4',
+        color: COLORS[item.key] || '#1f6f5b',
         lineStyle: { width: 1.5 },
         data: item.values,
         markLine: index === 0 && picked ? {
@@ -178,7 +178,7 @@ Page({
           symbol: 'none',
           animation: false,
           label: { show: false },
-          lineStyle: { color: '#c5d4ea', type: 'dashed' },
+          lineStyle: { color: '#d2e2de', type: 'dashed' },
           data: [{ xAxis: picked }]
         } : undefined
       }))
@@ -263,7 +263,7 @@ Page({
       legend: (res.data?.legend || []).map((item: any) => ({
         key: item.key,
         name: (res.data.series || []).find((series: any) => series.key === item.key)?.name || item.key,
-        color: COLORS[item.key] || '#4285f4',
+        color: COLORS[item.key] || '#1f6f5b',
         lastText: item.last == null ? '—' : moneyText(item.last, hidden),
         deltaText: changeShort(item.delta, hidden),
         cls: toneClass(item.delta, false)

@@ -26,7 +26,7 @@
 
 .switch-link {
   margin-left: 8rpx;
-  color: #4285f4;
+  color: #1f6f5b;
 }
 
 .btn {

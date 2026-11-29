@@ -163,8 +163,8 @@ Page({
         axisLabel: { color: '#999', fontSize: 10, formatter: (value: number) => shortText(value, hidden) }
       },
       series: [
-        { name: '账户资产', type: 'line', showSymbol: false, connectNulls: false, color: '#4285f4', lineStyle: { width: 2 }, data: series.map((item: any) => item.value) },
-        { name: '目标进度', type: 'line', showSymbol: false, color: '#e6a23c', lineStyle: { type: 'dashed', width: 2 }, data: goal }
+        { name: '账户资产', type: 'line', showSymbol: false, connectNulls: false, color: '#1f6f5b', lineStyle: { width: 2 }, data: series.map((item: any) => item.value) },
+        { name: '目标进度', type: 'line', showSymbol: false, color: '#c4893a', lineStyle: { type: 'dashed', width: 2 }, data: goal }
       ]
     }
   },

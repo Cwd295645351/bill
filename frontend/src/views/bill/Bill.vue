@@ -26,7 +26,7 @@
       </template>
     </el-dialog>
     <el-dialog title="您确定要删除吗？" class="delete-bill-dialog" v-model="deleteBillDialog">
-      <div style="color: #999">删除后账本相关数据将无法恢复</div>
+      <div class="hint">删除后账本相关数据将无法恢复</div>
       <template #footer>
         <div class="dialog-footer">
           <el-button size="small" :loading="dialogLoading" type="primary" @click="delBill">确定</el-button>
@@ -36,7 +36,7 @@
     </el-dialog>
     <TypeManager v-model:visible="typeManagerVisible" :bill-id="currentTypeBill" />
     <el-dialog title="分享码已生成，时长为30分钟" class="delete-bill-dialog" v-model="shareBillDialog">
-      <div style="color: #999; word-wrap: break-word">分享码：{{ shareCode }}</div>
+      <div class="hint hint-break">分享码：{{ shareCode }}</div>
       <template #footer>
         <div class="dialog-footer">
           <el-button size="small" type="primary" @click="shareBillDialog = false">确定</el-button>
@@ -44,7 +44,7 @@
       </template>
     </el-dialog>
     <el-dialog title="退出账本" class="delete-bill-dialog" v-model="quitBillDialog">
-      <div style="color: #999">退出后将无法再查看该账本，历史记账仍保留在账本中。</div>
+      <div class="hint">退出后将无法再查看该账本，历史记账仍保留在账本中。</div>
       <template #footer>
         <div class="dialog-footer">
           <el-button size="small" :loading="dialogLoading" type="primary" @click="doQuitBill">确定退出</el-button>
@@ -53,8 +53,8 @@
       </template>
     </el-dialog>
     <el-dialog :title="'成员管理 - ' + currentOperateBill.name" class="members-bill-dialog" v-model="membersDialog">
-      <div v-if="membersLoading" style="color: #999">加载中…</div>
-      <div v-else-if="!members.length" style="color: #999">暂无成员</div>
+      <div v-if="membersLoading" class="hint">加载中…</div>
+      <div v-else-if="!members.length" class="hint">暂无成员</div>
       <div v-else class="member-list">
         <div class="member-row" v-for="m in members" :key="m.id">
           <span class="member-name"
@@ -141,24 +141,24 @@ const rules = {
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: 20px 0 0 20px;
+  padding: 20px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   align-content: flex-start;
   flex-wrap: wrap;
+  overflow: auto;
   .bill {
     position: relative;
     width: 200px;
-    height: 150px;
-    color: #fff;
-    padding: 10px;
-    margin-right: 20px;
-    margin-bottom: 20px;
-    border: 1px solid #ddd;
-    box-shadow: 2px 2px 2px #eee;
-    font-size: 24px;
-    background-color: #95c7df;
-    border-radius: 4px;
+    height: 132px;
+    padding: 16px;
+    margin: 0 16px 16px 0;
+    border: 1px solid var(--ledger-line);
+    border-radius: 12px;
+    background: var(--ledger-surface);
+    color: var(--ledger-ink);
+    font-size: 18px;
+    font-weight: 650;
     cursor: pointer;
     .modal {
       position: absolute;
@@ -167,35 +167,53 @@ const rules = {
       visibility: hidden;
       width: 100%;
       height: 100%;
-      background-color: rgba(0, 0, 0, 0.5);
+      border-radius: 12px;
+      background: rgba(31, 36, 48, 0.46);
+      color: #fff;
       display: flex;
       align-items: center;
       justify-content: center;
       .item {
+        font-size: 18px;
         &:hover {
-          color: rgba(111, 197, 255, 0.5);
+          color: #d7e3de;
         }
         & + .item {
-          margin-left: 10px;
+          margin-left: 12px;
         }
       }
     }
     &:hover {
+      border-color: #b7d4c8;
       .modal {
         visibility: visible;
       }
     }
     &.add-bill {
-      background: #fff;
+      background: transparent;
       border-style: dashed;
-      color: #999;
-      font-size: 40px;
+      border-color: #d5ddd6;
+      color: var(--ledger-muted);
+      font-size: 32px;
+      font-weight: 400;
       padding: 0;
       display: flex;
       align-items: center;
       justify-content: center;
+      &:hover {
+        border-color: var(--ledger-accent);
+        color: var(--ledger-accent);
+      }
     }
   }
+}
+.hint {
+  color: var(--ledger-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hint-break {
+  word-wrap: break-word;
 }
 </style>
 <style lang="scss">
@@ -216,12 +234,13 @@ const rules = {
     align-items: center;
     justify-content: space-between;
     padding: 8px 0;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ledger-line);
     .member-name {
+      color: var(--ledger-ink);
       .tag {
         margin-left: 8px;
         font-size: 12px;
-        color: #999;
+        color: var(--ledger-accent);
       }
     }
   }

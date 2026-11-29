@@ -71,8 +71,8 @@
 }
 
 .chip.on {
-  color: #4285f4;
-  background: #e8f1ff;
+  color: #1f6f5b;
+  background: #e7f3ef;
 }
 
 .chip.tool {
@@ -188,14 +188,14 @@
 
 .belong-tag.on {
   color: #fff;
-  border-color: #4285f4;
-  background: #4285f4;
+  border-color: #1f6f5b;
+  background: #1f6f5b;
 }
 
 .danger {
   margin: 24rpx;
   text-align: center;
-  color: #f74f4f;
+  color: #c2413a;
   line-height: 80rpx;
 }
 
@@ -218,13 +218,13 @@
 }
 
 .submit-bar .again {
-  color: #4285f4;
-  background: #e8f1ff;
+  color: #1f6f5b;
+  background: #e7f3ef;
 }
 
 .submit-bar .ok {
   color: #fff;
-  background: #4285f4;
+  background: #1f6f5b;
 }
 
 .again-hover {
@@ -232,5 +232,5 @@
 }
 
 .ok-hover {
-  background: #2f6fda;
+  background: #195949;
 }

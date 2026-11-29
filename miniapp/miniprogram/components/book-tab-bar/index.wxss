@@ -24,7 +24,7 @@
   background: #ffffff;
 }
 .tab.on {
-  color: #4285f4;
+  color: #1f6f5b;
   font-weight: 600;
 }
 .safe-bottom {

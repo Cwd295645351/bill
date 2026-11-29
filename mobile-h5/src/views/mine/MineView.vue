@@ -4,7 +4,7 @@
     <div class="profile">
       <div class="avatar" @click="onPickAvatar">
         <img v-if="avatarUrl" :src="avatarUrl" alt="" />
-        <van-icon v-else name="user-o" size="32" color="#8aa0c2" />
+        <van-icon v-else name="user-o" size="32" color="#1f6f5b" />
       </div>
       <div class="name">{{ nickName }}</div>
       <div class="muted">账号登录 · 与电脑端同一账号</div>
@@ -29,7 +29,7 @@
           <van-tab title="个人资料" name="info">
             <div class="sheet-avatar" @click="onPickAvatar">
               <img v-if="sheetAvatarPreview" :src="sheetAvatarPreview" alt="" />
-              <van-icon v-else name="user-o" size="36" color="#8aa0c2" />
+              <van-icon v-else name="user-o" size="36" color="#1f6f5b" />
             </div>
             <div class="sheet-avatar-tip">未上传时显示默认头像；点击可更换，点下方保存资料</div>
             <van-field v-model="editNick" label="昵称" maxlength="20" placeholder="1～20 位中文、英文、数字或下划线" />
@@ -255,7 +255,7 @@ async function onLogout() {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #e8eef7;
+  background: #e7f3ef;
   color: #fff;
   display: flex;
   align-items: center;
@@ -291,7 +291,7 @@ async function onLogout() {
   height: 72px;
   margin: 12px auto 4px;
   border-radius: 50%;
-  background: #e8eef7;
+  background: #e7f3ef;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -317,9 +317,9 @@ async function onLogout() {
   padding: 0 16px 8px;
 }
 :deep(.income) {
-  color: #07c160;
+  color: #1f7a4d;
 }
 :deep(.cost) {
-  color: #f74f4f;
+  color: #c2413a;
 }
 </style>

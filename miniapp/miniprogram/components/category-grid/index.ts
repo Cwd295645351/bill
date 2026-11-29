@@ -1,4 +1,4 @@
-const COLORS = ['#4285F4', '#34A853', '#FBBC05', '#EA4335', '#9C27B0', '#00ACC1', '#FF7043', '#5C6BC0']
+const COLORS = ['#1f6f5b', '#c4893a', '#c2413a', '#3d8b74', '#6b7280', '#8a6a3b', '#4d6b62', '#1f7a4d']
 
 Component({
   properties: {

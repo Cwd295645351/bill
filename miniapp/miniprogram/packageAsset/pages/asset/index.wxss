@@ -1,4 +1,4 @@
 @import '../../styles/asset.wxss';
-.foot { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(116rpx + env(safe-area-inset-bottom)); line-height: 80rpx; text-align: center; color: #fff; background: #4285f4; border-radius: 16rpx; }
+.foot { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(116rpx + env(safe-area-inset-bottom)); line-height: 80rpx; text-align: center; color: #fff; background: #1f6f5b; border-radius: 16rpx; }
 .hero .flat, .hero .up, .hero .down { color: #fff; }
 .switch { margin-left: 16rpx; }

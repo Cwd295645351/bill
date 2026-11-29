@@ -7,7 +7,7 @@
     </van-nav-bar>
 
     <van-empty v-if="!loading && !bills.length" description="还没有账本，请先加入或在电脑端创建">
-      <van-button size="small" type="primary" color="#4285F4" @click="goBills">去账本</van-button>
+      <van-button size="small" type="primary" color="#1f6f5b" @click="goBills">去账本</van-button>
     </van-empty>
 
     <van-loading v-else-if="loading && !bill" class="center" />
@@ -160,7 +160,7 @@ onMounted(loadBills)
 
 <style scoped>
 .link {
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 13px;
   max-width: 120px;
   overflow: hidden;

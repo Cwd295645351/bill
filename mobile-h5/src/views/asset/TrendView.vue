@@ -57,7 +57,7 @@ const ranges = [
   { value: 'y5', label: '近5年' },
   { value: 'custom', label: '自定义' }
 ]
-const colors: Record<string, string> = { liquid: '#5b8ff9', invest: '#5ad8a6', fixed: '#f6bd16', receivable: '#6dc8ec', liability: '#f08bb4', net: '#4285f4' }
+const colors: Record<string, string> = { liquid: '#1f6f5b', invest: '#c4893a', fixed: '#8a6a3b', receivable: '#4d6b62', liability: '#c2413a', net: '#1f7a4d' }
 const route = useRoute()
 const router = useRouter()
 const view = useAssetViewStore()
@@ -77,7 +77,7 @@ const lines = computed(() => result.value?.series || [])
 const legend = computed(() => (result.value?.legend || []).map((item) => ({
   ...item,
   name: result.value?.series.find((series) => series.key === item.key)?.name || item.key,
-  color: colors[item.key] || '#18a356',
+  color: colors[item.key] || '#1f7a4d',
   lastText: item.last == null ? '—' : moneyText(item.last, view.hideAmount),
   deltaText: changeShort(item.delta, view.hideAmount),
   cls: changeClass(item.delta)

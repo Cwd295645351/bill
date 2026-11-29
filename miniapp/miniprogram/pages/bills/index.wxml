@@ -13,6 +13,6 @@
     </block>
   </scroll-view>
   <view class="footer">
-    <van-button type="primary" block round color="#4285F4" bind:click="onCreate">新建账本</van-button>
+    <van-button type="primary" block round color="#1f6f5b" bind:click="onCreate">新建账本</van-button>
   </view>
 </view>

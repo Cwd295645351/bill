@@ -39,7 +39,9 @@ export const useBudget = (emits: Emits) => {
       left: 'center',
       top: 100,
       textStyle: {
-        fontSize: 24,
+        fontSize: 14,
+        fontWeight: 600,
+        color: '#1f2430',
       },
     },
     tooltip: {
@@ -50,7 +52,11 @@ export const useBudget = (emits: Emits) => {
       orient: 'horizontal',
       type: 'scroll',
       bottom: 100,
+      textStyle: {
+        color: '#6b7280',
+      },
     },
+    color: ['#1f6f5b', '#3d8b74', '#c4893a', '#c2413a', '#6b7280', '#1f7a4d', '#8a6a3b', '#4d6b62'],
     series: [
       {
         name: '各支出类型占比',
@@ -80,11 +86,11 @@ export const useBudget = (emits: Emits) => {
   /** 预算背景颜色 */
   const costColor = (item: BudgetDetail) => {
     const costPercent = item.costPercent as number
-    if (costPercent < 0.25) return '#33e392'
-    else if (costPercent < 0.5) return '#f5d746'
-    else if (costPercent < 0.75) return '#ff9800'
-    else if (costPercent < 0.9) return '#ff5722'
-    else return 'red'
+    if (costPercent < 0.25) return '#1f7a4d'
+    else if (costPercent < 0.5) return '#3d8b74'
+    else if (costPercent < 0.75) return '#c4893a'
+    else if (costPercent < 0.9) return '#c2413a'
+    else return '#9b2c22'
   }
 
   /** 获取当前年度预算详情 */

@@ -14,7 +14,7 @@
 
     <div v-if="loadError" class="page-pad">
       <van-empty :description="loadError">
-        <van-button size="small" type="primary" color="#4285F4" @click="init">重试</van-button>
+        <van-button size="small" type="primary" color="#1f6f5b" @click="init">重试</van-button>
       </van-empty>
     </div>
 
@@ -50,7 +50,7 @@
         </div>
       </div>
 
-      <van-tabs v-model:active="type" color="#4285F4" @change="onTypeChange">
+      <van-tabs v-model:active="type" color="#1f6f5b" @change="onTypeChange">
         <van-tab title="支出" :name="1" />
         <van-tab title="收入" :name="2" />
       </van-tabs>
@@ -115,7 +115,7 @@
       v-model:show="inviteVisible"
       title="邀请成员"
       confirm-button-text="复制邀请码"
-      confirm-button-color="#4285F4"
+      confirm-button-color="#1f6f5b"
       show-cancel-button
       cancel-button-text="关闭"
       @confirm="copyInviteCode"
@@ -350,7 +350,7 @@ async function onDelete(record: RecordItem) {
     await showConfirmDialog({
       title: '确定删除吗？',
       message: '删除后无法恢复',
-      confirmButtonColor: '#ee0a24',
+      confirmButtonColor: '#c2413a',
     })
   } catch {
     return
@@ -390,7 +390,7 @@ async function removeMember(m: { id: string; name: string }) {
     await showConfirmDialog({
       title: '移除成员',
       message: `确定将「${m.name || '该成员'}」移出账本吗？`,
-      confirmButtonColor: '#ee0a24',
+      confirmButtonColor: '#c2413a',
     })
   } catch {
     return
@@ -468,7 +468,7 @@ onMounted(init)
   padding: 12px 14px 14px;
   border-radius: 10px;
   color: #333;
-  background: linear-gradient(135deg, #dcf8f9, #8eb6f8);
+  background: linear-gradient(135deg, #e7f3ef, #bcd4ce);
 }
 .summary-actions {
   display: flex;
@@ -481,7 +481,7 @@ onMounted(init)
   height: 28px;
   margin: 0;
   padding: 0 12px;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 12px;
   line-height: 28px;
   background: rgba(255, 255, 255, 0.92);
@@ -502,7 +502,7 @@ onMounted(init)
   font-weight: 600;
 }
 .num.income {
-  color: #07c160;
+  color: #1f7a4d;
 }
 .day {
   display: flex;
@@ -524,7 +524,7 @@ onMounted(init)
   border-radius: 8px;
 }
 .row.mine {
-  box-shadow: inset 3px 0 0 #4285f4;
+  box-shadow: inset 3px 0 0 #1f6f5b;
 }
 .meta {
   min-width: 0;
@@ -539,10 +539,10 @@ onMounted(init)
   flex-shrink: 0;
   margin-left: 8px;
   padding: 0 6px;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 10px;
   line-height: 16px;
-  background: #e8f0fe;
+  background: #e7f3ef;
   border-radius: 4px;
 }
 .remark {
@@ -552,7 +552,7 @@ onMounted(init)
 }
 .photo-entry {
   margin-top: 6px;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 12px;
 }
 .money {
@@ -562,10 +562,10 @@ onMounted(init)
   white-space: nowrap;
 }
 .money.cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 .money.income {
-  color: #07c160;
+  color: #1f7a4d;
 }
 .del {
   width: 72px;
@@ -575,13 +575,14 @@ onMounted(init)
   justify-content: center;
   margin-bottom: 8px;
   color: #fff;
-  background: #f74f4f;
+  background: #c2413a;
   border-radius: 8px;
 }
 .fab {
   position: fixed;
   right: 20px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  /* 抬高悬浮按钮，避免遮住底部资产页签 */
+  bottom: calc(74px + env(safe-area-inset-bottom));
   z-index: 10;
   display: flex;
   align-items: center;
@@ -592,8 +593,8 @@ onMounted(init)
   padding: 0;
   border: none;
   border-radius: 28px;
-  background: #4285f4;
-  box-shadow: 0 4px 12px rgba(66, 133, 244, 0.4);
+  background: #1f6f5b;
+  box-shadow: 0 4px 12px rgba(31, 111, 91, 0.28);
 }
 .invite-body {
   padding: 16px 20px 8px;
@@ -612,7 +613,7 @@ onMounted(init)
   font-weight: 600;
   letter-spacing: 1px;
   word-break: break-all;
-  background: #f5f6f8;
+  background: #f6f5f2;
   border-radius: 8px;
 }
 .summary-actions .invite + .invite {

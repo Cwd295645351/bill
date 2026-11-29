@@ -105,10 +105,10 @@ const rows = [
   font-size: 15px;
 }
 .ok {
-  background: #4285f4;
+  background: #1f6f5b;
   color: #fff;
 }
 .ok:active {
-  background: #2f6fda;
+  background: #195949;
 }
 </style>

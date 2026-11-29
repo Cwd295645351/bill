@@ -10,19 +10,19 @@
   position: relative; margin-top: 20rpx; height: 80rpx; border-radius: 40rpx;
   background: #f2f3f5; border: 2rpx solid #ebedf0; overflow: hidden;
 }
-.sc__fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(66,133,244,.2); }
+.sc__fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(31, 111, 91, 0.18); }
 .sc__knob {
   position: absolute; top: 4rpx; width: 72rpx; height: 72rpx; border-radius: 50%;
-  background: #4285f4; color: #fff; text-align: center; line-height: 72rpx; font-size: 28rpx;
+  background: #1f6f5b; color: #fff; text-align: center; line-height: 72rpx; font-size: 28rpx;
 }
 .sc__knob.fail {
-  background: #ee0a24;
+  background: #c2413a;
   color: #fff;
 }
-.sc__knob.ok { background: #07c160; }
+.sc__knob.ok { background: #1f7a4d; }
 .sc__hint {
   position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   display: flex; align-items: center; justify-content: center;
   color: #969799; font-size: 26rpx; pointer-events: none;
 }
-.sc__error { margin-top: 16rpx; color: #ee0a24; font-size: 24rpx; }
+.sc__error { margin-top: 16rpx; color: #c2413a; font-size: 24rpx; }

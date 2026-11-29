@@ -25,7 +25,7 @@ function pctText(part: number, total: number) {
   return (!total ? '0.0' : ((part / total) * 100).toFixed(1)) + '%'
 }
 
-const PIE_COLORS = ['#4285f4', '#34a853', '#fbbc05', '#ea4335', '#8bc34a', '#ab47bc', '#26a69a', '#ff7043']
+const PIE_COLORS = ['#1f6f5b', '#3d8b74', '#c4893a', '#c2413a', '#6b7280', '#1f7a4d', '#8a6a3b', '#4d6b62']
 
 function fieldText(detail: unknown): string {
   if (typeof detail === 'string') return detail

@@ -3,7 +3,7 @@
     <div class="main-tab__body">
       <router-view />
     </div>
-    <van-tabbar route fixed placeholder safe-area-inset-bottom active-color="#4285F4">
+    <van-tabbar route fixed placeholder safe-area-inset-bottom active-color="#1f6f5b">
       <van-tabbar-item replace to="/bills" icon="orders-o">账本</van-tabbar-item>
       <van-tabbar-item replace to="/record-add" icon="add-o">记一笔</van-tabbar-item>
       <van-tabbar-item replace to="/mine" icon="user-o">我的</van-tabbar-item>

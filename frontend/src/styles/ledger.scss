@@ -1,0 +1,103 @@
+// 清账主题：松绿主色，全站生效
+:root {
+  --ledger-paper: #f6f5f2;
+  --ledger-surface: #fffcf8;
+  --ledger-ink: #1f2430;
+  --ledger-muted: #6b7280;
+  --ledger-faint: #9aa193;
+  --ledger-line: #eceae4;
+  --ledger-accent: #1f6f5b;
+  --ledger-accent-soft: #e7f3ef;
+  --ledger-income: #1f7a4d;
+  --ledger-expense: #c2413a;
+
+  --el-color-primary: #1f6f5b;
+  --el-color-primary-rgb: 31, 111, 91;
+  --el-color-primary-light-3: #629a8c;
+  --el-color-primary-light-5: #8fb7ad;
+  --el-color-primary-light-7: #bcd4ce;
+  --el-color-primary-light-8: #d2e2de;
+  --el-color-primary-light-9: #e7f3ef;
+  --el-color-primary-dark-2: #195949;
+  --el-border-radius-base: 8px;
+
+  --el-table-border-color: #eceae4;
+  --el-table-header-bg-color: #f6f5f2;
+  --el-table-bg-color: #fffcf8;
+  --el-table-tr-bg-color: #fffcf8;
+  --el-table-row-hover-bg-color: #f3f7f5;
+  --el-table-header-text-color: #6b7280;
+  --el-table-text-color: #1f2430;
+
+  .el-input__wrapper,
+  .el-select__wrapper {
+    border-radius: 8px;
+    background: #f6f5f2;
+    box-shadow: 0 0 0 1px #eceae4 inset;
+  }
+
+  .el-input__wrapper:hover,
+  .el-select__wrapper:hover {
+    background: #fffcf8;
+    box-shadow: 0 0 0 1px #d7e3de inset;
+  }
+
+  .el-input__wrapper.is-focus,
+  .el-select__wrapper.is-focused {
+    background: #fffcf8;
+    box-shadow: 0 0 0 1px #1f6f5b inset;
+  }
+
+  .el-input__prefix,
+  .el-select__prefix {
+    color: #9aa193;
+  }
+
+  .el-table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .el-drawer {
+    background: #fffcf8;
+  }
+
+  .el-drawer__header {
+    margin-bottom: 0;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid #eceae4;
+    color: #1f2430;
+    font-weight: 650;
+  }
+
+  .el-drawer__body {
+    padding: 18px 20px 24px;
+  }
+
+  .el-tag--success {
+    --el-tag-bg-color: #e7f3ef;
+    --el-tag-border-color: #d2e2de;
+    --el-tag-text-color: #1f6f5b;
+  }
+
+  .el-tag--danger {
+    --el-tag-bg-color: #f8eeec;
+    --el-tag-border-color: #f0d9d6;
+    --el-tag-text-color: #c2413a;
+  }
+
+  .el-dialog {
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fffcf8;
+  }
+
+  .el-dialog__title {
+    color: #1f2430;
+    font-weight: 650;
+  }
+
+  .el-popover.el-popper {
+    border-radius: 12px;
+    border: 1px solid #eceae4;
+  }
+}

@@ -17,11 +17,11 @@
         </div>
         <div class="num-line">
           <div class="item">
-            <div class="num">{{ userInfo.expenses.toFixed(2) }}</div>
+            <div class="num is-expense">{{ userInfo.expenses.toFixed(2) }}</div>
             <div class="label">总支出</div>
           </div>
           <div class="item">
-            <div class="num">{{ userInfo.incomes.toFixed(2) }}</div>
+            <div class="num is-income">{{ userInfo.incomes.toFixed(2) }}</div>
             <div class="label">总收入</div>
           </div>
         </div>
@@ -157,67 +157,80 @@ const rules = {
   flex-direction: column;
   height: 100vh;
   width: 100vw;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
   .header {
     height: 60px;
     width: 100%;
     display: flex;
     align-items: center;
-    font-size: 20px;
-    background-color: #f7f7f7;
-    box-shadow: 0px 1px 5px 0 #b9b9b9;
+    flex: 0 0 auto;
+    background: var(--ledger-surface);
+    border-bottom: 1px solid var(--ledger-line);
     position: relative;
     .title {
-      margin-left: 20px;
+      margin-left: 22px;
+      color: var(--ledger-ink);
       font-size: 24px;
-      font-weight: bold;
+      font-weight: 700;
       cursor: pointer;
       &:hover {
-        color: rgb(111, 197, 255);
+        color: var(--ledger-accent);
       }
     }
     .top-menus {
       display: flex;
       align-items: center;
-      margin-left: 60px;
+      margin-left: 36px;
       height: 100%;
       .menu {
         height: 100%;
-        line-height: 60px;
+        padding: 0 2px;
+        display: flex;
+        align-items: center;
+        color: var(--ledger-muted);
+        font-size: 18px;
         cursor: pointer;
         &:hover {
-          border-bottom: 5px solid rgba(111, 197, 255, 0.5);
+          color: var(--ledger-ink);
         }
         &.active {
-          color: rgb(111, 197, 255);
+          color: var(--ledger-ink);
+          font-weight: 600;
+          box-shadow: inset 0 -2px 0 var(--ledger-accent);
         }
         & + .menu {
-          margin-left: 40px;
+          margin-left: 28px;
         }
       }
     }
     .header-avatar {
       position: absolute;
       right: 20px;
+      width: 36px;
+      height: 36px;
+      box-shadow: none;
+      background: var(--ledger-accent-soft);
     }
   }
 }
 </style>
 <style lang="scss">
 .bill-information {
-  width: 200px !important;
-  height: 290px;
-  color: #333;
+  width: 240px !important;
+  color: var(--ledger-ink);
   .name-line {
     display: flex;
     align-items: center;
     .avatar {
-      width: 55px;
-      height: 55px;
+      width: 42px;
+      height: 42px;
     }
     .nick-name {
       flex: 1;
       margin-left: 10px;
-      font-size: 16px;
+      font-size: 15px;
+      font-weight: 650;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -226,17 +239,25 @@ const rules = {
   .num-line {
     display: flex;
     align-items: center;
-    padding: 20px 0;
-    border-bottom: 1px solid #dddddd80;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--ledger-line);
     .item {
       flex: 1;
       text-align: center;
       .num {
-        font-size: 16px;
+        font-size: 18px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .is-expense {
+        color: var(--ledger-expense);
+      }
+      .is-income {
+        color: var(--ledger-income);
       }
       .label {
-        margin-top: 5px;
-        color: #999;
+        margin-top: 4px;
+        color: var(--ledger-muted);
         font-size: 12px;
       }
     }
@@ -246,12 +267,14 @@ const rules = {
     cursor: pointer;
     padding: 10px 0;
     text-align: center;
+    border-radius: 8px;
     &:hover {
-      background: #eee;
+      background: var(--ledger-accent-soft);
     }
   }
   .updateInfo {
-    border-bottom: 1px solid #dddddd80;
+    border-bottom: 1px solid var(--ledger-line);
+    border-radius: 0;
   }
 }
 
@@ -259,8 +282,8 @@ const rules = {
   width: 50px;
   height: 50px;
   border-radius: 50%;
-  background: #e8eef7;
-  box-shadow: 0 0 5px #ddd;
+  background: var(--ledger-accent-soft);
+  box-shadow: none;
   overflow: hidden;
   cursor: pointer;
   display: flex;
@@ -273,7 +296,7 @@ const rules = {
     display: block;
   }
   .avatar-fallback {
-    color: #8aa0c2;
+    color: var(--ledger-accent);
   }
 }
 
@@ -292,9 +315,9 @@ const rules = {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #e8eef7;
-  border: 1px solid #dcdfe6;
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.06);
+  background: var(--ledger-accent-soft);
+  border: 1px solid var(--ledger-line);
+  box-shadow: none;
   overflow: hidden;
   cursor: pointer;
   display: flex;
@@ -308,7 +331,7 @@ const rules = {
   display: block;
 }
 .profile-dialog .profile-avatar-preview .avatar-fallback {
-  color: #8aa0c2;
+  color: var(--ledger-accent);
 }
 .profile-dialog .profile-avatar-actions {
   display: flex;
@@ -317,7 +340,7 @@ const rules = {
   gap: 6px;
 }
 .profile-dialog .profile-avatar-hint {
-  color: #909399;
+  color: var(--ledger-muted);
   font-size: 12px;
   line-height: 1.4;
 }

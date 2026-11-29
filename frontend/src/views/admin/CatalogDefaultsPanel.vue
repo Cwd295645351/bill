@@ -174,19 +174,17 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 12px 14px;
-  border: 1px solid #dcecff;
-  border-radius: 11px;
-  background: #f5faff;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ledger-line);
   .notice-icon {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 9px;
-    color: #409eff;
-    background: #e5f2ff;
-    font-size: 17px;
+    border-radius: 8px;
+    color: var(--ledger-accent);
+    background: var(--ledger-accent-soft);
+    font-size: 16px;
   }
   > div:nth-child(2) {
     flex: 1;
@@ -196,12 +194,12 @@ onMounted(load)
     display: block;
   }
   strong {
-    color: #344054;
+    color: var(--ledger-ink);
     font-size: 13px;
   }
   span {
     margin-top: 3px;
-    color: #8190a5;
+    color: var(--ledger-muted);
     font-size: 12px;
   }
 }
@@ -230,14 +228,14 @@ onMounted(load)
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  border: 1px dashed #cfe0f5;
-  border-radius: 11px;
-  background: #fafcff;
+  border: 1px dashed #d5ddd6;
+  border-radius: 12px;
+  background: transparent;
   .add-title {
     display: flex;
     align-items: center;
     gap: 5px;
-    color: #607089;
+    color: var(--ledger-muted);
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -258,16 +256,15 @@ onMounted(load)
   padding: 14px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e9edf3;
-  border-radius: 11px;
-  background: #fff;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  border: 1px solid var(--ledger-line);
+  border-radius: 12px;
+  background: var(--ledger-surface);
+  transition: border-color 0.18s ease;
   &:hover {
-    border-color: #cfe4ff;
-    box-shadow: 0 6px 16px rgba(31, 45, 61, 0.05);
+    border-color: #b7d4c8;
   }
   &.deleted {
-    background: #fafafa;
+    background: #f6f5f2;
     opacity: 0.68;
   }
 }
@@ -277,12 +274,12 @@ onMounted(load)
   justify-content: space-between;
 }
 .type-id {
-  color: #a0a8b5;
+  color: var(--ledger-faint);
   font-size: 11px;
 }
 .type-name {
   margin-top: 12px;
-  color: #344054;
+  color: var(--ledger-ink);
   font-size: 15px;
 }
 .type-actions {
@@ -298,7 +295,7 @@ onMounted(load)
   grid-column: 1 / -1;
   padding: 36px 0;
   text-align: center;
-  color: #9aa3b1;
+  color: var(--ledger-muted);
   font-size: 13px;
 }
 @media (max-width: 980px) {

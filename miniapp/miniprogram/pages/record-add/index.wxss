@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 16rpx 32rpx;
-  background: #f5f8ff;
+  background: #e7f3ef;
 }
 
 .name {
@@ -19,7 +19,7 @@
 }
 
 .switch {
-  color: #4285f4;
+  color: #1f6f5b;
 }
 
 .form-wrap {

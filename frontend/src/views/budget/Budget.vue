@@ -2,10 +2,12 @@
   <div class="budget-container">
     <div class="budget-overview-container">
       <div class="total">
-        年度预算：<span class="num">{{ totalBudget }}</span>
+        <div class="label">年度预算</div>
+        <div class="num">{{ totalBudget }}</div>
       </div>
-      <div class="total">
-        年度支出：<span class="num">{{ totalCost }}</span>
+      <div class="total is-expense">
+        <div class="label">年度支出</div>
+        <div class="num">{{ totalCost }}</div>
       </div>
       <div id="budgetStatistics" class="budget-overview"></div>
       <div class="add-data-container">
@@ -68,7 +70,7 @@
       </el-dialog>
       <!-- 删除弹窗 -->
       <el-dialog title="您确定要删除吗？" class="delete-budget-dialog" v-model="deleteDialog">
-        <div style="color: #999">删除后数据将无法恢复</div>
+        <div class="hint">删除后数据将无法恢复</div>
         <template #footer>
           <div class="dialog-footer">
             <el-button size="small" :loading="btnLoading" type="primary" @click="submitDeleteBudget">确定</el-button>
@@ -148,29 +150,39 @@ const rules = {
 .budget-container {
   width: 100%;
   flex: 1;
-  min-height: 0;  
+  min-height: 0;
   padding: 20px;
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  overflow: hidden;
   .budget-overview-container {
-    width: 320px;
+    width: 300px;
     height: 100%;
     margin-right: 20px;
-    border-radius: 8px;
-    box-shadow: 1px 1px 5px #ddd;
+    border: 1px solid var(--ledger-line);
+    border-radius: 12px;
+    background: var(--ledger-surface);
     display: flex;
     flex-direction: column;
     .total {
-      height: 60px;
-      width: calc(100% - 40px);
-      padding-bottom: 10px;
-      margin: 20px 20px 0;
-      font-size: 20px;
-      border-bottom: 1px solid #ddd;
-
+      margin: 18px 18px 0;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--ledger-line);
+      .label {
+        color: var(--ledger-muted);
+        font-size: 12px;
+      }
       .num {
+        margin-top: 4px;
+        color: var(--ledger-ink);
         font-size: 28px;
-        color: #dd3914;
+        font-weight: 700;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums;
+      }
+      &.is-expense .num {
+        color: var(--ledger-expense);
       }
     }
     .budget-overview {
@@ -179,12 +191,12 @@ const rules = {
     }
     .add-data-container {
       width: 100%;
-      height: 250px;
-      border-top: 1px solid #ddd;
-      padding: 10px;
+      border-top: 1px solid var(--ledger-line);
+      padding: 14px 16px 8px;
       .title {
-        text-align: center;
-        font-weight: bold;
+        color: var(--ledger-ink);
+        font-size: 13px;
+        font-weight: 600;
       }
       .form-item {
         :deep(.el-form-item__content) {
@@ -201,47 +213,53 @@ const rules = {
     flex-wrap: wrap;
     justify-content: flex-start;
     align-content: flex-start;
+    overflow: auto;
     .budget-list-card-item {
       width: 200px;
-      height: 200px;
-      border-radius: 4px;
-      box-shadow: 1px 1px 5px #ddd;
-      padding: 10px;
-      margin-right: 20px;
-      margin-bottom: 20px;
+      min-height: 188px;
+      padding: 14px;
+      margin: 0 14px 14px 0;
+      border: 1px solid var(--ledger-line);
+      border-radius: 12px;
+      background: var(--ledger-surface);
       cursor: pointer;
       &:hover {
-        box-shadow: 1px 1px 10px #ddd;
-        border: 1px solid #ddd;
+        border-color: #b7d4c8;
       }
       .type {
-        height: 30px;
-        line-height: 30px;
-        font-size: 16px;
-        font-weight: 600;
+        color: var(--ledger-ink);
+        font-size: 15px;
+        font-weight: 650;
         text-align: center;
       }
       .tips {
         margin-top: 10px;
+        color: var(--ledger-muted);
+        font-size: 12px;
       }
       .line {
-        height: 10px;
+        height: 8px;
         width: 100%;
-        margin-top: 5px;
-        margin-bottom: 10px;
-        border-radius: 10px;
-        background: red;
+        margin-top: 6px;
+        margin-bottom: 8px;
+        border-radius: 8px;
+        background: var(--ledger-accent);
       }
       .cost {
-        background-color: gray;
+        background: #e7e5e0;
         overflow: hidden;
-        margin-bottom: 20px;
+        margin-bottom: 16px;
       }
       .operate {
         text-align: center;
       }
     }
   }
+}
+.hint {
+  color: var(--ledger-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 </style>
 <style lang="scss">

@@ -237,7 +237,7 @@ import { applyAmountKey } from '@/utils/money-key'
 import type { PendingPhoto } from '@/utils/upload-photos'
 import type { RecordImage } from '@/utils/records'
 
-const COLORS = ['#4285F4', '#34A853', '#FBBC05', '#EA4335', '#9C27B0', '#00ACC1', '#FF7043', '#5C6BC0']
+const COLORS = ['#1f6f5b', '#c4893a', '#c2413a', '#3d8b74', '#6b7280', '#8a6a3b', '#4d6b62', '#1f7a4d']
 const MAX_PHOTOS = 9
 const MAX_PHOTO_BYTES = 10485760
 
@@ -773,10 +773,10 @@ function onDelete() {
   font-weight: 600;
 }
 .type.on.cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 .type.on.income {
-  color: #07c160;
+  color: #1f7a4d;
 }
 .amount {
   display: flex;
@@ -790,10 +790,10 @@ function onDelete() {
   border-bottom: 2px solid transparent;
 }
 .amount.cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 .amount.income {
-  color: #07c160;
+  color: #1f7a4d;
 }
 .amount.editing {
   border-bottom-color: currentColor;
@@ -836,7 +836,7 @@ function onDelete() {
 .cat-item.on .cat-icon {
   box-shadow:
     0 0 0 2px #fff,
-    0 0 0 4px #4285f4;
+    0 0 0 4px #1f6f5b;
 }
 .cat-name {
   max-width: 72px;
@@ -848,7 +848,7 @@ function onDelete() {
   white-space: nowrap;
 }
 .cat-item.on .cat-name {
-  color: #4285f4;
+  color: #1f6f5b;
 }
 .suggest {
   padding: 4px 12px 0;
@@ -868,8 +868,8 @@ function onDelete() {
   cursor: pointer;
 }
 .chip.on {
-  color: #4285f4;
-  background: #e8f1ff;
+  color: #1f6f5b;
+  background: #e7f3ef;
 }
 .chip.tool {
   min-width: 32px;
@@ -975,8 +975,8 @@ function onDelete() {
 }
 .belong-tag.on {
   color: #fff;
-  border-color: #4285f4;
-  background: #4285f4;
+  border-color: #1f6f5b;
+  background: #1f6f5b;
 }
 .danger {
   display: block;
@@ -984,7 +984,7 @@ function onDelete() {
   margin: 12px auto;
   padding: 0;
   border: none;
-  color: #f74f4f;
+  color: #c2413a;
   font-size: 15px;
   line-height: 40px;
   text-align: center;
@@ -1007,12 +1007,12 @@ function onDelete() {
   font-size: 15px;
 }
 .submit-bar .again {
-  color: #4285f4;
-  background: #e8f1ff;
+  color: #1f6f5b;
+  background: #e7f3ef;
 }
 .submit-bar .ok {
   color: #fff;
-  background: #4285f4;
+  background: #1f6f5b;
 }
 .submit-bar .again:disabled,
 .submit-bar .ok:disabled {

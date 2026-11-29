@@ -12,12 +12,12 @@ export type TrendGrain = 'month' | 'year'
 export type TrendMetric = 'all' | 'net'
 
 const COLORS: Record<string, string> = {
-  liquid: '#409eff',
-  invest: '#fac858',
-  fixed: '#91cc75',
-  receivable: '#73c0de',
-  liability: '#f74f4f',
-  net: '#18a356'
+  liquid: '#1f6f5b',
+  invest: '#c4893a',
+  fixed: '#8a6a3b',
+  receivable: '#4d6b62',
+  liability: '#c2413a',
+  net: '#1f7a4d'
 }
 
 /** 一次请求 /asset/trend；overview 只用于「记账以来」最早月 */
@@ -112,7 +112,7 @@ export const useTrend = (memberId: Ref<string>) => {
       stackStrategy: metric.value === 'net' ? undefined : ('samesign' as const),
       areaStyle: {},
       showSymbol: grain.value === 'year',
-      color: COLORS[item.key] || '#18a356',
+      color: COLORS[item.key] || '#1f7a4d',
       data: item.values
     }))
 
@@ -165,13 +165,13 @@ export const useTrend = (memberId: Ref<string>) => {
           textStyle: {
             fontSize: 16,
             lineHeight: 28,
-            color: '#666',
+            color: '#6b7280',
             rich: {
-              tag: { fontSize: 16, lineHeight: 28, color: '#999', padding: [0, 4, 0, 8] },
-              num: { fontSize: 16, lineHeight: 28, color: '#666' },
-              up: { fontSize: 16, lineHeight: 28, color: '#18a356' },
-              down: { fontSize: 16, lineHeight: 28, color: 'rgb(247, 79, 79)' },
-              flat: { fontSize: 16, lineHeight: 28, color: '#666' }
+              tag: { fontSize: 16, lineHeight: 28, color: '#9aa193', padding: [0, 4, 0, 8] },
+              num: { fontSize: 16, lineHeight: 28, color: '#6b7280' },
+              up: { fontSize: 16, lineHeight: 28, color: '#1f7a4d' },
+              down: { fontSize: 16, lineHeight: 28, color: '#c2413a' },
+              flat: { fontSize: 16, lineHeight: 28, color: '#6b7280' }
             }
           },
           formatter: (name: string) => {

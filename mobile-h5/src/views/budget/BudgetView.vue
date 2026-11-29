@@ -4,7 +4,7 @@
 
     <div v-if="loadError" class="page-pad">
       <van-empty :description="loadError">
-        <van-button size="small" type="primary" color="#4285F4" @click="load">重试</van-button>
+        <van-button size="small" type="primary" color="#1f6f5b" @click="load">重试</van-button>
       </van-empty>
     </div>
 
@@ -379,7 +379,7 @@ onMounted(async () => {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background: #f5f6f8;
+  background: #f6f5f2;
   box-sizing: border-box;
 }
 .budget-main {
@@ -403,7 +403,7 @@ onMounted(async () => {
   margin: 4px 12px 10px;
   padding: 16px 16px 14px;
   color: #fff;
-  background: linear-gradient(135deg, #3b78e7, #6aa6ff);
+  background: linear-gradient(135deg, #1f6f5b, #3d8b74);
   border-radius: 12px;
 }
 .a-hero .label {
@@ -487,7 +487,7 @@ onMounted(async () => {
   line-height: 1.5;
 }
 .b-meta .cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 .b-line {
   height: 8px;
@@ -516,14 +516,14 @@ onMounted(async () => {
   border-radius: 14px;
 }
 .b-ops .edit {
-  color: #4285f4;
-  background: #e8f1ff;
+  color: #1f6f5b;
+  background: #e7f3ef;
 }
 .b-ops .del {
   width: auto;
   min-width: 0;
-  color: #f74f4f;
-  background: #fdecec;
+  color: #c2413a;
+  background: #f8eeec;
 }
 .a-foot {
   flex: none;
@@ -538,7 +538,7 @@ onMounted(async () => {
   height: 40px;
   color: #fff;
   font-size: 14px;
-  background: #4285f4;
+  background: #1f6f5b;
   border: none;
   border-radius: 20px;
 }
@@ -558,7 +558,7 @@ onMounted(async () => {
 .confirm {
   border: none;
   background: transparent;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 15px;
 }
 .cancel {

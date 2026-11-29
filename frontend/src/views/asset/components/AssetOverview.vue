@@ -228,8 +228,8 @@ const turnaroundClasses: Record<string, string> = {
   长期: 'cycle-longterm',
   不可提现: 'cycle-nonwithdrawable',
 }
-const fourPieColors: Record<string, string> = { 活钱: '#5b8ff9', 稳健: '#5ad8a6', 长期: '#f6bd16' }
-const typePieColors: Record<string, string> = { 流动资金: '#5b8ff9', 投资理财: '#5ad8a6', 固定资产: '#f6bd16', 应收款: '#6dc8ec', 负债: '#f08bb4' }
+const fourPieColors: Record<string, string> = { 活钱: '#1f6f5b', 稳健: '#3d8b74', 长期: '#c4893a' }
+const typePieColors: Record<string, string> = { 流动资金: '#1f6f5b', 投资理财: '#c4893a', 固定资产: '#8a6a3b', 应收款: '#4d6b62', 负债: '#c2413a' }
 
 const memberId = toRef(props, 'memberId')
 const revision = inject<Ref<number>>('assetRevision', ref(0))
@@ -398,8 +398,8 @@ const focusGroup = async (typeName: string) => {
 const paintOverviewCharts = async () => {
   await nextTick()
   paintPies(
-    fourChart.value.items.map((item) => ({ name: item.name, amount: item.amount, color: fourPieColors[item.name] || '#5b8ff9' })),
-    orderedChanges.value.map((item) => ({ name: item.typeName, amount: Number(item.current) || 0, color: typePieColors[item.typeName] || '#5b8ff9' })),
+    fourChart.value.items.map((item) => ({ name: item.name, amount: item.amount, color: fourPieColors[item.name] || '#1f6f5b' })),
+    orderedChanges.value.map((item) => ({ name: item.typeName, amount: Number(item.current) || 0, color: typePieColors[item.typeName] || '#1f6f5b' })),
     () => emit('switch-tab', 'four'),
     (name) => focusGroup(name),
   )
@@ -462,7 +462,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       align-items: center;
       gap: 6px;
       margin: 0;
-      color: #606266;
+      color: var(--ledger-muted);
       font-size: 12px;
       line-height: 1;
       cursor: pointer;
@@ -476,11 +476,11 @@ watch([() => props.active, memberId, billId, revision], async () => {
       flex-direction: column;
       justify-content: center;
       padding: 8px 0;
-      border-top: 1px solid #eee;
+      border-top: 1px solid var(--ledger-line);
 
       .label {
         font-size: 16px;
-        color: #333;
+        color: var(--ledger-ink);
       }
 
       .num {
@@ -501,7 +501,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     .fx-line {
       margin-top: 10px;
       font-size: 12px;
-      color: #999;
+      color: var(--ledger-faint);
       line-height: 1.5;
     }
   }
@@ -529,7 +529,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       align-items: baseline;
       font-size: 16px;
       font-weight: 600;
-      color: #333;
+      color: var(--ledger-ink);
 
       .change-num {
         margin-left: 8px;
@@ -543,7 +543,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     .change-sub {
       margin: 4px 0 8px;
       font-size: 12px;
-      color: #999;
+      color: var(--ledger-faint);
 
       .compare-date {
         width: 150px;
@@ -576,7 +576,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      border-bottom: 1px solid #e5e5e5;
+      border-bottom: 1px solid var(--ledger-line);
     }
 
     .vchange-label {
@@ -584,24 +584,24 @@ watch([() => props.active, memberId, billId, revision], async () => {
       margin-bottom: 4px;
       font-size: 16px;
       font-weight: 600;
-      color: #555;
+      color: var(--ledger-muted);
       white-space: nowrap;
 
       &.muted {
         font-weight: 400;
-        color: #9b96a8;
+        color: var(--ledger-faint);
       }
     }
 
     .vchange-bar {
       width: 78%;
       max-width: 92px;
-      background: #d9d4ea;
+      background: #d7e3de;
       border-radius: 2px 2px 0 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #333;
+      color: var(--ledger-ink);
       font-size: 12px;
       font-weight: 600;
     }
@@ -609,7 +609,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     .vchange-name {
       margin-top: 8px;
       font-size: 13px;
-      color: #666;
+      color: var(--ledger-muted);
     }
   }
 
@@ -636,7 +636,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       min-height: 18px;
       margin-bottom: 0;
       font-size: 12px;
-      color: #888;
+      color: var(--ledger-faint);
     }
 
     .pie-host {
@@ -650,7 +650,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       align-items: center;
       justify-content: center;
       min-height: 200px;
-      color: #999;
+      color: var(--ledger-faint);
       font-size: 14px;
     }
   }
@@ -673,7 +673,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     }
 
     .sheet-head {
-      color: #888;
+      color: var(--ledger-faint);
       font-size: 16px;
     }
 
@@ -682,13 +682,13 @@ watch([() => props.active, memberId, billId, revision], async () => {
       overflow: hidden;
 
       &.located {
-        box-shadow: 0 0 0 2px #409eff;
+        box-shadow: 0 0 0 2px var(--ledger-accent);
       }
     }
 
     .group-head {
-      background: #d6ebff;
-      color: #143d6b;
+      background: var(--ledger-accent-soft);
+      color: var(--ledger-ink);
       font-weight: bold;
       cursor: pointer;
 
@@ -696,26 +696,26 @@ watch([() => props.active, memberId, billId, revision], async () => {
         filter: brightness(0.96);
       }
 
-      &[data-fold='流动资金'] { background: #d6e4ff; }
-      &[data-fold='投资理财'] { background: #d4f3e6; }
-      &[data-fold='固定资产'] { background: #fff0c2; }
-      &[data-fold='应收款'] { background: #d4f1fa; }
-      &[data-fold='负债'] { background: #fde2e2; color: #a33b3b; }
+      &[data-fold='流动资金'] { background: #e7f3ef; }
+      &[data-fold='投资理财'] { background: #f8f1e6; }
+      &[data-fold='固定资产'] { background: #f6f1ea; }
+      &[data-fold='应收款'] { background: #eef2f0; }
+      &[data-fold='负债'] { background: #f8eeec; color: #9b2c22; }
 
       .caret {
         display: inline-block;
         width: 14px;
         margin-right: 2px;
-        color: #888;
+        color: var(--ledger-faint);
         font-style: normal;
       }
     }
 
     .member-head {
-      background: #f8fbff;
-      color: #1d4f91;
+      background: #f3f7f5;
+      color: var(--ledger-accent);
       font-weight: 600;
-      border-top: 1px solid #f2f2f2;
+      border-top: 1px solid var(--ledger-line);
 
       span:first-child {
         padding-left: 12px;
@@ -723,29 +723,29 @@ watch([() => props.active, memberId, billId, revision], async () => {
     }
 
     .asset-row {
-      border-top: 1px solid #f2f2f2;
+      border-top: 1px solid var(--ledger-line);
       cursor: pointer;
 
       &.cycle-t0 {
-        background: #e9f4fd;
+        background: #e7f3ef;
 
         &:hover { filter: brightness(0.98); }
       }
 
       &.cycle-t1 {
-        background: #e7f6ec;
+        background: #e8f5ee;
 
         &:hover { filter: brightness(0.98); }
       }
 
       &.cycle-longterm {
-        background: #fff5d8;
+        background: #f8f1e6;
 
         &:hover { filter: brightness(0.98); }
       }
 
       &.cycle-nonwithdrawable {
-        background: #f2edfb;
+        background: #f6f5f2;
 
         &:hover { filter: brightness(0.98); }
       }
@@ -764,7 +764,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       display: block;
       font-style: normal;
       font-size: 12px;
-      color: #999;
+      color: var(--ledger-faint);
       font-weight: normal;
       line-height: 1.3;
     }
@@ -772,17 +772,17 @@ watch([() => props.active, memberId, billId, revision], async () => {
     .link {
       border: none;
       background: none;
-      color: #409eff;
+      color: var(--ledger-accent);
       cursor: pointer;
       padding: 0;
       font-size: 13px;
 
       &.danger {
-        color: rgb(247, 79, 79);
+        color: var(--ledger-expense);
       }
 
       &:disabled {
-        color: #c0c4cc;
+        color: #c4c1b8;
         cursor: not-allowed;
       }
     }
@@ -810,7 +810,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
     .ledger-range {
       font-size: 12px;
-      color: #999;
+      color: var(--ledger-faint);
     }
 
     .ledger-rules {
@@ -820,11 +820,11 @@ watch([() => props.active, memberId, billId, revision], async () => {
       gap: 8px;
       margin-top: 10px;
       font-size: 13px;
-      color: #666;
+      color: var(--ledger-muted);
 
       .rule-tag {
-        background: #f0f4ff;
-        color: #409eff;
+        background: var(--ledger-accent-soft);
+        color: var(--ledger-accent);
         padding: 4px 10px;
         border-radius: 4px;
         font-size: 12px;
@@ -838,14 +838,14 @@ watch([() => props.active, memberId, billId, revision], async () => {
       margin-top: 12px;
 
       > div {
-        background: #fafafa;
+        background: var(--ledger-paper);
         border-radius: 6px;
         padding: 10px 12px;
       }
 
       .label {
         font-size: 16px;
-        color: #888;
+        color: var(--ledger-faint);
         display: flex;
         align-items: center;
         gap: 6px;
@@ -859,7 +859,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
       .sub {
         font-size: 12px;
-        color: #999;
+        color: var(--ledger-faint);
       }
     }
 
@@ -869,13 +869,13 @@ watch([() => props.active, memberId, billId, revision], async () => {
       border-radius: 3px;
       line-height: 18px;
 
-      &.ok { background: #e8f7ee; color: #18a356; }
-      &.warn { background: #fdf0e6; color: #e6862e; }
+      &.ok { background: #e7f3ef; color: var(--ledger-income); }
+      &.warn { background: #f8f1e6; color: #c4893a; }
     }
 
     .ledger-note {
       font-size: 12px;
-      color: #999;
+      color: var(--ledger-faint);
       margin-top: 10px;
       line-height: 1.6;
     }
@@ -883,7 +883,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
   .hint {
     font-size: 12px;
-    color: #909399;
+    color: var(--ledger-faint);
     margin-top: 4px;
   }
 }

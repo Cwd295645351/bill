@@ -21,7 +21,7 @@ export const PLAN_PRIORITY_META: {
   label: string
   color: string
 }[] = [
-  { priority: 1, label: '高优先级', color: '#f74f4f' },
-  { priority: 2, label: '中优先级', color: '#e6a23c' },
-  { priority: 3, label: '低优先级', color: '#18a356' },
+  { priority: 1, label: '高优先级', color: '#c2413a' },
+  { priority: 2, label: '中优先级', color: '#c4893a' },
+  { priority: 3, label: '低优先级', color: '#1f6f5b' },
 ]

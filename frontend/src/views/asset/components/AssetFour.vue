@@ -69,9 +69,9 @@ const { summary, order, load, move } = useFourMoney(memberId)
 
 const compare = computed(() => {
   const slices = [
-    { key: 'living', name: '活钱', color: '#5b8ff9' },
-    { key: 'steady', name: '稳健', color: '#5ad8a6' },
-    { key: 'longterm', name: '长期', color: '#f6bd16' },
+    { key: 'living', name: '活钱', color: '#1f6f5b' },
+    { key: 'steady', name: '稳健', color: '#3d8b74' },
+    { key: 'longterm', name: '长期', color: '#c4893a' },
   ].map((item) => ({ ...item, amount: Number(summary.value[item.key]?.amount) || 0 }))
   const total = slices.reduce((sum, item) => sum + item.amount, 0)
   let cursor = 0
@@ -133,11 +133,11 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
     .legend {
       font-size: 12px;
-      color: #888;
+      color: var(--ledger-faint);
     }
 
     .pie-empty {
-      color: #999;
+      color: var(--ledger-faint);
       font-size: 14px;
     }
 
@@ -164,7 +164,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       align-items: flex-start;
       gap: 8px;
       font-size: 14px;
-      color: #666;
+      color: var(--ledger-muted);
 
       i {
         display: inline-block;
@@ -174,7 +174,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       }
 
       b {
-        color: #333;
+        color: var(--ledger-ink);
         font-weight: 600;
       }
     }
@@ -202,7 +202,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
     .meta {
       margin-top: 6px;
-      color: #888;
+      color: var(--ledger-faint);
       font-size: 13px;
     }
 
@@ -216,7 +216,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       display: flex;
       justify-content: space-between;
       padding: 8px 0;
-      border-top: 1px dotted #e5e5e5;
+      border-top: 1px solid var(--ledger-line);
       font-size: 14px;
 
       &.member-line,
@@ -235,9 +235,9 @@ watch([() => props.active, memberId, billId, revision], async () => {
         margin: 0 -16px;
         padding: 8px 16px;
         font-weight: 600;
-        color: #1d4f91;
-        background: #f8fbff;
-        border-top: 1px solid #f2f2f2;
+        color: var(--ledger-accent);
+        background: #f3f7f5;
+        border-top: 1px solid var(--ledger-line);
 
         span:last-child {
           grid-column: 3;
@@ -260,7 +260,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
       display: block;
       font-style: normal;
       font-size: 12px;
-      color: #999;
+      color: var(--ledger-faint);
       font-weight: normal;
       line-height: 1.3;
     }

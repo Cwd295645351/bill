@@ -12,7 +12,7 @@
         <div v-for="item in list" :key="item.id" class="a-arow">
           <div class="grow"><div class="title">{{ stampDay(item.date) }}{{ item.id === latestId ? ' · 当前' : '' }}</div><div class="a-sub">{{ money(item.amount) }}</div></div>
           <button type="button" class="a-link" style="margin:0 8px 0 0" @click="beginEdit(item)">修改</button>
-          <button v-if="total > 1" type="button" class="a-link" style="margin:0;color:#f74f4f" @click="pending = item">删除</button>
+          <button v-if="total > 1" type="button" class="a-link" style="margin:0;color:#c2413a" @click="pending = item">删除</button>
         </div>
       </van-list>
     </div>

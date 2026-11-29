@@ -69,7 +69,7 @@ function render() {
           fontSize: 10,
           hideOverlap: true,
           formatter: (label: string) => (label === picked ? `{now|${shortAxis(label)}}` : shortAxis(label)),
-          rich: { now: { color: '#4285f4', fontWeight: 600, fontSize: 10 } },
+          rich: { now: { color: '#1f6f5b', fontWeight: 600, fontSize: 10 } },
         },
       },
       yAxis: {
@@ -89,7 +89,7 @@ function render() {
         connectNulls: false,
         showSymbol: false,
         symbol: 'none',
-        color: props.colors[item.key] || '#4285f4',
+        color: props.colors[item.key] || '#1f6f5b',
         lineStyle: { width: 1.5 },
         data: item.values,
         markLine: index === 0 && picked
@@ -98,7 +98,7 @@ function render() {
               symbol: 'none',
               animation: false,
               label: { show: false },
-              lineStyle: { color: '#c5d4ea', type: 'dashed' },
+              lineStyle: { color: '#d2e2de', type: 'dashed' },
               data: [{ xAxis: picked }],
             }
           : undefined,

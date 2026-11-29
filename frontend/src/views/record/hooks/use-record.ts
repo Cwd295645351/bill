@@ -107,11 +107,11 @@ export const useRecord = () => {
 
   /** 查询金额条件 */
   const conditionOptions = ref([
-    { name: '>=', id: 'gte' },
-    { name: '→', id: 'gt' },
+    { name: '≥', id: 'gte' },
+    { name: '＞', id: 'gt' },
     { name: '=', id: 'eq' },
-    { name: '<=', id: 'lte' },
-    { name: '<', id: 'lt' },
+    { name: '≤', id: 'lte' },
+    { name: '＜', id: 'lt' },
   ])
 
   /** 交易明细数据（禁止在 computed 内就地修改 dateMap，否则会触发递归更新） */

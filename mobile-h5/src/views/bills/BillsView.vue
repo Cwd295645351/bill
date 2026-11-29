@@ -8,7 +8,7 @@
           v-else-if="!loading && !bills.length"
           description="还没有账本，创建一个或让家人邀请你"
         >
-          <van-button size="small" type="primary" color="#4285F4" @click="openCreate">
+          <van-button size="small" type="primary" color="#1f6f5b" @click="openCreate">
             新建账本
           </van-button>
         </van-empty>
@@ -35,14 +35,14 @@
     </van-pull-refresh>
 
     <div class="footer">
-      <van-button type="primary" block round color="#4285F4" @click="openCreate">新建账本</van-button>
+      <van-button type="primary" block round color="#1f6f5b" @click="openCreate">新建账本</van-button>
     </div>
 
     <van-dialog
       v-model:show="createVisible"
       title="新建账本"
       show-cancel-button
-      confirm-button-color="#4285F4"
+      confirm-button-color="#1f6f5b"
       :before-close="onCreateBeforeClose"
     >
       <div class="create-body">
@@ -131,7 +131,7 @@ async function onDelete(bill: any) {
     await showConfirmDialog({
       title: '确定删除吗？',
       message: '删除后账本相关数据将无法恢复',
-      confirmButtonColor: '#ee0a24',
+      confirmButtonColor: '#c2413a',
     })
   } catch {
     return
@@ -156,7 +156,7 @@ async function onQuit(bill: any) {
     await showConfirmDialog({
       title: '退出账本',
       message: '退出后将无法再查看该账本，历史记账仍保留在账本中。',
-      confirmButtonColor: '#ee0a24',
+      confirmButtonColor: '#c2413a',
     })
   } catch {
     return
@@ -193,7 +193,7 @@ onMounted(load)
 }
 .err {
   margin: 16px;
-  color: #ee0a24;
+  color: #c2413a;
   font-size: 13px;
 }
 .del {
@@ -203,7 +203,7 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   color: #fff;
-  background: #f74f4f;
+  background: #c2413a;
 }
 .footer {
   position: fixed;

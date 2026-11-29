@@ -12,40 +12,41 @@
     </div>
 
     <div class="stat-grid" v-if="data">
-      <div class="stat-item blue">
-        <div class="stat-icon"><el-icon><User /></el-icon></div>
-        <div><div class="label">有效用户</div><div class="num">{{ data.userCount }}</div><div class="meta">新增 {{ data.newUserCount }}</div></div>
+      <div class="stat-item">
+        <div class="label">有效用户</div>
+        <div class="num">{{ data.userCount }}</div>
+        <div class="meta">新增 {{ data.newUserCount }}</div>
       </div>
-      <div class="stat-item purple">
-        <div class="stat-icon"><el-icon><Notebook /></el-icon></div>
-        <div><div class="label">有效账本</div><div class="num">{{ data.billCount }}</div><div class="meta">新增 {{ data.newBillCount }}</div></div>
+      <div class="stat-item">
+        <div class="label">有效账本</div>
+        <div class="num">{{ data.billCount }}</div>
+        <div class="meta">新增 {{ data.newBillCount }}</div>
       </div>
-      <div class="stat-item cyan">
-        <div class="stat-icon"><el-icon><Link /></el-icon></div>
-        <div><div class="label">微信绑定</div><div class="num">{{ data.wechatBindCount }}</div><div class="meta">累计绑定数</div></div>
+      <div class="stat-item">
+        <div class="label">微信绑定</div>
+        <div class="num">{{ data.wechatBindCount }}</div>
+        <div class="meta">累计绑定数</div>
       </div>
-      <div class="stat-item orange">
-        <div class="stat-icon"><el-icon><Tickets /></el-icon></div>
-        <div><div class="label">流水笔数</div><div class="num">{{ data.transactionCount }}</div><div class="meta">有效流水</div></div>
+      <div class="stat-item">
+        <div class="label">流水笔数</div>
+        <div class="num">{{ data.transactionCount }}</div>
+        <div class="meta">有效流水</div>
       </div>
-      <div class="stat-item red money-card">
-        <div class="stat-icon"><span>支</span></div>
-        <div><div class="label">支出合计</div><div class="num">¥ {{ fmtMoney(data.expenseSum) }}</div><div class="meta">累计有效支出</div></div>
+      <div class="stat-item">
+        <div class="label">支出合计</div>
+        <div class="num is-expense">¥ {{ fmtMoney(data.expenseSum) }}</div>
+        <div class="meta">累计有效支出</div>
       </div>
-      <div class="stat-item green money-card">
-        <div class="stat-icon"><span>收</span></div>
-        <div><div class="label">收入合计</div><div class="num">¥ {{ fmtMoney(data.incomeSum) }}</div><div class="meta">累计有效收入</div></div>
+      <div class="stat-item">
+        <div class="label">收入合计</div>
+        <div class="num is-income">¥ {{ fmtMoney(data.incomeSum) }}</div>
+        <div class="meta">累计有效收入</div>
       </div>
     </div>
 
-    <div class="ai-card" v-if="data">
-      <div class="ai-heading">
-        <div class="ai-icon"><el-icon><Cpu /></el-icon></div>
-        <div>
-          <div class="section-title">AI 使用概览</div>
-          <div class="section-subtitle">当前时间窗口内的调用情况</div>
-        </div>
-      </div>
+    <div class="ai-block" v-if="data">
+      <div class="section-title">AI 使用概览</div>
+      <div class="section-subtitle">当前时间窗口内的调用情况</div>
       <div class="ai-stats">
         <div><span>调用次数</span><strong>{{ data.aiTotal }}</strong></div>
         <div><span>成功次数</span><strong>{{ data.aiSuccess }}</strong></div>
@@ -85,7 +86,6 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Cpu, Link, Notebook, Tickets, User } from '@element-plus/icons-vue'
 import { getAdminOverview } from './api'
 
 type OverviewData = {
@@ -144,120 +144,91 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 .toolbar-title,
 .section-title {
-  color: #263044;
-  font-size: 15px;
-  font-weight: 650;
+  color: var(--ledger-ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 .toolbar-subtitle,
 .section-subtitle {
   margin-top: 3px;
-  color: #9aa3b1;
+  color: var(--ledger-muted);
   font-size: 12px;
 }
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 28px;
+  border-top: 1px solid var(--ledger-line);
+  border-bottom: 1px solid var(--ledger-line);
 }
 .stat-item {
-  min-height: 92px;
-  padding: 16px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border: 1px solid #edf0f4;
-  border-radius: 12px;
-  background: #fff;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(31, 45, 61, 0.07);
+  padding: 16px 18px 16px 0;
+  &:nth-child(3n + 2),
+  &:nth-child(3n) {
+    padding-left: 18px;
+    border-left: 1px solid var(--ledger-line);
   }
-  .stat-icon {
-    flex: 0 0 42px;
-    width: 42px;
-    height: 42px;
-    display: grid;
-    place-items: center;
-    border-radius: 11px;
-    font-size: 19px;
-  }
-  .num {
-    margin-top: 3px;
-    color: #1f2937;
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.2;
+  &:nth-child(n + 4) {
+    border-top: 1px solid var(--ledger-line);
   }
   .label {
+    color: var(--ledger-muted);
     font-size: 12px;
-    color: #8b95a5;
+  }
+  .num {
+    margin-top: 6px;
+    color: var(--ledger-ink);
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
   }
   .meta {
-    margin-top: 4px;
-    color: #b0b7c3;
-    font-size: 11px;
+    margin-top: 6px;
+    color: var(--ledger-faint);
+    font-size: 12px;
   }
-  &.blue .stat-icon { color: #409eff; background: #ecf5ff; }
-  &.purple .stat-icon { color: #7c6ee6; background: #f1efff; }
-  &.cyan .stat-icon { color: #21a5a5; background: #eafafa; }
-  &.orange .stat-icon { color: #e6a23c; background: #fdf6ec; }
-  &.red .stat-icon { color: #f56c6c; background: #fef0f0; }
-  &.green .stat-icon { color: #67c23a; background: #f0f9eb; }
+  .is-income {
+    color: var(--ledger-income);
+  }
+  .is-expense {
+    color: var(--ledger-expense);
+  }
 }
-.money-card .num {
-  font-size: 20px;
-}
-.ai-card {
-  margin-bottom: 16px;
-  padding: 18px;
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  align-items: center;
-  gap: 20px;
-  border: 1px solid #e8edff;
-  border-radius: 12px;
-  background: linear-gradient(110deg, #f8faff, #fff);
-}
-.ai-heading {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-}
-.ai-icon {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  color: #6c79e6;
-  background: #eef0ff;
-  font-size: 19px;
+.ai-block {
+  margin-bottom: 28px;
 }
 .ai-stats {
+  margin-top: 14px;
   display: grid;
   grid-template-columns: repeat(6, minmax(74px, 1fr));
   > div {
-    padding-left: 15px;
-    border-left: 1px solid #edf0f5;
+    padding-left: 16px;
+    border-left: 1px solid var(--ledger-line);
+    &:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
   }
   span,
   strong {
     display: block;
   }
   span {
-    color: #9aa3b1;
-    font-size: 11px;
+    color: var(--ledger-muted);
+    font-size: 12px;
   }
   strong {
-    margin-top: 5px;
-    color: #344054;
-    font-size: 15px;
+    margin-top: 6px;
+    color: var(--ledger-ink);
+    font-size: 18px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
   }
 }
 .tables {
@@ -267,23 +238,39 @@ onMounted(load)
 }
 .table-wrap {
   overflow: hidden;
-  border: 1px solid #edf0f4;
+  border: 1px solid var(--ledger-line);
   border-radius: 12px;
+  background: var(--ledger-surface);
 }
 .table-heading {
-  padding: 15px 16px 11px;
-  border-bottom: 1px solid #f0f2f5;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--ledger-line);
 }
 @media (max-width: 960px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ai-card {
-    grid-template-columns: 1fr;
+  .stat-item {
+    &:nth-child(3n + 2),
+    &:nth-child(3n) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    &:nth-child(even) {
+      padding-left: 18px;
+      border-left: 1px solid var(--ledger-line);
+    }
+    &:nth-child(n + 3) {
+      border-top: 1px solid var(--ledger-line);
+    }
   }
   .ai-stats {
     grid-template-columns: repeat(3, 1fr);
     row-gap: 16px;
+    > div:nth-child(4) {
+      padding-left: 0;
+      border-left: 0;
+    }
   }
   .tables {
     grid-template-columns: 1fr;
@@ -297,8 +284,27 @@ onMounted(load)
   .stat-grid {
     grid-template-columns: 1fr;
   }
+  .stat-item {
+    padding-left: 0;
+    border-left: 0;
+    &:nth-child(even) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    &:nth-child(n + 2) {
+      border-top: 1px solid var(--ledger-line);
+    }
+  }
   .ai-stats {
     grid-template-columns: repeat(2, 1fr);
+    > div:nth-child(odd) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    > div:nth-child(even) {
+      padding-left: 16px;
+      border-left: 1px solid var(--ledger-line);
+    }
   }
 }
 </style>

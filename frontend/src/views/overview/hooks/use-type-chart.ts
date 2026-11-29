@@ -48,8 +48,14 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
       text: '',
       top: 30,
       left: 'center',
+      textStyle: {
+        color: '#1f2430',
+        fontSize: 14,
+        fontWeight: 600,
+      },
       subtextStyle: {
-        fontSize: 16,
+        fontSize: 13,
+        color: '#6b7280',
       },
     },
     tooltip: {
@@ -57,7 +63,7 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
       formatter: '{a} <br/>{b}: {c} ({d}%)',
     },
     color: [],
-    legend: { type: 'scroll', data: [] },
+    legend: { type: 'scroll', data: [], textStyle: { color: '#6b7280' } },
     series: [
       {
         name: '',

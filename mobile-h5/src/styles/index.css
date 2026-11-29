@@ -1,8 +1,62 @@
+/* 清账主题：与 Web 端同一套松绿变量，并覆盖 Vant */
 :root {
-  --bill-primary: #4285f4;
-  --bill-bg: #f5f6f8;
-  --bill-text: #323233;
-  --bill-muted: #969799;
+  --ledger-paper: #f6f5f2;
+  --ledger-surface: #fffcf8;
+  --ledger-ink: #1f2430;
+  --ledger-muted: #6b7280;
+  --ledger-faint: #9aa193;
+  --ledger-line: #eceae4;
+  --ledger-accent: #1f6f5b;
+  --ledger-accent-soft: #e7f3ef;
+  --ledger-income: #1f7a4d;
+  --ledger-expense: #c2413a;
+  --ledger-amber: #c4893a;
+
+  --bill-primary: var(--ledger-accent);
+  --bill-bg: var(--ledger-paper);
+  --bill-text: var(--ledger-ink);
+  --bill-muted: var(--ledger-muted);
+
+  --van-primary-color: #1f6f5b;
+  --van-success-color: #1f7a4d;
+  --van-danger-color: #c2413a;
+  --van-warning-color: #c4893a;
+  --van-text-color: #1f2430;
+  --van-text-color-2: #6b7280;
+  --van-text-color-3: #9aa193;
+  --van-active-color: #f3f7f5;
+  --van-background: #f6f5f2;
+  --van-background-2: #fffcf8;
+  --van-border-color: #eceae4;
+  --van-button-primary-background: #1f6f5b;
+  --van-button-primary-border-color: #1f6f5b;
+  --van-button-radius: 8px;
+  --van-radius-md: 8px;
+  --van-radius-lg: 12px;
+  --van-nav-bar-background: #fffcf8;
+  --van-nav-bar-title-text-color: #1f2430;
+  --van-nav-bar-icon-color: #1f2430;
+  --van-nav-bar-text-color: #1f6f5b;
+  --van-tabbar-background: #fffcf8;
+  --van-tabbar-item-active-color: #1f6f5b;
+  --van-tabbar-item-inactive-color: #9aa193;
+  --van-tabs-bottom-bar-color: #1f6f5b;
+  --van-tabs-default-color: #6b7280;
+  --van-cell-background: #fffcf8;
+  --van-field-label-color: #1f2430;
+  --van-dialog-background: #fffcf8;
+  --van-dialog-confirm-button-text-color: #1f6f5b;
+  --van-popup-background: #fffcf8;
+  --van-switch-on-background: #1f6f5b;
+  --van-tag-primary-color: #1f6f5b;
+  --van-progress-color: #1f6f5b;
+  --van-slider-active-background: #1f6f5b;
+  --van-checkbox-checked-icon-color: #1f6f5b;
+  --van-radio-checked-icon-color: #1f6f5b;
+  --van-calendar-selected-day-background: #1f6f5b;
+  --van-picker-confirm-action-color: #1f6f5b;
+  --van-search-background: #f6f5f2;
+  --van-search-content-background: #fffcf8;
 }
 
 * {
@@ -36,9 +90,9 @@ body,
 }
 
 .money-out {
-  color: #ee0a24;
+  color: var(--ledger-expense);
 }
 
 .money-in {
-  color: #07c160;
+  color: var(--ledger-income);
 }

@@ -28,7 +28,7 @@
     <div class="period cumulative">
       <div class="cumulative-row">
         <span>按累计收入分</span>
-        <van-switch :model-value="cumulative" :disabled="crossYear" size="22px" active-color="#4285f4" inactive-color="#dcdfe6" @update:model-value="onToggle" />
+        <van-switch :model-value="cumulative" :disabled="crossYear" size="22px" active-color="#1f6f5b" inactive-color="#dcdfe6" @update:model-value="onToggle" />
       </div>
       <div v-if="incomeNote" class="note">{{ incomeNote }}</div>
     </div>
@@ -187,7 +187,7 @@ import {
   type OverviewRecord,
 } from '@/api/overview'
 
-const COLORS = ['#4285f4', '#f74f4f', '#18a356', '#e6862e', '#7b61ff', '#00a3a1', '#c45c26', '#5b8def']
+const COLORS = ['#1f6f5b', '#c4893a', '#c2413a', '#3d8b74', '#6b7280', '#8a6a3b', '#4d6b62', '#1f7a4d']
 const CIRC = 2 * Math.PI * 36
 
 const route = useRoute()
@@ -495,7 +495,7 @@ watch(
 <style scoped>
 .overview-page {
   min-height: 100vh;
-  background: #f5f6f8;
+  background: #f6f5f2;
   padding-bottom: 16px;
 }
 .period,
@@ -530,7 +530,7 @@ watch(
 }
 .dims button.on,
 .members button.on {
-  background: #4285f4;
+  background: #1f6f5b;
   color: #fff;
 }
 .stepper {
@@ -562,7 +562,7 @@ watch(
 .date svg {
   width: 16px;
   height: 16px;
-  fill: #4285f4;
+  fill: #1f6f5b;
   flex: none;
 }
 .date span,
@@ -601,11 +601,11 @@ watch(
   word-break: break-all;
 }
 .sums .out b {
-  color: #f74f4f;
+  color: #c2413a;
 }
 .sums .in b,
 .income b {
-  color: #18a356;
+  color: #1f7a4d;
 }
 .struct .card-title {
   margin-bottom: 16px;
@@ -797,7 +797,7 @@ watch(
 .sheet-bar button {
   border: 0;
   background: transparent;
-  color: #4285f4;
+  color: #1f6f5b;
 }
 .months,
 .years {

@@ -107,7 +107,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
     .seg-label {
       font-size: 16px;
-      color: #999;
+      color: var(--ledger-faint);
     }
   }
 
@@ -117,7 +117,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     gap: 10px;
     margin-bottom: 8px;
     font-size: 13px;
-    color: #666;
+    color: var(--ledger-muted);
 
     label {
       display: flex;
@@ -135,7 +135,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     margin-bottom: 16px;
     line-height: 1.8;
     font-size: 12px;
-    color: #888;
+    color: var(--ledger-faint);
   }
 
   .trend {

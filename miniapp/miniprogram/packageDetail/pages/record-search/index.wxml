@@ -16,7 +16,7 @@
     <van-cell title="金额" value="{{ conditionName }}" is-link bind:click="openCondition" />
     <van-field label="数值" value="{{ rangeMoney }}" type="digit" placeholder="不填则不限制" bind:change="onMoney" />
     <view class="search-btn">
-      <van-button type="primary" block color="#4285F4" bind:click="onSearch">搜索</van-button>
+      <van-button type="primary" block color="#1f6f5b" bind:click="onSearch">搜索</van-button>
     </view>
   </view>
   <scroll-view class="list" scroll-y bindscrolltolower="onMore">

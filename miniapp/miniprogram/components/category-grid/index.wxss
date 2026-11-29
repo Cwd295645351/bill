@@ -23,7 +23,7 @@
 }
 
 .item.on .icon {
-  box-shadow: 0 0 0 4rpx #fff, 0 0 0 8rpx #4285f4;
+  box-shadow: 0 0 0 4rpx #fff, 0 0 0 8rpx #1f6f5b;
 }
 
 .name {
@@ -37,5 +37,5 @@
 }
 
 .item.on .name {
-  color: #4285f4;
+  color: #1f6f5b;
 }

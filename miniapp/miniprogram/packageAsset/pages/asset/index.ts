@@ -213,9 +213,9 @@ Page({
     }).filter(Boolean)
     const rows = [...(statsRes.data?.assetGroups || [])].flatMap((group: any) => group.assets || [])
     const fourNames = [
-      { key: 'living', name: '活钱', color: '#5b8ff9' },
-      { key: 'steady', name: '稳健', color: '#5ad8a6' },
-      { key: 'longterm', name: '长期', color: '#f6bd16' }
+      { key: 'living', name: '活钱', color: '#1f6f5b' },
+      { key: 'steady', name: '稳健', color: '#3d8b74' },
+      { key: 'longterm', name: '长期', color: '#c4893a' }
     ]
     const fourAmounts = fourNames.map((item) => ({
       ...item,

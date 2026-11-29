@@ -8,7 +8,7 @@
   </view>
   <view wx:else class="empty">
     <van-empty description="先创建或加入一个账本" />
-    <van-button type="primary" color="#4285F4" bind:click="goBills">去账本</van-button>
+    <van-button type="primary" color="#1f6f5b" bind:click="goBills">去账本</van-button>
   </view>
   <van-popup show="{{ showBills }}" position="bottom" bind:close="closeBills">
     <van-picker columns="{{ billNames }}" show-toolbar title="选择账本" bind:confirm="onPickBill" bind:cancel="closeBills" />

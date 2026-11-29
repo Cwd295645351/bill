@@ -4,7 +4,7 @@
       <button wx:if="{{ isCreator }}" class="invite" bindtap="onOpenMembers">成员</button>
       <button wx:if="{{ isCreator }}" class="invite" open-type="share">邀请成员</button>
       <view class="search" bindtap="onSearch">
-        <van-icon name="search" size="36rpx" color="#4285F4" />
+        <van-icon name="search" size="36rpx" color="#1f6f5b" />
       </view>
     </view>
     <view class="item">

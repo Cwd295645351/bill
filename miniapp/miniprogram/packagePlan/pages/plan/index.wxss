@@ -3,7 +3,7 @@
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background: #f5f6f8;
+  background: #f6f5f2;
   box-sizing: border-box;
   /* 给 fixed 的 book-tab-bar 让位（与预算页一致） */
   padding-bottom: calc(100rpx + constant(safe-area-inset-bottom));
@@ -88,12 +88,12 @@
   border: none;
 }
 .b-ops .edit {
-  color: #4285f4;
-  background: #e8f1ff;
+  color: #1f6f5b;
+  background: #e7f3ef;
 }
 .b-ops .del {
-  color: #f74f4f;
-  background: #fdecec;
+  color: #c2413a;
+  background: #f8eeec;
 }
 .a-foot {
   flex: none;
@@ -110,7 +110,7 @@
   line-height: 80rpx;
   color: #fff;
   font-size: 28rpx;
-  background: #4285f4;
+  background: #1f6f5b;
   border-radius: 40rpx;
   border: none;
 }
@@ -128,7 +128,7 @@
 }
 .cancel,
 .confirm {
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 30rpx;
 }
 .cancel {
@@ -158,8 +158,8 @@
 }
 .chip.on {
   color: #fff;
-  background: #4285f4;
-  border-color: #4285f4;
+  background: #1f6f5b;
+  border-color: #1f6f5b;
 }
 .dialog-msg {
   padding: 16rpx 48rpx 40rpx;

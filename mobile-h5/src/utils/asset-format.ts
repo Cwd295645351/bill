@@ -111,18 +111,18 @@ export function fixedAmount(stats: AssetStats | null) {
 }
 
 export const ASSET_COLORS: Record<string, string> = {
-  流动资金: '#5b8ff9',
-  固定资产: '#f6bd16',
-  投资理财: '#5ad8a6',
-  应收款: '#6dc8ec',
-  负债: '#f08bb4',
-  活钱: '#5b8ff9',
-  稳健: '#5ad8a6',
-  长期: '#f6bd16',
-  保险: '#b37feb',
-  总资产: '#4285f4',
-  总净资产: '#18a356',
-  总负债: '#f74f4f'
+  流动资金: '#1f6f5b',
+  固定资产: '#8a6a3b',
+  投资理财: '#c4893a',
+  应收款: '#4d6b62',
+  负债: '#c2413a',
+  活钱: '#1f6f5b',
+  稳健: '#3d8b74',
+  长期: '#c4893a',
+  保险: '#6b7280',
+  总资产: '#3d8b74',
+  总净资产: '#1f7a4d',
+  总负债: '#c2413a'
 }
 
 const SYMBOLS: Record<string, string> = { CNY: '¥', HKD: 'HK$', USD: 'US$' }

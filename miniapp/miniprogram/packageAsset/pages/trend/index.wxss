@@ -1,5 +1,5 @@
 @import '../../styles/asset.wxss';
-.chip.on { color: #fff; background: #4285f4; }
+.chip.on { color: #fff; background: #1f6f5b; }
 .trend-line { display: block; width: 100%; height: 440rpx; }
 .legend { margin-top: 16rpx; }
 .legend-row { display: flex; align-items: center; color: #666; font-size: 24rpx; }

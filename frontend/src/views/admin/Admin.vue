@@ -33,13 +33,9 @@
           <h1>{{ currentNav.label }}</h1>
           <p>{{ currentNav.description }}</p>
         </div>
-        <div class="admin-badge">
-          <span class="status-dot"></span>
-          管理员模式
-        </div>
       </header>
 
-      <section class="content-card">
+      <section class="content">
         <OverviewPanel v-if="activeTab === 'overview'" />
         <UsersPanel v-else-if="activeTab === 'users'" />
         <BillsPanel v-else-if="activeTab === 'bills'" />
@@ -75,16 +71,16 @@ const currentNav = computed(() => navItems.find((item) => item.value === activeT
   height: calc(100vh - 60px);
   overflow: hidden;
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  background: #f5f7fa;
-  color: #1f2937;
+  grid-template-columns: 200px minmax(0, 1fr);
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
 }
 .admin-sidebar {
   height: 100%;
   min-height: 0;
-  padding: 24px 16px 18px;
-  background: #fff;
-  border-right: 1px solid #e9edf3;
+  padding: 22px 14px 16px;
+  background: var(--ledger-surface);
+  border-right: 1px solid var(--ledger-line);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -92,28 +88,27 @@ const currentNav = computed(() => navItems.find((item) => item.value === activeT
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 0 10px 22px;
-  border-bottom: 1px solid #f0f2f5;
+  gap: 10px;
+  padding: 0 8px 18px;
+  border-bottom: 1px solid var(--ledger-line);
 }
 .brand-mark {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 11px;
+  border-radius: 8px;
   color: #fff;
-  background: linear-gradient(145deg, #409eff, #337ecc);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.24);
+  background: var(--ledger-accent);
   font-weight: 700;
 }
 .brand-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 .brand-subtitle {
   margin-top: 2px;
-  color: #a0a8b5;
+  color: var(--ledger-faint);
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -121,100 +116,85 @@ const currentNav = computed(() => navItems.find((item) => item.value === activeT
 .admin-nav {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 20px;
+  gap: 4px;
+  padding-top: 16px;
 }
 .nav-item {
+  position: relative;
   width: 100%;
-  height: 42px;
-  padding: 0 13px;
+  height: 40px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
-  color: #64748b;
+  color: var(--ledger-muted);
   font-size: 14px;
   cursor: pointer;
-  transition: 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease;
   .el-icon {
-    font-size: 17px;
+    font-size: 16px;
   }
   &:hover {
-    color: #409eff;
-    background: #f4f8ff;
+    color: var(--ledger-ink);
+    background: #f3f6f4;
   }
   &.active {
-    color: #1677ff;
-    background: #ecf5ff;
+    color: var(--ledger-ink);
+    background: var(--ledger-accent-soft);
     font-weight: 600;
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--ledger-accent);
+    }
   }
 }
 .sidebar-tip {
   margin-top: auto;
-  padding: 11px 12px;
+  padding-top: 14px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  border-radius: 9px;
-  background: #f8fafc;
-  color: #94a3b8;
+  gap: 6px;
+  border-top: 1px solid var(--ledger-line);
+  color: var(--ledger-faint);
   font-size: 12px;
 }
 .admin-main {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  padding: 20px 24px 20px;
+  padding: 22px 28px 20px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .page-header {
   flex: 0 0 auto;
-  margin-bottom: 14px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  margin-bottom: 18px;
   h1 {
     margin: 0;
-    color: #172033;
+    color: var(--ledger-ink);
     font-size: 22px;
+    font-weight: 700;
     line-height: 1.3;
   }
   p {
     margin: 4px 0 0;
-    color: #8a94a6;
+    color: var(--ledger-muted);
     font-size: 13px;
   }
 }
-.admin-badge {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
-  border: 1px solid #d9ecff;
-  border-radius: 20px;
-  background: #f4f9ff;
-  color: #409eff;
-  font-size: 12px;
-}
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #67c23a;
-  box-shadow: 0 0 0 3px rgba(103, 194, 58, 0.14);
-}
-.content-card {
+.content {
   flex: 1;
   min-height: 0;
-  padding: 18px;
-  border: 1px solid #edf0f4;
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 6px 24px rgba(31, 45, 61, 0.05);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -226,14 +206,14 @@ const currentNav = computed(() => navItems.find((item) => item.value === activeT
 
 @media (max-width: 900px) {
   .admin-page {
-    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-columns: 68px minmax(0, 1fr);
   }
   .admin-sidebar {
-    padding: 20px 10px;
+    padding: 18px 8px;
   }
   .brand {
     justify-content: center;
-    padding: 0 0 18px;
+    padding: 0 0 16px;
     > div:last-child {
       display: none;
     }
@@ -263,9 +243,9 @@ const currentNav = computed(() => navItems.find((item) => item.value === activeT
   }
   .admin-sidebar {
     height: auto;
-    padding: 10px 14px;
+    padding: 8px 12px;
     border-right: 0;
-    border-bottom: 1px solid #e9edf3;
+    border-bottom: 1px solid var(--ledger-line);
   }
   .brand,
   .sidebar-tip {
@@ -277,16 +257,18 @@ const currentNav = computed(() => navItems.find((item) => item.value === activeT
     padding: 0;
   }
   .nav-item {
-    min-width: 44px;
+    min-width: 40px;
+    &.active::before {
+      top: auto;
+      bottom: 0;
+      left: 10px;
+      right: 10px;
+      width: auto;
+      height: 2px;
+    }
   }
   .admin-main {
-    padding: 12px;
-  }
-  .admin-badge {
-    display: none;
-  }
-  .content-card {
-    padding: 12px;
+    padding: 14px 12px;
   }
 }
 </style>

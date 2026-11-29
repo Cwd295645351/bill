@@ -65,7 +65,7 @@
     </el-dialog>
     <!-- 删除弹窗 -->
     <el-dialog title="您确定要删除吗？" width="380px" class="delete-budget-dialog" v-model="deleteDialog">
-      <div style="color: #999">删除后数据将无法恢复</div>
+      <div class="hint">删除后数据将无法恢复</div>
       <template #footer>
         <div class="dialog-footer">
           <el-button size="small" :loading="btnLoading" type="primary" @click="submitDelete">确定</el-button>
@@ -89,9 +89,9 @@ const { editDialog, $editForm, editInfo, btnLoading: editLoading, showEdit, subm
 const { deleteDialog, showDelete, submitDelete } = useDeleteInfo(getList)
 
 const priorityMap: any = {
-  1: { text: '高', color: '#ff000080' },
-  2: { text: '中', color: '#ffa50080' },
-  3: { text: '低', color: '#00800080' },
+  1: { text: '高', color: '#c2413a' },
+  2: { text: '中', color: '#c4893a' },
+  3: { text: '低', color: '#1f6f5b' },
 }
 
 const rules = {
@@ -103,62 +103,68 @@ const rules = {
 <style scoped lang="scss">
 .plan-module {
   flex: 1;
-  min-height: 0;  
+  min-height: 0;
   width: 100%;
-  padding: 20px 10%;
+  padding: 20px;
   display: flex;
+  overflow: auto;
   .priority-box {
     flex: 1;
     min-width: 0;
     height: 100%;
     & + .priority-box {
-      margin-left: 10px;
+      margin-left: 12px;
     }
     .priority-text {
-      text-align: center;
-      color: #fff;
-      width: 80px;
-      height: 30px;
-      font-weight: bold;
-      line-height: 30px;
+      width: 72px;
+      height: 26px;
       margin-left: 10px;
-      border-radius: 4px;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 26px;
+      text-align: center;
     }
     .priority-list {
       display: flex;
       width: 100%;
-      height: calc(100% - 30px);
+      height: calc(100% - 26px);
       flex-wrap: wrap;
       align-content: flex-start;
+      overflow: auto;
       .plan-item {
-        box-shadow: 1px 1px 5px #ddd;
-        width: 145px;
+        width: 160px;
+        height: 156px;
         margin: 10px;
-        height: 150px;
-        background: #fff;
-        border: 1px solid #ddd;
-        border-radius: 8px;
-        padding: 10px;
+        padding: 14px;
         display: flex;
         flex-direction: column;
+        border: 1px solid var(--ledger-line);
+        border-radius: 12px;
+        background: var(--ledger-surface);
         &:hover {
-          transform: scale(1.05);
+          border-color: #b7d4c8;
         }
         .title {
           width: 100%;
-          font-weight: bold;
-          color: #333;
-          font-size: 16px;
-          height: 20px;
-          line-height: 20px;
+          height: 22px;
+          color: var(--ledger-ink);
+          font-size: 15px;
+          font-weight: 650;
+          line-height: 22px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .context {
           flex: 1;
           min-height: 0;
+          margin: 8px 0 10px;
+          color: var(--ledger-muted);
           font-size: 12px;
           line-height: 18px;
-          color: #999;
-          margin: 10px 0;
+          overflow: auto;
         }
         .priority {
           margin: 15px 0;
@@ -181,32 +187,36 @@ const rules = {
     }
   }
   .tool-container {
-    position: fixed;
+    flex: 0 0 50px;
     width: 50px;
-    top: 80px;
-    left: 5%;
+    margin-right: 12px;
     overflow: hidden;
     .item {
       width: 100%;
-      font-weight: bold;
-      height: 50px;
-      padding: 5px;
-      line-height: 40px;
-      background-color: #fff;
+      height: 40px;
+      padding: 0 8px;
+      border: 0;
       border-radius: 8px;
+      background: var(--ledger-accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 40px;
       text-align: center;
-      border: 1px solid #ddd;
       cursor: pointer;
-      box-shadow: 1px 1px 5px #ddd;
       &:hover {
-        background-color: #6fc5ff;
-        color: #fff;
+        background: #195949;
       }
       & + .item {
         margin-top: 5px;
       }
     }
   }
+}
+.hint {
+  color: var(--ledger-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 </style>
 <style lang="scss">

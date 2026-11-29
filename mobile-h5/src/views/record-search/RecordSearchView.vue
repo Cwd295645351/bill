@@ -55,7 +55,7 @@
       </van-cell-group>
 
       <div class="search-btn">
-        <van-button block type="primary" color="#4285F4" @click="onSearch">搜索</van-button>
+        <van-button block type="primary" color="#1f6f5b" @click="onSearch">搜索</van-button>
       </div>
     </div>
 
@@ -393,7 +393,7 @@ onMounted(async () => {
   border: none;
 }
 .type.on {
-  color: #4285f4;
+  color: #1f6f5b;
   font-weight: 600;
 }
 .search-btn {
@@ -421,7 +421,7 @@ onMounted(async () => {
   border-radius: 6px;
 }
 .row.mine {
-  box-shadow: inset 3px 0 0 #4285f4;
+  box-shadow: inset 3px 0 0 #1f6f5b;
 }
 .row-main {
   min-width: 0;
@@ -438,10 +438,10 @@ onMounted(async () => {
   flex-shrink: 0;
   margin-left: 6px;
   padding: 0 5px;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 10px;
   line-height: 16px;
-  background: #e8f0fe;
+  background: #e7f3ef;
   border-radius: 4px;
 }
 .remark {
@@ -454,7 +454,7 @@ onMounted(async () => {
 }
 .photo-entry {
   margin-top: 4px;
-  color: #4285f4;
+  color: #1f6f5b;
   font-size: 12px;
 }
 .money {
@@ -463,10 +463,10 @@ onMounted(async () => {
   font-size: 15px;
 }
 .money.cost {
-  color: #f74f4f;
+  color: #c2413a;
 }
 .money.income {
-  color: #07c160;
+  color: #1f7a4d;
 }
 .list-tip {
   padding: 12px;

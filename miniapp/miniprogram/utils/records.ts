@@ -43,10 +43,10 @@ function moneyText(n: number) {
 }
 
 /** 与电脑端账本明细同一套色板，按成员顺序循环 */
-const BELONG_PALETTE = ['#fff3e0', '#e3f2fd', '#e8f5e9', '#fce4ec', '#f3e5f5', '#e0f7fa', '#fff8e1', '#fbe9e7']
+const BELONG_PALETTE = ['#f8f1e6', '#e7f3ef', '#e8f5ee', '#f8eeec', '#f6f1ea', '#eef2f0', '#f3f7f5', '#f6f0ea']
 
 /** 多人归属的固定底色，与电脑端一致 */
-const MULTI_BELONG_BG = '#ede7f6'
+const MULTI_BELONG_BG = '#e7e5e0'
 
 /** 归属人卡片底色。「全部」或未指定归属人返回空串，沿用白底；多人用固定底色 */
 export function belongBackground(belongUserIds: string[] = [], belongUserName: string, users: { id: string }[] = []): string {

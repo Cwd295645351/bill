@@ -1,7 +1,7 @@
 /** 资产涨跌色。负债的增减与资产相反。 */
 
-export const TONE_UP = '#18a356'
-export const TONE_DOWN = '#f74f4f'
+export const TONE_UP = '#1f7a4d'
+export const TONE_DOWN = '#c2413a'
 export const TONE_FLAT = '#999999'
 
 export type Tone = 'up' | 'down' | 'flat'

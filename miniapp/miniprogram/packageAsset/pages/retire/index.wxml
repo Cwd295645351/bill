@@ -19,10 +19,10 @@
         <view wx:if="{{hasTarget}}" class="a-stat"><view class="k">剩余时间</view><view class="n" style="font-size:28rpx">{{leftText}}</view></view>
       </view>
       <view class="a-note">金额进度 {{amountPercent}}{{exceed === '未超过' ? '' : ' · 已超过 ' + exceed}}</view>
-      <view class="a-progress"><view style="width: {{amountPercent}}; background: #4285f4;"></view></view>
+      <view class="a-progress"><view style="width: {{amountPercent}}; background: #1f6f5b;"></view></view>
       <block wx:if="{{hasTarget}}">
         <view class="a-note">时间进度 {{timePercent}} · {{ahead ? '金额进度领先' : '金额进度落后'}}</view>
-        <view class="a-progress"><view style="width: {{timePercent}}; background: #e6a23c;"></view></view>
+        <view class="a-progress"><view style="width: {{timePercent}}; background: #c4893a;"></view></view>
       </block>
     </view>
     <view class="a-card">

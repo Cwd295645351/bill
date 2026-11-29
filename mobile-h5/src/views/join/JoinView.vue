@@ -7,7 +7,7 @@
         <van-field v-if="name" v-model="name" label="账本" readonly />
       </van-cell-group>
       <div class="actions">
-        <van-button block round type="primary" color="#4285F4" :loading="loading" @click="doJoin">
+        <van-button block round type="primary" color="#1f6f5b" :loading="loading" @click="doJoin">
           加入
         </van-button>
       </div>
@@ -103,11 +103,11 @@ onMounted(() => {
 .msg {
   margin-top: 16px;
   text-align: center;
-  color: #ee0a24;
+  color: #c2413a;
   font-size: 14px;
 }
 .msg.ok {
-  color: #07c160;
+  color: #1f7a4d;
 }
 .mt {
   margin-top: 12px;

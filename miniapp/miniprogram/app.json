@@ -64,15 +64,15 @@
     }
   },
   "window": {
-    "navigationBarBackgroundColor": "#4285F4",
+    "navigationBarBackgroundColor": "#fffcf8",
     "navigationBarTitleText": "记账",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#f5f6f8"
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f6f5f2"
   },
   "tabBar": {
-    "color": "#999999",
-    "selectedColor": "#4285F4",
-    "backgroundColor": "#ffffff",
+    "color": "#9aa193",
+    "selectedColor": "#1f6f5b",
+    "backgroundColor": "#fffcf8",
     "borderStyle": "black",
     "list": [
       {

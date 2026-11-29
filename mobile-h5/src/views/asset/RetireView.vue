@@ -22,10 +22,10 @@
           <div v-if="hasTarget" class="a-stat"><div class="k">剩余时间</div><div class="n" style="font-size:14px">{{ leftText }}</div></div>
         </div>
         <div class="a-note">金额进度 {{ amountPercent }}{{ exceed === '未超过' ? '' : ' · 已超过 ' + exceed }}</div>
-        <div class="a-progress"><i :style="{ width: amountPercent, background: '#4285f4' }"></i></div>
+        <div class="a-progress"><i :style="{ width: amountPercent, background: '#1f6f5b' }"></i></div>
         <template v-if="hasTarget">
           <div class="a-note">时间进度 {{ timePercent }} · {{ ahead ? '金额进度领先' : '金额进度落后' }}</div>
-          <div class="a-progress"><i :style="{ width: timePercent, background: '#e6a23c' }"></i></div>
+          <div class="a-progress"><i :style="{ width: timePercent, background: '#c4893a' }"></i></div>
         </template>
       </section>
       <section class="a-card">

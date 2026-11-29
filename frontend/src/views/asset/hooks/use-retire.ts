@@ -77,8 +77,8 @@ export const useRetire = (memberId: Ref<string>) => {
       xAxis: { type: 'category', boundaryGap: false, data: series.map((item) => item.month) },
       yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => formatMoney(value) } },
       series: [
-        { name: '账户资产', type: 'line', showSymbol: false, connectNulls: false, color: '#409eff', areaStyle: { opacity: 0.12 }, data: series.map((item) => item.value) },
-        { name: '目标进度', type: 'line', showSymbol: false, color: '#e6a23c', lineStyle: { type: 'dashed', width: 2 }, data: goal },
+        { name: '账户资产', type: 'line', showSymbol: false, connectNulls: false, color: '#1f6f5b', areaStyle: { opacity: 0.12 }, data: series.map((item) => item.value) },
+        { name: '目标进度', type: 'line', showSymbol: false, color: '#c4893a', lineStyle: { type: 'dashed', width: 2 }, data: goal },
       ],
     }, true)
   }

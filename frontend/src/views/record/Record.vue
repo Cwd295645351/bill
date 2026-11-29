@@ -1,5 +1,5 @@
 <template>
-  <div class="record">
+  <div class="record" :class="{ 'is-income': type === 2 }">
     <div class="timeline-container">
       <div class="locate-bar">
         <span class="locate-label">定位日期</span>
@@ -119,7 +119,7 @@
             </el-select>
             <el-input v-model="searchOptions.rangeMoney" placeholder="请输入"></el-input>
           </el-form-item>
-          <el-form-item class="form-item" size="large">
+          <el-form-item class="form-item form-actions" size="large">
             <el-button @click="search">查询</el-button>
             <el-button @click="exportExcel">导出</el-button>
             <el-button v-show="!showAdd" @click="changeAddContainer">新增</el-button>
@@ -200,7 +200,7 @@
       </div>
     </div>
     <el-dialog title="您确定要删除吗？" class="delete-transaction-dialog" v-model="deleteDialog">
-      <div style="color: #999">删除后数据将无法恢复</div>
+      <div class="hint">删除后数据将无法恢复</div>
       <template #footer>
         <div class="dialog-footer">
           <el-button size="large" :loading="btnLoading" type="primary" @click="submitDeleteTransaction">确定</el-button>
@@ -439,10 +439,10 @@ const onPickAddPhotos = (e: Event) => {
 }
 
 /** 归属人卡片底色。「全部」保持白底，多人用固定底色，单人按账本成员顺序循环取色 */
-const belongPalette = ['#fff3e0', '#e3f2fd', '#e8f5e9', '#fce4ec', '#f3e5f5', '#e0f7fa', '#fff8e1', '#fbe9e7']
-const MULTI_BELONG_BG = '#ede7f6'
+const belongPalette = ['#f8f1e6', '#e7f3ef', '#e8f5ee', '#f8eeec', '#f6f1ea', '#eef2f0', '#f3f7f5', '#f6f0ea']
+const MULTI_BELONG_BG = '#e7e5e0'
 const belongBg = (belongUserIds: string[] = []) => {
-  if (!belongUserIds.length) return '#fff'
+  if (!belongUserIds.length) return '#fffcf8'
   if (belongUserIds.length > 1) return MULTI_BELONG_BG
   const belongUserId = belongUserIds[0]
   const index = users.value.findIndex((user) => user.id === belongUserId)
@@ -481,7 +481,8 @@ const handleBatchSave = async () => {
   flex: 1;
   min-height: 0;
   width: 100%;
-  background-color: #8cb3bf;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
   padding: 20px;
   display: flex;
 
@@ -489,9 +490,9 @@ const handleBatchSave = async () => {
     flex: 1;
     min-width: 0;
     height: 100%;
-    background-color: #fff;
-    box-shadow: 1px 1px 5px #999;
-    border-radius: 8px;
+    background: var(--ledger-surface);
+    border: 1px solid var(--ledger-line);
+    border-radius: 12px;
     display: flex;
     flex-direction: column;
     .locate-bar {
@@ -499,10 +500,10 @@ const handleBatchSave = async () => {
       align-items: center;
       gap: 10px;
       padding: 12px 16px;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--ledger-line);
       .locate-label {
-        font-size: 14px;
-        color: #666;
+        font-size: 16px;
+        color: var(--ledger-muted);
         flex-shrink: 0;
       }
       :deep(.el-date-editor) {
@@ -536,18 +537,19 @@ const handleBatchSave = async () => {
       align-items: center;
       justify-content: flex-start;
       gap: 12px;
-      background: #f3f8fb;
+      background: var(--ledger-accent-soft);
       border-radius: 8px;
       cursor: pointer;
       user-select: none;
       .month-label {
         font-size: 16px;
-        font-weight: bold;
-        color: #333;
+        font-weight: 650;
+        color: var(--ledger-ink);
       }
       .month-summary {
-        font-size: 14px;
-        color: #888;
+        font-size: 16px;
+        color: var(--ledger-muted);
+        font-variant-numeric: tabular-nums;
       }
     }
     .month-header + .list-item {
@@ -571,12 +573,12 @@ const handleBatchSave = async () => {
           top: -15px;
           left: -10px;
           border-radius: 50%;
-          background-color: rgb(152, 182, 247);
+          background: var(--ledger-accent);
         }
         .line {
           height: 100%;
           width: 10px;
-          background-color: #9cdef7;
+          background: #d7e3de;
           position: relative;
           border-radius: 5px;
         }
@@ -586,8 +588,9 @@ const handleBatchSave = async () => {
         left: -160px;
         top: -12px;
         width: fit-content;
-        font-size: 18px;
-        font-weight: bold;
+        color: var(--ledger-ink);
+        font-size: 16px;
+        font-weight: 650;
       }
       .types {
         display: flex;
@@ -598,10 +601,10 @@ const handleBatchSave = async () => {
           width: fit-content;
           padding: 5px;
           font-size: 16px;
-          border: 1px solid #ddd;
-          border-radius: 4px;
-          background: #9cdef7;
-          color: #fff;
+          border: 1px solid #d2e2de;
+          border-radius: 8px;
+          background: var(--ledger-accent-soft);
+          color: var(--ledger-ink);
           &.type-item {
             margin-left: 10px;
           }
@@ -614,36 +617,37 @@ const handleBatchSave = async () => {
         flex-direction: column;
         align-items: flex-start;
         .detail-item {
-          border: 1px solid #ddd;
-          border-radius: 8px;
-          box-shadow: 0 0 2px #ddd;
+          border: 1px solid var(--ledger-line);
+          border-radius: 12px;
           width: 500px;
-          padding: 10px;
-          background-color: var(--belong-bg, #fff);
+          padding: 12px;
+          background-color: var(--belong-bg, var(--ledger-surface));
           &.gray-background {
-            background-color: #eee;
+            background: #f3f1ec;
           }
           .top {
             display: flex;
             font-size: 16px;
-            font-weight: bold;
+            font-weight: 650;
             justify-content: space-between;
             .belong-user {
-              color: #f9a100;
+              color: var(--ledger-accent);
             }
             .tips {
-              color: #999;
-              margin-left: 20px;
+              color: var(--ledger-muted);
+              margin-left: 16px;
               font-size: 16px;
+              font-weight: 700;
             }
             .money {
-              color: #dd3914;
+              color: var(--ledger-expense);
+              font-variant-numeric: tabular-nums;
             }
           }
 
           .remark-container {
             font-size: 16px;
-            color: #999;
+            color: var(--ledger-muted);
             margin-top: 10px;
             display: flex;
             justify-content: space-between;
@@ -654,12 +658,15 @@ const handleBatchSave = async () => {
               .photo-link {
                 display: inline-block;
                 margin-left: 8px;
-                font-size: 14px;
+                font-size: 16px;
                 vertical-align: baseline;
               }
             }
             .operate {
               margin-left: 40px;
+              .el-link {
+                font-size: 14px;
+              }
               .el-link + .el-link {
                 margin-left: 5px;
               }
@@ -694,25 +701,30 @@ const handleBatchSave = async () => {
       margin-top: 20px;
       width: 100%;
       text-align: center;
-      background: #eee;
-      height: 60px;
-      line-height: 60px;
+      background: var(--ledger-paper);
+      color: var(--ledger-muted);
+      height: 48px;
+      line-height: 48px;
     }
   }
+  &.is-income .detail-item .money {
+    color: var(--ledger-income);
+  }
   .header {
-    width: 320px;
-    padding: 10px;
+    width: 360px;
+    padding: 14px;
     overflow: auto;
-    margin-left: 20px;
-    background-color: #fafafa;
-    box-shadow: 0px 0px 10px #999;
-    border-radius: 10px;
+    margin-left: 16px;
+    background: var(--ledger-surface);
+    border: 1px solid var(--ledger-line);
+    border-radius: 12px;
     .type-box {
       width: 100%;
-      height: 30px;
-      margin-bottom: 10px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
+      height: 36px;
+      margin-bottom: 14px;
+      border: 1px solid var(--ledger-line);
+      border-radius: 8px;
+      overflow: hidden;
       display: flex;
       .item {
         flex: 1;
@@ -720,11 +732,13 @@ const handleBatchSave = async () => {
         height: 100%;
         cursor: pointer;
         text-align: center;
-        font-size: 16px;
-        line-height: 30px;
+        color: var(--ledger-muted);
+        font-size: 14px;
+        line-height: 34px;
         &.active {
-          background: rgb(135, 180, 248);
+          background: var(--ledger-accent);
           color: #fff;
+          font-weight: 600;
         }
       }
     }
@@ -735,6 +749,11 @@ const handleBatchSave = async () => {
       }
     }
   }
+}
+.hint {
+  color: var(--ledger-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 </style>
 <style lang="scss">
@@ -747,17 +766,42 @@ const handleBatchSave = async () => {
   }
   .width-300 {
     .el-date-editor,
+    .el-select,
     .el-input,
     .el-input__wrapper {
-      width: 300px;
+      width: 100%;
       font-size: 16px;
     }
   }
   .width-80 {
+    .el-form-item__content {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+    .el-select {
+      width: 108px;
+      flex: 0 0 108px;
+    }
     .el-input {
-      width: 140px;
+      flex: 1;
+      min-width: 0;
+      width: auto;
       font-size: 16px;
-      margin-right: 5px;
+    }
+    .el-input__wrapper {
+      width: 100%;
+    }
+  }
+  .form-actions {
+    .el-form-item__content {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+    .el-button {
+      flex: 1;
+      margin-left: 0;
+      padding-left: 0;
+      padding-right: 0;
     }
   }
   .el-radio {
@@ -794,7 +838,7 @@ const handleBatchSave = async () => {
   .el-image {
     width: 72px;
     height: 72px;
-    border-radius: 4px;
+    border-radius: 8px;
   }
   .photo-remove {
     position: absolute;
@@ -808,7 +852,7 @@ const handleBatchSave = async () => {
     align-items: center;
     justify-content: center;
     border: none;
-    border-radius: 0 4px 0 6px;
+    border-radius: 0 8px 0 6px;
     color: #fff;
     background: rgba(0, 0, 0, 0.5);
     cursor: pointer;
@@ -825,22 +869,22 @@ const handleBatchSave = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed #c0c4cc;
-  border-radius: 4px;
-  color: #909399;
-  background: #fafafa;
+  border: 1px dashed #d5ddd6;
+  border-radius: 8px;
+  color: var(--ledger-muted);
+  background: var(--ledger-paper);
   font-size: 28px;
   line-height: 1;
   cursor: pointer;
   user-select: none;
   &:hover {
-    border-color: #409eff;
-    color: #409eff;
+    border-color: var(--ledger-accent);
+    color: var(--ledger-accent);
   }
 }
 .photo-tip {
   margin-top: 6px;
-  color: #999;
+  color: var(--ledger-muted);
   font-size: 12px;
   line-height: 1.4;
 }

@@ -50,7 +50,7 @@ function render() {
           fontSize: 10,
           interval: 0,
           formatter: (label: string) => (Number(label) === props.highlight ? `{now|${label}}` : label),
-          rich: { now: { color: '#4285f4', fontWeight: 600, fontSize: 10 } },
+          rich: { now: { color: '#1f6f5b', fontWeight: 600, fontSize: 10 } },
         },
       },
       yAxis: {
@@ -74,7 +74,7 @@ function render() {
             itemStyle: {
               color: props.color,
               borderRadius: value != null && value < 0 ? [0, 0, 3, 3] : [3, 3, 0, 0],
-              borderColor: index + 1 === props.highlight && value != null ? '#1d4f91' : 'transparent',
+              borderColor: index + 1 === props.highlight && value != null ? '#195949' : 'transparent',
               borderWidth: index + 1 === props.highlight && value != null ? 1.5 : 0,
             },
           })),

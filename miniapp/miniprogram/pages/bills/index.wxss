@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: center;
   color: #fff;
-  background: #f74f4f;
+  background: #c2413a;
 }
 
 .footer {

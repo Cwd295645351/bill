@@ -19,14 +19,14 @@
           </div>
           <div class="progress-row">
             <div class="line"><span>金额进度 <b>{{ plan.amountPercent }}</b></span><span>{{ formatMoney(view.netWorth) }} / {{ formatMoney(view.plan.amount) }}</span></div>
-            <div class="progress"><i :style="{ width: plan.amountPercent, background: '#409eff' }"></i></div>
+            <div class="progress"><i :style="{ width: plan.amountPercent, background: '#1f6f5b' }"></i></div>
           </div>
           <div v-if="plan.hasTarget" class="progress-row">
             <div class="line">
               <span>时间进度 <b>{{ plan.timePercent }}</b></span>
               <span>{{ plan.startText }} 至 {{ plan.targetText }} · <span :class="plan.ahead ? 'up' : 'down'">{{ plan.ahead ? '金额进度领先时间进度' : '金额进度落后时间进度' }}</span></span>
             </div>
-            <div class="progress"><i :style="{ width: plan.timePercent, background: '#e6a23c' }"></i></div>
+            <div class="progress"><i :style="{ width: plan.timePercent, background: '#c4893a' }"></i></div>
           </div>
         </div>
         <div class="retire-card wide">
@@ -283,7 +283,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
   .retire-empty {
     text-align: center;
     padding: 48px 0;
-    color: #888;
+    color: var(--ledger-faint);
 
     .btn {
       margin-top: 12px;
@@ -297,7 +297,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
     .label {
       font-size: 16px;
-      color: #888;
+      color: var(--ledger-faint);
     }
 
     .num {
@@ -314,11 +314,11 @@ watch([() => props.active, memberId, billId, revision], async () => {
       display: flex;
       justify-content: space-between;
       font-size: 13px;
-      color: #666;
+      color: var(--ledger-muted);
       margin-bottom: 6px;
 
       b {
-        color: #333;
+        color: var(--ledger-ink);
       }
     }
   }
@@ -326,7 +326,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
   .progress {
     height: 12px;
     border-radius: 6px;
-    background: #eef1f6;
+    background: #e7e5e0;
     overflow: hidden;
 
     i {
@@ -342,7 +342,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
     gap: 16px;
     flex-wrap: wrap;
     font-size: 16px;
-    color: #666;
+    color: var(--ledger-muted);
 
     .seg {
       @include seg;
@@ -353,7 +353,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
   .month-note {
     margin: 8px 0 0;
     font-size: 12px;
-    color: #888;
+    color: var(--ledger-faint);
     line-height: 1.6;
   }
 
@@ -364,14 +364,14 @@ watch([() => props.active, memberId, billId, revision], async () => {
     margin-top: 12px;
 
     > div {
-      background: #f8fbff;
+      background: #f3f7f5;
       border-radius: 6px;
       padding: 10px 12px;
     }
 
     .label {
       font-size: 16px;
-      color: #888;
+      color: var(--ledger-faint);
     }
 
     .num {
@@ -385,14 +385,14 @@ watch([() => props.active, memberId, billId, revision], async () => {
     margin-top: 14px;
     padding: 14px 16px;
     border-radius: 6px;
-    background: #f6fbf7;
-    border: 1px solid #d6efdc;
+    background: #e7f3ef;
+    border: 1px solid #d2e2de;
     font-size: 14px;
     line-height: 1.8;
 
     &.bad {
-      background: #fff6f6;
-      border-color: #f8d4d4;
+      background: #f8eeec;
+      border-color: #f0d9d6;
     }
 
     .big {
@@ -417,7 +417,7 @@ watch([() => props.active, memberId, billId, revision], async () => {
 
   .hint {
     font-size: 12px;
-    color: #909399;
+    color: var(--ledger-faint);
     margin-top: 4px;
   }
 }

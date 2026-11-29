@@ -9,13 +9,13 @@ import type { MonthlyReport } from '../type'
 
 /** 月历每张图单独一个坐标系，颜色和原型一致 */
 export const MONTH_ROWS = [
-  { key: '总资产', wide: true, color: '#5b8ff9' },
-  { key: '总净资产', wide: true, color: '#18a356' },
-  { key: '流动资金', wide: false, color: '#409eff' },
-  { key: '投资理财', wide: false, color: '#fac858' },
-  { key: '固定资产', wide: false, color: '#91cc75' },
-  { key: '应收款', wide: false, color: '#73c0de' },
-  { key: '总负债', wide: true, color: '#f74f4f' },
+  { key: '总资产', wide: true, color: '#3d8b74' },
+  { key: '总净资产', wide: true, color: '#1f7a4d' },
+  { key: '流动资金', wide: false, color: '#1f6f5b' },
+  { key: '投资理财', wide: false, color: '#c4893a' },
+  { key: '固定资产', wide: false, color: '#8a6a3b' },
+  { key: '应收款', wide: false, color: '#4d6b62' },
+  { key: '总负债', wide: true, color: '#c2413a' },
 ]
 
 /** 月历柱状图。没有盘点的月份留空，今年高亮本月，往年高亮 12 月 */
@@ -47,16 +47,16 @@ export const useMonthChart = (memberId: Ref<string>) => {
             type: 'category',
             data: Array.from({ length: 12 }, (_, month) => `${month + 1}月`),
             axisLabel: {
-              color: '#999',
+              color: '#9aa193',
               fontSize: 11,
               formatter: (label: string, month: number) => (month === highlight ? `{now|${label}}` : label),
-              rich: { now: { color: '#1d4f91', fontWeight: 600, fontSize: 11 } },
+              rich: { now: { color: '#1f6f5b', fontWeight: 600, fontSize: 11 } },
             },
           },
           yAxis: {
             type: 'value',
             min: hasNegative ? undefined : 0,
-            axisLabel: { color: '#999', fontSize: 11, formatter: (value: number) => formatMoney(value) },
+            axisLabel: { color: '#9aa193', fontSize: 11, formatter: (value: number) => formatMoney(value) },
           },
           series: [
             {
@@ -66,7 +66,7 @@ export const useMonthChart = (memberId: Ref<string>) => {
                 value: roundMoney(value),
                 itemStyle: {
                   color: row.color,
-                  borderColor: month === highlight && value != null ? '#1d4f91' : 'transparent',
+                  borderColor: month === highlight && value != null ? '#1f6f5b' : 'transparent',
                   borderWidth: month === highlight && value != null ? 2 : 0,
                 },
               })),

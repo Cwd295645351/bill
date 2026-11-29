@@ -42,7 +42,7 @@
 }
 
 .ok {
-  background: #4285f4;
+  background: #1f6f5b;
   color: #fff;
 }
 
@@ -51,5 +51,5 @@
 }
 
 .ok-hover {
-  background: #2f6fda;
+  background: #195949;
 }

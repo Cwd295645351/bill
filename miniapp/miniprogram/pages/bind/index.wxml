@@ -15,7 +15,7 @@
     <text class="switch-link" bindtap="onToggleMode">{{ mode === 'register' ? '去绑定' : '注册新账号' }}</text>
   </view>
   <view class="btn">
-    <van-button type="primary" block round color="#4285F4" loading="{{ submitting }}" bind:click="onSubmit">
+    <van-button type="primary" block round color="#1f6f5b" loading="{{ submitting }}" bind:click="onSubmit">
       {{ mode === 'register' ? '注册并进入' : '绑定并进入' }}
     </van-button>
   </view>

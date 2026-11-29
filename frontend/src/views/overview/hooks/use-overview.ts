@@ -14,9 +14,9 @@ export const useOverview = (options: { colorOptions: string[] }) => {
 
   /** 年度收支趋势柱状图配置（图表仅显示各类支出，不显示收入） */
   const perYearOptions = {
-    title: { text: '近五年收支趋势' },
+    title: { text: '近五年收支趋势', textStyle: { color: '#1f2430', fontSize: 14, fontWeight: 600 } },
     tooltip: { trigger: 'item' },
-    legend: { data: [] as string[] },
+    legend: { data: [] as string[], textStyle: { color: '#6b7280' } },
     color: [] as string[],
     grid: {
       top: 40,
@@ -28,10 +28,10 @@ export const useOverview = (options: { colorOptions: string[] }) => {
     xAxis: {
       type: 'category' as const,
       boundaryGap: true,
-      axisLabel: { fontSize: 16, interval: 0 },
+      axisLabel: { fontSize: 13, interval: 0, color: '#6b7280' },
       data: [] as string[],
     },
-    yAxis: { type: 'value' as const, axisLabel: { fontSize: 16 } },
+    yAxis: { type: 'value' as const, axisLabel: { fontSize: 13, color: '#6b7280' } },
     series: [] as any[],
   }
 

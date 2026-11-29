@@ -251,8 +251,22 @@ const refreshBill = async () => {
 
 /** 打开弹窗时加载账本数据 */
 watch(() => props.visible, (val) => {
-  if (val) refreshBill()
+  if (val) {
+    refreshBill()
+    return
+  }
+  resetDialogState()
 })
+
+/** 关闭管理弹窗时，重置局部编辑态，避免下次打开残留上次状态 */
+const resetDialogState = () => {
+  activeTab.value = 'costType'
+  editingId.value = null
+  editingName.value = ''
+  togglingId.value = null
+  newCostTypeName.value = ''
+  newIncomeTypeName.value = ''
+}
 
 // ===== 支出类型 =====
 
@@ -357,6 +371,7 @@ const handleDelete = async (item: any, type: 'costType' | 'incomeType') => {
 }
 
 const handleClose = () => {
+  resetDialogState()
   emit('update:visible', false)
 }
 

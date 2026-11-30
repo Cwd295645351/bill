@@ -13,6 +13,7 @@ import {
   TYPE_LABEL,
   type MonthEndTotals
 } from './month-end'
+import { applyActiveMemberScope } from './member-service'
 
 /** 获取资产概览（首页顶部摘要 + 变化柱状图）
  * 返回当前资产汇总及与上月末相比的各类型变化数据
@@ -74,7 +75,8 @@ export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
   if (!billId) return ['账本id不能为空', null]
 
   const query: WhereBag = { billId, isDel: false }
-  if (memberId) query.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
 
   const assets = await Asset.findAll({ where: query })
   const rates = await getBillRates(String(billId))
@@ -154,7 +156,8 @@ export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
 export const getSankeyData = async ({ billId, memberId }: Row) => {
   if (!billId) return ['账本id不能为空', null]
   const query: WhereBag = { billId, isDel: false }
-  if (memberId) query.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
 
   const assets = await Asset.findAll({
     where: query,
@@ -239,7 +242,8 @@ export const getSankeyData = async ({ billId, memberId }: Row) => {
 export const getFourMoneySummary = async ({ billId, memberId }: Row) => {
   if (!billId) return ['账本id不能为空', null]
   const query: WhereBag = { billId, isDel: false }
-  if (memberId) query.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
 
   const assets = await Asset.findAll({
     where: query,
@@ -308,7 +312,8 @@ export const getMonthlyReport = async ({ billId, year, memberId }: Row) => {
   if (!billId) return ['账本id不能为空', null]
   const yearNum = Number(year) || dayjs().year()
   const query: WhereBag = { billId, isDel: false }
-  if (memberId) query.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
 
   const assets = await Asset.findAll({ where: query })
   const rates = await getBillRates(String(billId))
@@ -457,7 +462,8 @@ export const getAssetTrend = async ({
   if (months.length > 240) return ['时间范围过大，请缩小到 20 年以内', null]
 
   const query: WhereBag = { billId, isDel: false }
-  if (memberId) query.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
   const assets = await Asset.findAll({ where: query })
   const rates = await getBillRates(String(billId))
   const assetIds = assets

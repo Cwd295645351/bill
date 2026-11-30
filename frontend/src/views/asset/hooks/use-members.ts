@@ -91,7 +91,7 @@ export const useMembers = () => {
 
   const hide = async (member: AssetMember) => {
     try {
-      await ElMessageBox.confirm('只隐藏该成员，名下资产仍计入家庭合计', '隐藏成员', { type: 'warning' })
+      await ElMessageBox.confirm('隐藏后名字离开名单，名下不能再有资产', '隐藏成员', { type: 'warning' })
     } catch {
       return
     }
@@ -100,7 +100,7 @@ export const useMembers = () => {
       ElMessage.error(res?.message || '隐藏成员失败')
       return
     }
-    ElMessage.success('已隐藏。名下资产仍计入家庭总额')
+    ElMessage.success('已隐藏')
     await load()
   }
 

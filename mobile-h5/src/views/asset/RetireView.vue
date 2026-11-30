@@ -175,6 +175,10 @@ async function load() {
     })
   ])
   members.value = memberRes.data || []
+  if (view.memberId && !members.value.some((item) => item.id === view.memberId)) {
+    view.memberId = ''
+    return
+  }
   if (res.retCode !== 0) error.value = res.message || '养老计划没有加载出来'
   else {
     data.value = res.data

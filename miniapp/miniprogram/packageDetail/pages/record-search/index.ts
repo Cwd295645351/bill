@@ -32,6 +32,7 @@ Page({
     userNames: ['全部'] as string[],
     userIds: [''] as string[],
     users: [] as { id: string }[],
+    creatorId: '',
     categoryNames: ['全部分类'] as string[],
     categoryIds: [''] as string[],
     costTypes: [] as any[],
@@ -82,7 +83,8 @@ Page({
         incomesTypes: res.data.incomesTypes || [],
         userNames: ['全部'].concat(users.map((item: any) => item.name)),
         userIds: [''].concat(users.map((item: any) => item.id)),
-        users: users.map((item: { id: string }) => ({ id: item.id }))
+        users: users.map((item: { id: string }) => ({ id: item.id })),
+        creatorId: res.data.creator || ''
       })
       this.refreshCategories()
       if (this.data.categoryId) {
@@ -210,7 +212,7 @@ Page({
     const total = Number(res.data.total || 0)
     this.setData({
       records,
-      groups: groupRecords(records, this.data.userId, this.data.users),
+      groups: groupRecords(records, this.data.userId, this.data.users, this.data.creatorId),
       pageIndex: pageIndex + 1,
       finished: records.length >= total,
       loading: false
@@ -221,7 +223,7 @@ Page({
     const id = e.currentTarget.dataset.id
     const record = this.data.records.find((item) => item.id === id)
     if (!record) return
-    if (!record.mine) {
+    if (!record.canManage) {
       wx.showToast({ title: '只能编辑自己记的账单', icon: 'none' })
       return
     }

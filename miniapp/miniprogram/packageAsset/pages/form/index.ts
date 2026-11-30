@@ -1,6 +1,6 @@
 import { deleteAsset, getAssetListStats, getAssetMembers, getAssetRecords, saveAsset, saveAssetRecord } from '../../../apis/index'
 import { appShareBehavior } from '../../../behaviors/app-share'
-import { assetViewState, bindAssetBill } from '../../../utils/asset-view'
+import { assetViewState, bindAssetBill, dropMissingMember } from '../../../utils/asset-view'
 import { guardPage } from '../../../utils/auth'
 import { dayStamp, todayText } from '../../../utils/asset-format'
 
@@ -32,6 +32,7 @@ Page({
     this.setData({ billId: query.billId || '', id: query.assetId || '', hideAmount: assetViewState().hideAmount })
     const members = await getAssetMembers(this.data.billId)
     const list = members.data || []
+    dropMissingMember(list.map((item: { id: string }) => item.id))
     this.setData({ members: list, memberNames: list.map((item: any) => item.name) })
     if (!query.assetId) return this.refreshHint()
     wx.setNavigationBarTitle({ title: '编辑资产' })

@@ -31,6 +31,12 @@ export function resetAssetView() {
 }
 
 /** 账本变了就回到「全部」，并关掉只在本次查看里有效的开关。 */
+/** 当前选中的成员已不在名单里时，回到「全部」 */
+export function dropMissingMember(memberIds: string[]) {
+  if (state.memberId && !memberIds.includes(state.memberId)) state.memberId = ''
+  return state.memberId
+}
+
 export function bindAssetBill(billId: string) {
   if (state.billId === billId) return
   state.billId = billId

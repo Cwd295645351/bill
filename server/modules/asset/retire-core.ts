@@ -6,6 +6,7 @@ import { isMultiBelong, isPublicBelong, splitBelongIds } from '../transaction'
 import { allocatePublic } from '../overview'
 import { getLatestSnapshotsBefore } from './record-service'
 import { getBillRates, toCny } from './fx'
+import { applyActiveMemberScope } from './member-service'
 import { countsAsExpense } from '../budget/spend'
 
 const round2 = (value: number) => Math.round(value * 100) / 100
@@ -140,7 +141,8 @@ const netSeries = async (assets: Row[], rates: { hkdRate: number; usdRate: numbe
 
 const currentNet = async (billId: string, memberId: string | null) => {
   const where: WhereBag = { billId, isDel: false }
-  if (memberId) where.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(billId, memberId || '', where)
+  if (scopeErr) return { net: 0, assets: [] as Row[], rates: await getBillRates(billId), error: scopeErr }
   const assets = await Asset.findAll({ where })
   const rates = await getBillRates(billId)
   let assetSum = 0
@@ -150,7 +152,7 @@ const currentNet = async (billId: string, memberId: string | null) => {
     if (asset.isDebt) debtSum += amount
     else assetSum += amount
   })
-  return { net: round2(assetSum - debtSum), assets: assets as Row[], rates }
+  return { net: round2(assetSum - debtSum), assets: assets as Row[], rates, error: null as string | null }
 }
 
 const readPlan = async (billId: string, memberId: string | null) => {
@@ -173,7 +175,8 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
   let unmatched = false
   if (scope) {
     const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } })
-    const matched = people.find((item) => item.name === assetMember?.name)
+    const linkedUserId = assetMember?.userId ? String(assetMember.userId) : ''
+    const matched = linkedUserId ? people.find((item) => item.userId === linkedUserId) : undefined
     if (!matched) {
       unmatched = true
       people = []
@@ -198,7 +201,8 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
   const incomeAvg = people.length ? averageOf(people, incomeMonths, flows, 'income', skip) : { value: 0, idle: [] }
   const expenseAvg = people.length ? averageOf(people, expenseMonths, flows, 'expense', false) : { value: 0, idle: [] }
   const idleMonths = people.length ? averageOf(people, incomeMonths, flows, 'income', false).idle : []
-  const { net, assets, rates } = await currentNet(String(billId), scope)
+  const { net, assets, rates, error } = await currentNet(String(billId), scope)
+  if (error) return [error, null]
   const startMonth = plan?.startMonth ? String(plan.startMonth) : ''
   const targetMonth = plan?.targetMonth ? String(plan.targetMonth) : ''
   const series = startMonth ? await netSeries(assets, rates, startMonth, targetMonth || null) : []
@@ -211,7 +215,7 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
     idleMonths,
     skipIdle: skip,
     unmatched,
-    message: unmatched ? '没有找到同名的记账成员' : (!rows.length ? '还没有可统计的记账' : ''),
+    message: unmatched ? '该成员没有对应的记账账号' : (!rows.length ? '还没有可统计的记账' : ''),
     netWorth: net,
     series
   }]

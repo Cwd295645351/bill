@@ -11,11 +11,11 @@
     <view class="a-note" wx:if="{{!members.length}}" style="padding:24rpx">还没有资产成员</view>
     <view class="a-arow" wx:for="{{members}}" wx:key="id">
       <text class="grow">{{item.name}}</text>
-      <text class="a-link" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="rename">改名</text>
-      <text class="a-link danger-link" data-id="{{item.id}}" bindtap="hide">隐藏</text>
+      <text class="a-link" wx:if="{{!item.linked}}" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="rename">改名</text>
+      <text class="a-link danger-link" wx:if="{{!item.linked}}" data-id="{{item.id}}" bindtap="hide">隐藏</text>
     </view>
   </view>
-  <view class="a-hint">隐藏后名字离开名单，名下资产仍算在「全部」里，家庭合计不变。这名单和记账成员不是同一份。这里不列出已隐藏成员，也不能恢复。</view>
+  <view class="a-hint">账本成员默认就在这份名单里，名字跟随昵称，不能在这里改或隐藏。没有账号的家人可以另外添加。自定义成员名下还有资产时不能隐藏；隐藏后离开名单，也不再计入家庭合计。退出账本后，对应的资产和盘点会先藏起来，再次加入时恢复。这里不列出已隐藏成员，也不能恢复。</view>
   <view class="panel">
     <view class="field">
       <text>1 港币</text>

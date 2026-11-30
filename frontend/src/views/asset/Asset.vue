@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
 import { useMembers } from './hooks/use-members'
 import AssetOverview from './components/AssetOverview.vue'
 import AssetFour from './components/AssetFour.vue'
@@ -62,6 +62,9 @@ const revision = ref(0)
 provide('assetRevision', revision)
 const { members, visible: memberVisible, draftName, saving: memberSaving, open: openMembers, create: createMember, rename: renameMember, draftOf: memberDraft, setDraft: setMemberDraft, hide } = useMembers()
 const currentMemberName = computed(() => members.value.find((item) => item.id === memberId.value)?.name || '')
+watch(members, (list) => {
+  if (memberId.value && !list.some((item) => item.id === memberId.value)) memberId.value = ''
+})
 
 const onHide = async (member: AssetMember) => {
   await hide(member)

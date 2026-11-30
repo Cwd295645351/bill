@@ -1,5 +1,5 @@
 import type { Row } from '../../types/domain'
-import { Transaction, User, sequelize } from '../../database/index'
+import { BillUser, Transaction, User, sequelize } from '../../database/index'
 import { loadTypeLists } from '../catalog'
 import { applyBudgetBatchDeltas, applyBudgetDelta } from '../budget'
 import { lockBill, readBillRole, type BillRole } from '../access'
@@ -23,6 +23,14 @@ const normalizeImageIds = (imageIds: unknown) => {
 }
 
 /** 成员校验未通过时的提示。编号无效或账本不存在为未找到账本，未加入为不是该账本成员 */
+/** 记账人本人可以改删。创建者只能处理记账人已不在本账本的流水 */
+const canTouchRecord = async (role: BillRole, billId: string, recorderId: string, operatorId: string) => {
+  if (recorderId && recorderId === operatorId) return true
+  if (role.kind !== 'member' || !role.isCreator) return false
+  const still = await BillUser.findOne({ where: { billId, userId: recorderId }, attributes: ['id'] })
+  return !still
+}
+
 const memberDenial = (role: BillRole) => {
   if (role.kind === 'member') return null
   if (role.kind === 'not_member') return '不是该账本成员'
@@ -319,9 +327,8 @@ export const editTransaction = async (data: Row) => {
   const denied = memberDenial(role)
   if (denied) return [denied, null]
   if (!data.billId || String(data.billId) !== billId) return ['编辑失败', null]
-  if (!data.userId || String(old.userId) !== String(data.userId)) {
-    return ['只能编辑自己记的账单', null]
-  }
+  const canEdit = await canTouchRecord(role, billId, String(old.userId || ''), String(data.userId || ''))
+  if (!canEdit) return ['只能编辑自己记的账单', null]
   const types = await loadTypeLists(billId)
   // 先写入公共字段，分类按新的收支方向补齐
   const changeData: Row = {
@@ -435,9 +442,8 @@ export const deleteTransaction = async (data: Row) => {
   const role = await readBillRole(data.operatorId, old.billId)
   const denied = memberDenial(role)
   if (denied) return [denied, null]
-  if (!data.operatorId || String(old.userId) !== String(data.operatorId)) {
-    return ['只能删除自己记的账单', null]
-  }
+  const canDelete = await canTouchRecord(role, String(old.billId || ''), String(old.userId || ''), String(data.operatorId || ''))
+  if (!canDelete) return ['只能删除自己记的账单', null]
 
   const tx = await sequelize.transaction()
   let pendingDeleteKeys: (string | null | undefined)[] = []

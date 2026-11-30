@@ -30,16 +30,20 @@ Page({
       setTimeout(() => wx.navigateBack(), 600)
       return
     }
-    const me = getUser()
-    if (!me || String(this.data.initial.userId) !== String(me.userId)) {
-      wx.showToast({ title: '只能编辑自己记的账单', icon: 'none' })
-      setTimeout(() => wx.navigateBack(), 600)
-      return
-    }
     if (this.data.bill) return
     const res = await getBillDetail(this.data.billId)
     if (res.retCode !== 0 || !res.data) return
     setBillDict(this.data.billId, res.data)
+    const me = getUser()
+    const recorderId = String(this.data.initial.userId || '')
+    const mine = !!me && recorderId === String(me.userId)
+    const creator = !!me && String(res.data.creator || '') === String(me.userId)
+    const stillMember = (res.data.users || []).some((item: { id: string }) => String(item.id) === recorderId)
+    if (!mine && !(creator && recorderId && !stillMember)) {
+      wx.showToast({ title: '只能编辑自己记的账单', icon: 'none' })
+      setTimeout(() => wx.navigateBack(), 600)
+      return
+    }
     this.setData({ bill: res.data })
   },
 

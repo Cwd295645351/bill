@@ -1,7 +1,7 @@
 import { DataTypes } from 'sequelize'
 import { decimalMoney, defineId, type DefineModel } from './helpers'
 
-/** 家庭资产。members 是资产名单，不是账本成员 */
+/** 家庭资产。members.user_id 有值表示对应账本账号，空表示自定义成员 */
 export function defineAssetModels(defineModel: DefineModel) {
   const Member = defineModel(
       'members',
@@ -9,6 +9,8 @@ export function defineAssetModels(defineModel: DefineModel) {
         id: defineId,
         billId: { type: DataTypes.CHAR(36), allowNull: false, field: 'bill_id' },
         name: { type: DataTypes.STRING(64), allowNull: false },
+        /** 对应的账本账号。空表示没有登录账号的自定义成员 */
+        userId: { type: DataTypes.CHAR(36), allowNull: true, field: 'user_id' },
         isDel: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'is_del' }
       },
       { tableName: 'members' }

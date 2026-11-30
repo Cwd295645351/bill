@@ -1,8 +1,9 @@
 import type { Row } from '../../types/domain'
-import { Bill, BillUser, BillCostType, BillIncomeType, BillPayMethod, User, sequelize } from '../../database/index'
+import { Bill, BillUser, BillCostType, BillIncomeType, BillPayMethod, Member, User, sequelize } from '../../database/index'
 import { encode, decode } from '../../utils/cryp'
 import { readBillRole, type BillRole } from '../access'
 import { listActiveCatalogDefaults } from '../admin'
+import { ensureLedgerMember } from '../asset/member-service'
 
 /** 仅创建者可做的账本操作。账本不存在、不是成员、不是创建者各用一句说明 */
 const creatorOnlyDenial = (role: BillRole, creatorMessage: string) => {
@@ -63,6 +64,7 @@ export const createBill = async ({ userId, name }: Row) => {
       { transaction: tx }
     )
     await BillUser.create({ billId: billRes.id, userId, userName: nickName }, { transaction: tx })
+    await ensureLedgerMember(String(billRes.id), String(userId), nickName, tx)
     await BillCostType.bulkCreate(
       defaults.cost.map((c) => ({ id: c.id, billId: billRes.id, name: c.name, isDel: false })),
       { transaction: tx }
@@ -177,9 +179,18 @@ export const joinBill = async ({ userId, code }: Row) => {
     const role = await readBillRole(userId, billId)
     if (role.kind === 'invalid' || role.kind === 'not_found') return ['该账本不存在', null]
     if (role.kind === 'member') return ['已加入该账本', null]
-    const billRes = await BillUser.create({ billId, userId, userName: nickName })
-    if (!billRes) return ['加入账本失败', null]
-    return [null, true]
+    const tx = await sequelize.transaction()
+    try {
+      const billRes = await BillUser.create({ billId, userId, userName: nickName }, { transaction: tx })
+      if (!billRes) throw new Error('加入账本失败')
+      await ensureLedgerMember(String(billId), String(userId), nickName, tx)
+      await tx.commit()
+      return [null, true]
+    } catch (err: unknown) {
+      await tx.rollback()
+      console.log(err)
+      return ['加入账本失败', null]
+    }
   } catch (e: unknown) {
     console.log(e)
     return ['加入账本失败', null]
@@ -192,9 +203,18 @@ export const quitBill = async ({ userId, id }: Row) => {
   if (role.kind === 'invalid' || role.kind === 'not_found') return ['找不到账本', null]
   if (role.kind === 'member' && role.isCreator) return ['创建者不能退出账本', null]
   if (role.kind !== 'member') return ['您并未加入该账本', null]
-  const affected = await BillUser.destroy({ where: { billId: id, userId } })
-  if (!affected) return ['您并未加入该账本', null]
-  return [null, true]
+  const tx = await sequelize.transaction()
+  try {
+    await Member.update({ isDel: true }, { where: { billId: id, userId, isDel: false }, transaction: tx })
+    const affected = await BillUser.destroy({ where: { billId: id, userId }, transaction: tx })
+    if (!affected) throw new Error('您并未加入该账本')
+    await tx.commit()
+    return [null, true]
+  } catch (err: unknown) {
+    await tx.rollback()
+    console.log(err)
+    return [err instanceof Error && err.message === '您并未加入该账本' ? err.message : '退出账本失败', null]
+  }
 }
 
 // 将某人移出账本（仅创建者；不可移除创建者本人）
@@ -206,6 +226,15 @@ export const removePerson = async ({ operatorId, userId, id }: Row) => {
   if (String(role.bill.creator) === String(userId)) return ['不能移除账本创建者', null]
   const target = await readBillRole(userId, id)
   if (target.kind !== 'member') return ['该用户并未加入此账本', null]
-  await BillUser.destroy({ where: { billId: id, userId } })
-  return [null, true]
+  const tx = await sequelize.transaction()
+  try {
+    await Member.update({ isDel: true }, { where: { billId: id, userId, isDel: false }, transaction: tx })
+    await BillUser.destroy({ where: { billId: id, userId }, transaction: tx })
+    await tx.commit()
+    return [null, true]
+  } catch (err: unknown) {
+    await tx.rollback()
+    console.log(err)
+    return ['移除成员失败', null]
+  }
 }

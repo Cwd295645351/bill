@@ -1,6 +1,7 @@
 import type { Row, WhereBag } from '../../types/domain'
 import { Asset, AssetRecord, Member, sequelize } from '../../database/index'
 import { getRecentRecordsGrouped, placeRecordDate, recomputeLatestAmount } from './record-service'
+import { applyActiveMemberScope, suspendedMemberMessage } from './member-service'
 import { getBillRates, toCny } from './fx'
 
 const CURRENCIES = ['CNY', 'HKD', 'USD']
@@ -69,9 +70,9 @@ const insurancePatch = (fourMoneyType: unknown, insuranceCategory: unknown, annu
  */
 export const getAssetList = async ({ billId, memberId, type, fourMoneyType }: Row) => {
   if (!billId) return ['账本id不能为空', null]
-  const query: WhereBag = { isDel: false }
-  if (memberId) query.memberId = memberId
-  if (billId) query.billId = billId
+  const query: WhereBag = { isDel: false, billId }
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
   if (type) query.type = type
   if (fourMoneyType) query.fourMoneyType = fourMoneyType
 
@@ -177,6 +178,11 @@ export const editAsset = async ({ id, name, memberId, type, fourMoneyType, lates
       await tx.rollback()
       return ['编辑资产失败，资产可能已被删除', null]
     }
+    const suspended = await suspendedMemberMessage(current.memberId)
+    if (suspended) {
+      await tx.rollback()
+      return [suspended, null]
+    }
     if (currency !== undefined && currency !== null && currency !== '' && String(currency).toUpperCase() !== String(current.currency || 'CNY')) {
       await tx.rollback()
       return ['要换币种需删除后重新登记', null]
@@ -259,7 +265,8 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
   if (!billId) return ['账本id不能为空', null]
 
   const query: WhereBag = { billId, isDel: false }
-  if (memberId) query.memberId = memberId
+  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
+  if (scopeErr) return [scopeErr, null]
 
   const allAssets = await Asset.findAll({
     where: query,
@@ -377,6 +384,10 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
  */
 export const delAsset = async ({ id }: Row) => {
   if (!id) return ['资产id不能为空', null]
+  const current = await Asset.findOne({ where: { id, isDel: false }, attributes: ['memberId'] })
+  if (!current) return ['删除资产失败，资产可能已被删除', null]
+  const suspended = await suspendedMemberMessage(current.memberId)
+  if (suspended) return [suspended, null]
   const tx = await sequelize.transaction()
   try {
     const [affected] = await Asset.update({ isDel: true }, { where: { id, isDel: false }, transaction: tx })

@@ -96,7 +96,12 @@ const normalizeQuantityInputs = (
     const quantity = rawQty === undefined || rawQty === null || rawQty === '' ? 0 : Number(rawQty)
     if (!Number.isFinite(quantity) || quantity < 0) return [`${rule.name}数量不能为负`, null]
     const belongUserId = input.belongUserId || ''
-    if (quantity > 0 && !memberIds.has(belongUserId)) return ['归属人不是该账本成员', null]
+    if (quantity > 0 && !belongUserId) return ['归属人不是该账本成员', null]
+    // 归属人已离开账本时，不中断结算。扣减只作用于当前成员，这条数量本轮不扣，已保存的年度数量不动
+    if (quantity > 0 && !memberIds.has(belongUserId)) {
+      normalized.push({ ruleId, quantity: 0, belongUserId: '' })
+      continue
+    }
     normalized.push({ ruleId, quantity, belongUserId })
   }
   quantityRules.forEach((rule) => {

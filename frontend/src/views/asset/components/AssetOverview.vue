@@ -169,7 +169,7 @@
       <div class="ledger-note">
         同期净资产变化 {{ changeText(ledgerResult?.netChange) }}。差额不为 0 时，常见原因是投资或房产估值涨跌、记账漏记或重复、资产没有及时盘点，以及还贷本金没有记成支出。
         <template v-if="!memberId">看全部时，每一笔收入和支出各记一次。</template>
-        <template v-else-if="ledgerResult?.unmatched">没有找到与「{{ memberName }}」同名的记账成员，收入和支出按 0 计，也不参与公共支出拆分。</template>
+        <template v-else-if="ledgerResult?.unmatched">{{ ledgerResult.message || '该成员没有对应的记账账号。收入和支出按 0 计。' }}</template>
         <template v-else>
           收入只计归属「{{ memberName }}」的收入。分摊按有效收入，与概览分账一致。
           <span v-for="(person, index) in ledgerResult?.effectiveIncome || []" :key="person.userId">{{ index ? '，' : '' }}{{ person.name }} {{ formatMoney(person.effectiveIncome) }}</span>。

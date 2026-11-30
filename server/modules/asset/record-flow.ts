@@ -3,6 +3,7 @@ import { Asset, AssetRecord, sequelize } from '../../database/index'
 import { Op } from 'sequelize'
 import { toTimestamp } from '../../utils/dateUtil'
 import { placeRecordDate, recomputeLatestAmount } from './record-service'
+import { suspendedMemberMessage } from './member-service'
 
 /** 盘点金额允许为 0 */
 const readAmount = (amount: unknown): [string, null] | [null, number] => {
@@ -35,6 +36,11 @@ export const addAssetRecord = async ({ assetId, amount, date }: Row) => {
     if (!asset) {
       await tx.rollback()
       return ['资产不存在', null]
+    }
+    const suspended = await suspendedMemberMessage(asset.memberId)
+    if (suspended) {
+      await tx.rollback()
+      return [suspended, null]
     }
     const placed = await placeRecordDate(String(assetId), ts, undefined, tx)
     const record = await AssetRecord.create({ assetId, amount: value, date: placed }, { transaction: tx })
@@ -84,6 +90,11 @@ export const editAssetRecord = async ({ id, assetId, amount, date }: Row) => {
     if (!asset) {
       await tx.rollback()
       return ['资产主表更新失败，资产可能已被删除', null]
+    }
+    const suspended = await suspendedMemberMessage(asset.memberId)
+    if (suspended) {
+      await tx.rollback()
+      return [suspended, null]
     }
     const row = await AssetRecord.findOne({
       where: { id, assetId: ownerId, isDel: false },
@@ -139,6 +150,11 @@ export const delAssetRecord = async ({ id }: Row) => {
       await tx.rollback()
       return ['资产主表更新失败，资产可能已被删除', null]
     }
+    const suspended = await suspendedMemberMessage(asset.memberId)
+    if (suspended) {
+      await tx.rollback()
+      return [suspended, null]
+    }
     const row = await AssetRecord.findOne({
       where: { id, assetId, isDel: false },
       transaction: tx,
@@ -182,6 +198,10 @@ export const delAssetRecord = async ({ id }: Row) => {
  */
 export const getAssetRecords = async ({ assetId, startDate, endDate, page, pageSize }: Row) => {
   if (!assetId) return ['资产id不能为空', null]
+  const asset = await Asset.findOne({ where: { id: String(assetId), isDel: false }, attributes: ['memberId'] })
+  if (!asset) return ['资产不存在', null]
+  const suspended = await suspendedMemberMessage(asset.memberId)
+  if (suspended) return [suspended, null]
   const query: WhereBag = { assetId, isDel: false }
   if (startDate || endDate) {
     const dateWhere: WhereBag = {}

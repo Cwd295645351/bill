@@ -159,9 +159,13 @@ Component({
       patch.categories = categories
       patch.belongTags = belongTags(users, patch.belongUserIds || [], type)
       const me = getUser()
-      const mine = !!me && String(initial && initial.userId) === String(me.userId)
-      patch.canDelete = this.data.mode === 'edit' && mine
-      patch.canEdit = this.data.mode !== 'edit' || mine
+      const recorderId = String((initial && initial.userId) || '')
+      const mine = !!me && recorderId === String(me.userId)
+      const creator = !!me && String(bill.creator || '') === String(me.userId)
+      const stillMember = (users || []).some((item: { id: string }) => String(item.id) === recorderId)
+      const allowed = this.data.mode !== 'edit' || mine || (creator && !!recorderId && !stillMember)
+      patch.canDelete = this.data.mode === 'edit' && allowed
+      patch.canEdit = allowed
       if (patch.rawRemark != null) {
         const parts = splitRemark(patch.rawRemark, patch.categoryId || '', patch.categoryName || '')
         patch.contentTag = parts.tag

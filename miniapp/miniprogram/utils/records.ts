@@ -25,6 +25,8 @@ export interface RecordItem {
   category?: string
   moneyText?: string
   mine?: boolean
+  /** 本人记账，或创建者处理记账人已离开的流水 */
+  canManage?: boolean
   belongBg?: string
   /** 列表接口附加的照片；groupRecords 必须保留原对象上的该字段 */
   images?: RecordImage[]
@@ -64,9 +66,11 @@ export function belongBackground(belongUserIds: string[] = [], belongUserName: s
 }
 
 /** 按日期分组，组头给出当日收入、支出合计。传入当前用户后标记本人记账 */
-export function groupRecords(list: RecordItem[], userId?: string, users: { id: string }[] = []): DayGroup[] {
+export function groupRecords(list: RecordItem[], userId?: string, users: { id: string }[] = [], creatorId = ''): DayGroup[] {
   const map: Record<string, DayGroup & { costNum: number; incomesNum: number }> = {}
   const order: string[] = []
+  const memberIds = new Set(users.map((item) => String(item.id)))
+  const isCreator = !!creatorId && String(creatorId) === String(userId || '')
   list.forEach((item) => {
     const key = formatDayLabel(item.date)
     if (!map[key]) {
@@ -85,6 +89,7 @@ export function groupRecords(list: RecordItem[], userId?: string, users: { id: s
     item.category = item.type === 1 ? item.costTypeName || '未分类' : item.incomesTypeName || '未分类'
     item.moneyText = moneyText(item.money)
     item.mine = !!userId && String(item.userId) === String(userId)
+    item.canManage = item.mine || (isCreator && !memberIds.has(String(item.userId || '')))
     item.belongBg = belongBackground(item.belongUserIds, item.belongUserName, users)
     row.arr.push(item)
     if (item.type === 1) row.costNum += Number(item.money || 0)

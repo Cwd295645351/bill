@@ -4,6 +4,8 @@ export interface AssetMember {
   id: string
   name: string
   billId: string
+  /** 对应账本账号。名字跟随昵称，不能在资产页改名或隐藏 */
+  linked?: boolean
 }
 
 export interface AssetRow {

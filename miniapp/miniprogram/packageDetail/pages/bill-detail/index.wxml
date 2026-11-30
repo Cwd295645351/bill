@@ -50,7 +50,7 @@
         <text class="sum" wx:if="{{ type === 2 }}">收 {{ item.incomes }}</text>
         <text class="sum" wx:elif="{{ type === 1 }}">支 {{ item.cost }}</text>
       </view>
-      <van-swipe-cell wx:for="{{ item.arr }}" wx:for-item="record" wx:key="id" right-width="{{ record.mine ? 72 : 0 }}">
+      <van-swipe-cell wx:for="{{ item.arr }}" wx:for-item="record" wx:key="id" right-width="{{ record.canManage ? 72 : 0 }}">
         <view class="row {{ record.mine ? 'mine' : '' }}" style="{{ record.belongBg ? 'background-color:' + record.belongBg : '' }}" data-id="{{ record.id }}" bindtap="onEdit">
           <view class="meta">
             <view class="title">
@@ -67,7 +67,7 @@
           </view>
           <view class="money {{ record.type === 1 ? 'cost' : 'income' }}">{{ record.moneyText }}</view>
         </view>
-        <view wx:if="{{ record.mine }}" slot="right" class="del" data-id="{{ record.id }}" catchtap="onDelete">删除</view>
+        <view wx:if="{{ record.canManage }}" slot="right" class="del" data-id="{{ record.id }}" catchtap="onDelete">删除</view>
       </van-swipe-cell>
     </block>
     <van-empty wx:if="{{ !loading && !groups.length }}" description="暂无记录" />

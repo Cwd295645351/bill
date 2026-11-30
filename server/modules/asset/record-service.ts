@@ -2,6 +2,7 @@ import type { Row, WhereBag } from '../../types/domain'
 import { sequelize, Asset, AssetRecord } from '../../database'
 import { Op, QueryTypes, Transaction as DbTransaction } from 'sequelize'
 import dayjs from 'dayjs'
+import { suspendedMemberMessage } from './member-service'
 
 /**
  * 获取每个资产在指定时间点之前的最新快照（参数化查询，防 SQL 注入）
@@ -90,6 +91,7 @@ const recomputeLatestAmount = async (assetId: string, transaction?: DbTransactio
     lock: transaction ? transaction.LOCK.UPDATE : undefined
   })
   if (!asset) return null
+  if (await suspendedMemberMessage(asset.memberId)) return null
   const latest = await AssetRecord.findOne({
     where: { assetId, isDel: false },
     order: [['date', 'DESC']],

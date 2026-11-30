@@ -196,7 +196,10 @@ async function load() {
     return
   }
   members.value = memberRes.data || []
-  if (view.memberId && !members.value.some((item) => item.id === view.memberId)) view.memberId = ''
+  if (view.memberId && !members.value.some((item) => item.id === view.memberId)) {
+    view.memberId = ''
+    return
+  }
   if (statRes.retCode !== 0 || overviewRes.retCode !== 0) {
     error.value = statRes.message || overviewRes.message || '资产没有加载出来'
     return

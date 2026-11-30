@@ -130,7 +130,10 @@ async function load() {
   const memberRes = await assetApi.members(billId.value)
   if (memberRes.retCode !== 0) return (error.value = memberRes.message || '无权查看该账本')
   members.value = memberRes.data || []
-  if (!form.memberId) form.memberId = view.memberId || members.value[0]?.id || ''
+  if (view.memberId && !members.value.some((item) => item.id === view.memberId)) view.memberId = ''
+  if (!form.memberId || !members.value.some((item) => item.id === form.memberId)) {
+    form.memberId = view.memberId || members.value[0]?.id || ''
+  }
   const assetId = String(route.query.assetId || '')
   if (!assetId) return
   const stats = await assetApi.listStats(billId.value)

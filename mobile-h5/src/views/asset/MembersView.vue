@@ -8,18 +8,18 @@
       <div v-if="!members.length" class="a-note" style="padding:12px">还没有资产成员</div>
       <div v-for="item in members" :key="item.id" class="a-arow">
         <span class="grow">{{ item.name }}</span>
-        <button type="button" class="a-link" style="margin:0 10px 0 0" @click="openRename(item)">改名</button>
-        <button type="button" class="a-link" style="margin:0;color:#c2413a" @click="pending = item">隐藏</button>
+        <button v-if="!item.linked" type="button" class="a-link" style="margin:0 10px 0 0" @click="openRename(item)">改名</button>
+        <button v-if="!item.linked" type="button" class="a-link" style="margin:0;color:#c2413a" @click="pending = item">隐藏</button>
       </div>
     </div>
-    <div class="a-hint">隐藏后名字离开名单，名下资产仍算在「全部」里，家庭合计不变。这名单和记账成员不是同一份。这里不列出已隐藏成员，也不能恢复。</div>
+    <div class="a-hint">账本成员默认就在这份名单里，名字跟随昵称，不能在这里改或隐藏。没有账号的家人可以另外添加。自定义成员名下还有资产时不能隐藏；隐藏后离开名单，也不再计入家庭合计。退出账本后，对应的资产和盘点会先藏起来，再次加入时恢复。这里不列出已隐藏成员，也不能恢复。</div>
     <div class="panel">
       <div class="field"><label>1 港币</label><input v-model="hkd" inputmode="decimal" /></div>
       <div class="field"><label>1 美元</label><input v-model="usd" inputmode="decimal" /></div>
     </div>
     <div class="a-hint">{{ rateNote }}汇总和图表按当前汇率折算，改汇率会重画历史曲线，不会改原币金额。</div>
     <div class="submit-bar"><button type="button" class="ok" @click="saveRates">保存汇率</button></div>
-    <van-dialog v-model:show="showHide" title="隐藏成员" message="名字离开名单，名下资产仍算在全部里，家庭合计不变。" show-cancel-button @confirm="hide" @cancel="pending = null" />
+    <van-dialog v-model:show="showHide" title="隐藏成员" message="隐藏后名字离开名单，名下不能再有资产。" show-cancel-button @confirm="hide" @cancel="pending = null" />
     <van-dialog v-model:show="renaming" title="改名" show-cancel-button @confirm="rename">
       <div class="field"><label>名字</label><input v-model="nextName" /></div>
     </van-dialog>

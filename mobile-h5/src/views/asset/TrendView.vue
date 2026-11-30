@@ -141,6 +141,10 @@ async function load() {
   view.bindBill(billId.value)
   const memberRes = await assetApi.members(billId.value)
   members.value = memberRes.data || []
+  if (view.memberId && !members.value.some((item) => item.id === view.memberId)) {
+    view.memberId = ''
+    return
+  }
   let window = bounds()
   if (window.error) {
     note.value = window.error

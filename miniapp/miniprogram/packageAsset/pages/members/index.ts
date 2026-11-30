@@ -52,7 +52,7 @@ Page({
   hide(event: WechatMiniprogram.BaseEvent) {
     const id = event.currentTarget.dataset.id
     wx.showModal({
-      title: '隐藏成员', content: '名字离开名单，名下资产仍算在全部里，家庭合计不变。',
+      title: '隐藏成员', content: '隐藏后名字离开名单，名下不能再有资产。',
       success: async (result) => {
         if (!result.confirm) return
         const res = await hideAssetMember(id)

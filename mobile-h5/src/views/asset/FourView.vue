@@ -105,6 +105,10 @@ async function load() {
     assetApi.fourMoney(billId.value, view.memberId || undefined)
   ])
   members.value = memberRes.data || []
+  if (view.memberId && !members.value.some((item) => item.id === view.memberId)) {
+    view.memberId = ''
+    return
+  }
   if (res.retCode !== 0) error.value = res.message || '四笔钱没有加载出来'
   else data.value = res.data
 }

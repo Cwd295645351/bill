@@ -52,7 +52,7 @@
                     @click.stop="previewImages(detail)"
                   >查看照片 {{ detail.images.length }}</el-link>
                 </div>
-                <div class="operate" v-if="detail.userId === userInfo.userId">
+                <div class="operate" v-if="canManage(detail)">
                   <el-link type="info" @click="showEditDialog(detail)">编辑</el-link>
                   <el-link type="danger" @click="showDeleteDialog(detail)">删除</el-link>
                 </div>
@@ -341,6 +341,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useBillStore } from '@/store'
 import { ArrowDown, ArrowRight, Close } from '@element-plus/icons-vue'
 import { useAddEdit } from './hooks/use-add-edit'
 import { useRecord } from './hooks/use-record'
@@ -374,6 +376,14 @@ const {
   changeAddType,
   search,
 } = useRecord()
+const { bill } = storeToRefs(useBillStore())
+const canManage = (detail: { userId?: string }) => {
+  const me = userInfo.value?.userId
+  if (!me) return false
+  if (String(detail.userId || '') === String(me)) return true
+  if (!bill.value || String(bill.value.creator) !== String(me)) return false
+  return !users.value.some((item) => String(item.id) === String(detail.userId || ''))
+}
 const {
   showAdd,
   saveLoading,

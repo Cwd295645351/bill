@@ -298,7 +298,12 @@ const saving = computed(() => !!props.saving)
 const canEdit = computed(() => {
   if (props.mode !== 'edit') return true
   const me = session.userInfo?.userId
-  return !!me && String(props.initial?.userId) === String(me)
+  if (!me) return false
+  if (String(props.initial?.userId) === String(me)) return true
+  const bill = props.bill
+  if (!bill || String(bill.creator) !== String(me)) return false
+  const members = bill.users || []
+  return !members.some((item: { id: string }) => String(item.id) === String(props.initial?.userId || ''))
 })
 
 const canDelete = computed(() => props.mode === 'edit' && canEdit.value && !!recordId.value)

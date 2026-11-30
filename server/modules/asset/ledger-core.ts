@@ -1,4 +1,4 @@
-import type { Row } from '../../types/domain'
+import type { Row, WhereBag } from '../../types/domain'
 import { Asset, BillOverviewRule, BillOverviewRuleYear, BillUser, Member, Transaction } from '../../database'
 import { Op, QueryTypes } from 'sequelize'
 import dayjs from 'dayjs'
@@ -7,6 +7,7 @@ import { buildSettlement } from '../overview'
 import { countsAsExpense } from '../budget/spend'
 import { getLatestSnapshotsBefore } from './record-service'
 import { getBillRates, toCny } from './fx'
+import { applyActiveMemberScope } from './member-service'
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
@@ -129,15 +130,21 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
   income = round2(income)
   expense = round2(expense)
 
-  const assetQuery: Row = { billId, isDel: false }
+  const assetQuery: WhereBag = { billId, isDel: false }
   let unmatched = false
   let person: Row | null = null
   if (memberId) {
     const assetMember = await Member.findOne({ where: { id: memberId, billId, isDel: false } })
     if (!assetMember) return ['成员不存在', null]
     assetQuery.memberId = memberId
-    person = (billUsers as Row[]).find((item) => item.userName === assetMember.name) || null
+    const linkedUserId = assetMember.userId ? String(assetMember.userId) : ''
+    person = linkedUserId
+      ? (billUsers as Row[]).find((item) => String(item.userId) === linkedUserId) || null
+      : null
     unmatched = !person
+  } else {
+    const scopeErr = await applyActiveMemberScope(String(billId), '', assetQuery)
+    if (scopeErr) return [scopeErr, null]
   }
 
   let exclusive = 0
@@ -244,7 +251,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
     publicShare,
     effectiveIncome,
     unmatched,
-    message: unmatched ? '没有找到同名的记账成员' : (txRows.length ? '' : '这一年还没有记账'),
+    message: unmatched ? '该成员没有对应的记账账号' : (txRows.length ? '' : '这一年还没有记账'),
     assetChange,
     netChange,
     diff,

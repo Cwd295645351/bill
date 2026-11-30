@@ -1,6 +1,6 @@
 import { getAssetMembers, getRetirePlan, saveRetirePlan } from '../../../apis/index'
 import { appShareBehavior } from '../../../behaviors/app-share'
-import { assetViewState, bindAssetBill } from '../../../utils/asset-view'
+import { assetViewState, bindAssetBill, dropMissingMember } from '../../../utils/asset-view'
 import { guardPage } from '../../../utils/auth'
 import { deltaText, moneyText, shortText, toneClass } from '../../../utils/asset-format'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -55,9 +55,16 @@ Page({
   },
   toggleIdle() { this.setData({ skipIdle: !this.data.skipIdle }); this.load() },
   async load() {
-    const res = await getRetirePlan({ billId: this.data.billId, memberId: assetViewState().memberId, incomeYears: this.data.incomeYears, expenseYears: this.data.expenseYears, skipIdle: this.data.skipIdle ? '1' : '0' })
     const memberRes = await getAssetMembers(this.data.billId)
-    this.setData({ members: memberRes.data || [] })
+    const members = memberRes.data || []
+    const memberId = dropMissingMember(members.map((item: { id: string }) => item.id))
+    if (memberId !== this.data.memberId) {
+      this.setData({ members, memberId, who: memberId ? '这名成员' : '这个账本' })
+      this.load()
+      return
+    }
+    const res = await getRetirePlan({ billId: this.data.billId, memberId, incomeYears: this.data.incomeYears, expenseYears: this.data.expenseYears, skipIdle: this.data.skipIdle ? '1' : '0' })
+    this.setData({ members })
     if (res.retCode !== 0) return wx.showToast({ title: res.message || '养老计划没有加载出来', icon: 'none' })
     const data = res.data || {}
     const plan = data.plan

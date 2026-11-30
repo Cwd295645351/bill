@@ -1,6 +1,6 @@
 import { getAssetMembers, getFourMoney } from '../../../apis/index'
 import { appShareBehavior } from '../../../behaviors/app-share'
-import { assetViewState, bindAssetBill } from '../../../utils/asset-view'
+import { assetViewState, bindAssetBill, dropMissingMember } from '../../../utils/asset-view'
 import { guardPage } from '../../../utils/auth'
 import { moneyText } from '../../../utils/asset-format'
 
@@ -51,10 +51,15 @@ Page({
     wx.navigateTo({ url: `/packageAsset/pages/records/index?billId=${this.data.billId}&assetId=${event.currentTarget.dataset.id}` })
   },
   async load() {
-    const [memberRes, res] = await Promise.all([
-      getAssetMembers(this.data.billId),
-      getFourMoney(this.data.billId, assetViewState().memberId)
-    ])
+    const memberRes = await getAssetMembers(this.data.billId)
+    const members = memberRes.data || []
+    const memberId = dropMissingMember(members.map((item: { id: string }) => item.id))
+    if (memberId !== this.data.memberId) {
+      this.setData({ members, memberId })
+      this.load()
+      return
+    }
+    const res = await getFourMoney(this.data.billId, memberId)
     if (res.retCode !== 0) return this.setData({ error: res.message || '四笔钱没有加载出来' })
     const hidden = assetViewState().hideAmount
     const base = KEYS.slice(0, 3).reduce((sum, item) => sum + Number(res.data?.[item.key]?.amount || 0), 0)
@@ -71,7 +76,7 @@ Page({
       return `${item.color} ${start}% ${cursor}%`
     }).join(',')})` : ''
     this.setData({
-      members: memberRes.data || [],
+      members,
       error: '',
       flex,
       pie,

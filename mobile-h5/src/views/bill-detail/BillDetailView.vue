@@ -72,7 +72,7 @@
             <van-swipe-cell
               v-for="record in group.arr"
               :key="record.id"
-              :right-width="record.mine ? 72 : 0"
+              :right-width="record.canManage ? 72 : 0"
             >
               <div
                 class="row"
@@ -98,7 +98,7 @@
                   {{ record.moneyText }}
                 </div>
               </div>
-              <template v-if="record.mine" #right>
+              <template v-if="record.canManage" #right>
                 <div class="del" @click.stop="onDelete(record)">删除</div>
               </template>
             </van-swipe-cell>
@@ -209,7 +209,7 @@ const removingId = ref('')
 const userId = computed(() => session.userInfo?.userId || '')
 
 function rebuildGroups() {
-  groups.value = groupRecords(records.value, userId.value, users.value)
+  groups.value = groupRecords(records.value, userId.value, users.value, creatorId.value)
 }
 
 function goBack() {
@@ -325,7 +325,7 @@ function loadMore() {
 }
 
 function onEdit(item: RecordItem) {
-  if (!item.mine) {
+  if (!item.canManage) {
     showToast('只能编辑自己记的账单')
     return
   }
@@ -342,7 +342,7 @@ function onPreviewImages(record: RecordItem) {
 }
 
 async function onDelete(record: RecordItem) {
-  if (!record.mine) {
+  if (!record.canManage) {
     showToast('只能删除自己记的账单')
     return
   }

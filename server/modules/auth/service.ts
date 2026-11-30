@@ -2,7 +2,7 @@ import type { Row } from '../../types/domain'
 import type { ViewOrigin } from '../../http/view-origin'
 import { KEYUTIL, KJUR, b64tohex } from 'jsrsasign'
 import { xssData } from '../../utils/xss'
-import { BillUser, Encryption, User, UserWechat } from '../../database/index'
+import { BillUser, Encryption, Member, User, UserWechat, sequelize } from '../../database/index'
 import { generateRsaKeyPair, ensureEncryptionKey, type EncryptionStore } from '../../database/ensureEncryption'
 import { code2session } from '../../utils/wechat'
 import { createBindTicket, peekBindTicket, consumeBindTicket } from '../../utils/redis'
@@ -360,8 +360,16 @@ const updateProfile = async (
   try {
     const existing = await User.findOne({ where: { id: userId, isDel: false }, attributes: ['id'] })
     if (!existing) return ['用户不存在', null]
-    await User.update({ nickName }, { where: { id: userId, isDel: false } })
-    await BillUser.update({ userName: nickName }, { where: { userId } })
+    const tx = await sequelize.transaction()
+    try {
+      await User.update({ nickName }, { where: { id: userId, isDel: false }, transaction: tx })
+      await BillUser.update({ userName: nickName }, { where: { userId }, transaction: tx })
+      await Member.update({ name: nickName }, { where: { userId }, transaction: tx })
+      await tx.commit()
+    } catch (err: unknown) {
+      await tx.rollback()
+      throw err
+    }
     const user = await User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
     if (!user) return ['用户不存在', null]
     return [null, toClientUser(user as Row, origin)]

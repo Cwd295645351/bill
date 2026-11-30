@@ -59,7 +59,7 @@ const assetSub = computed(() => {
 })
 const belong = computed(() => {
   if (!props.memberId) return '看全部时，每一笔收入和支出各记一次。'
-  if (result.value?.unmatched) return result.value.message || '没有找到同名记账成员，收入和支出按 0 计。资产变化仍按当前这些资产计算。'
+  if (result.value?.unmatched) return result.value.message || '该成员没有对应的记账账号。收入和支出按 0 计。资产变化仍按当前这些资产计算。'
   return '收入只计归属这名成员的收入。支出含只归属他的金额；有共同支出和公共支出时，按有效收入拆给他，与概览分账一致。'
 })
 

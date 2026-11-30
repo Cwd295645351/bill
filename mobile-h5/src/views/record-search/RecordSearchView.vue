@@ -174,6 +174,7 @@ const conditionName = ref('大于等于')
 const rangeMoney = ref('')
 
 const users = ref<{ id: string; name: string }[]>([])
+const creatorId = ref('')
 const costTypes = ref<any[]>([])
 const incomesTypes = ref<any[]>([])
 
@@ -219,7 +220,7 @@ const categoryColumns = computed(() => {
 const userId = computed(() => session.userInfo?.userId || '')
 
 function rebuildGroups() {
-  groups.value = groupRecords(records.value, userId.value, users.value)
+  groups.value = groupRecords(records.value, userId.value, users.value, creatorId.value)
 }
 
 function onType(next: number) {
@@ -319,7 +320,7 @@ async function load(reset: boolean) {
 }
 
 function onEdit(item: RecordItem) {
-  if (!item.mine) {
+  if (!item.canManage) {
     showToast('只能编辑自己记的账单')
     return
   }
@@ -358,6 +359,7 @@ onMounted(async () => {
   const res = await getBillDetail(billId.value)
   if (res.retCode === 0 && res.data) {
     users.value = (res.data.users || []).map((u: any) => ({ id: u.id, name: u.name }))
+    creatorId.value = res.data.creator || ''
     costTypes.value = res.data.costTypes || []
     incomesTypes.value = res.data.incomesTypes || []
   }

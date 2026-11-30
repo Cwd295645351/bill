@@ -115,7 +115,7 @@ Page({
     const total = Number(res.data.total || 0)
     this.setData({
       records,
-      groups: groupRecords(records, this.data.userId, this.data.users),
+      groups: groupRecords(records, this.data.userId, this.data.users, this.data.creatorId),
       total,
       pageIndex: pageIndex + 1,
       finished: records.length >= total,
@@ -191,7 +191,7 @@ Page({
     const id = e.currentTarget.dataset.id
     const record = this.data.records.find((item) => item.id === id)
     if (!record) return
-    if (!record.mine) {
+    if (!record.canManage) {
       wx.showToast({ title: '只能编辑自己记的账单', icon: 'none' })
       return
     }
@@ -213,7 +213,7 @@ Page({
   onDelete(e: WechatMiniprogram.TouchEvent) {
     const id = e.currentTarget.dataset.id
     const record = this.data.records.find((item) => item.id === id)
-    if (!record || !record.mine) {
+    if (!record || !record.canManage) {
       wx.showToast({ title: '只能删除自己记的账单', icon: 'none' })
       return
     }

@@ -46,8 +46,13 @@ const saving = ref(false)
 const formRef = ref<InstanceType<typeof RecordForm> | null>(null)
 
 const canEdit = computed(() => {
-  if (!initial.value) return false
-  return String(initial.value.userId) === String(session.userInfo?.userId)
+  if (!initial.value || !bill.value) return false
+  const me = session.userInfo?.userId
+  if (!me) return false
+  if (String(initial.value.userId) === String(me)) return true
+  if (String(bill.value.creator) !== String(me)) return false
+  const members = bill.value.users || []
+  return !members.some((item: { id: string }) => String(item.id) === String(initial.value.userId || ''))
 })
 
 async function load() {
@@ -60,10 +65,6 @@ async function load() {
       return
     }
     initial.value = JSON.parse(raw)
-    if (!canEdit.value) {
-      showToast('只能编辑自己记的账单')
-      return
-    }
     const billId = String(route.query.billId || initial.value.billId || billCtx.currentBillId || '')
     const res = await getBillDetail(billId)
     if (res.retCode !== 0 || !res.data) {
@@ -72,6 +73,7 @@ async function load() {
     }
     bill.value = res.data
     billCtx.setCurrentBill(res.data)
+    if (!canEdit.value) showToast('只能编辑自己记的账单')
   } finally {
     loading.value = false
   }

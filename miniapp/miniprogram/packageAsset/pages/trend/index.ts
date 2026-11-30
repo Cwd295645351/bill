@@ -1,6 +1,6 @@
 import { getAssetMembers, getAssetOverview, getAssetTrend } from '../../../apis/index'
 import { appShareBehavior } from '../../../behaviors/app-share'
-import { assetViewState, bindAssetBill } from '../../../utils/asset-view'
+import { assetViewState, bindAssetBill, dropMissingMember } from '../../../utils/asset-view'
 import { guardPage } from '../../../utils/auth'
 import { changeShort, moneyText, shortText, toneClass } from '../../../utils/asset-format'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -223,8 +223,16 @@ Page({
       return
     }
     if (end > now) { end = now; note = '结束月晚于本月，只画到本月。' }
+    const memberRes = await getAssetMembers(this.data.billId)
+    const members = memberRes.data || []
+    const memberId = dropMissingMember(members.map((item: { id: string }) => item.id))
+    if (memberId !== this.data.memberId) {
+      this.setData({ members, memberId })
+      this.load()
+      return
+    }
     if (this.data.range === 'since') {
-      const overview = await getAssetOverview(this.data.billId, assetViewState().memberId)
+      const overview = await getAssetOverview(this.data.billId, memberId)
       start = overview.data?.earliestRecordMonth || now
     }
     const shift = this.data.range === 'y1' ? 11 : this.data.range === 'y3' ? 35 : this.data.range === 'y5' ? 59 : 0
@@ -235,7 +243,7 @@ Page({
     }
     const res = await getAssetTrend({
       billId: this.data.billId,
-      memberId: assetViewState().memberId,
+      memberId,
       startMonth: start,
       endMonth: end,
       grain: this.data.grain,
@@ -250,14 +258,13 @@ Page({
     this.result = res.data
     const labels = res.data?.labels || []
     const hasValue = (res.data?.series || []).some((item: any) => item.values.some((value: number | null) => value != null))
-    const memberRes = await getAssetMembers(this.data.billId)
     this.pick = Math.max(labels.length - 1, 0)
     if (!hasValue) {
       this.chart?.dispose()
       this.chart = null
     }
     this.setData({
-      members: memberRes.data || [],
+      members,
       note: hasValue ? note : '这段时间没有盘点',
       showChart: hasValue,
       legend: (res.data?.legend || []).map((item: any) => ({

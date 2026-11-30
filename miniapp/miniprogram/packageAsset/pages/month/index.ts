@@ -1,6 +1,6 @@
 import { getAssetMembers, getMonthlyReport } from '../../../apis/index'
 import { appShareBehavior } from '../../../behaviors/app-share'
-import { assetViewState, bindAssetBill } from '../../../utils/asset-view'
+import { assetViewState, bindAssetBill, dropMissingMember } from '../../../utils/asset-view'
 import { guardPage } from '../../../utils/auth'
 import { deltaText, moneyText, shortText, toneClass } from '../../../utils/asset-format'
 // 图表库放在资产分包，避免撑进主包
@@ -151,8 +151,15 @@ Page({
     this.load()
   },
   async load() {
-    const res = await getMonthlyReport(this.data.billId, this.data.year, assetViewState().memberId)
     const memberRes = await getAssetMembers(this.data.billId)
+    const members = memberRes.data || []
+    const memberId = dropMissingMember(members.map((item: { id: string }) => item.id))
+    if (memberId !== this.data.memberId) {
+      this.setData({ members, memberId })
+      this.load()
+      return
+    }
+    const res = await getMonthlyReport(this.data.billId, this.data.year, memberId)
     if (res.retCode !== 0) {
       this.setData({ error: res.message || '月历没有加载出来' })
       return
@@ -170,7 +177,7 @@ Page({
     })
     this.setData({
       error: '',
-      members: memberRes.data || [],
+      members,
       rows: this.chartRows.map((item) => {
         const row = res.data?.[item.name] || {}
         const current = item.values[item.values.length - 1]

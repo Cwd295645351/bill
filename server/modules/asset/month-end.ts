@@ -170,6 +170,7 @@ export type BuildMonthEndInput = {
   assetIds?: string[]
 }
 
+/** 只汇总调用方已经传入的资产。停用成员的资产要在查询时排除，这里不再查成员 */
 export const buildMonthEndTotals = async (input: BuildMonthEndInput): Promise<MonthEndTotals> => {
   const cutoff = monthEndTimestamp(input.yearMonth)
   const assetIds =

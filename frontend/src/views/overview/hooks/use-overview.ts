@@ -66,16 +66,7 @@ export const useOverview = (options: { colorOptions: string[] }) => {
     const [err, res] = await getThreeYearCost({ params })
     if (err) return
     if (res.retCode === 0) {
-      const data = res.data
-      perYearCostDatas.value = data
-      // 基金的类型下标
-      const fundIndex = data.type.findIndex((item: any) => item === '基金')
-      data.datas.forEach((item: any) => {
-        item.total = item.datas.reduce((prev: string, curr: string) => Number(prev) + Number(curr), 0)
-        // 总消费需要剔除基金（如无基金类型或没有数据，则消费 = 总支出）
-        const fundMoney = fundIndex !== -1 && item.datas[fundIndex] !== undefined ? Number(item.datas[fundIndex]) : 0
-        item.consumption = item.total - fundMoney
-      })
+      perYearCostDatas.value = res.data
       setYearLineChartData()
     } else {
       ElMessage.error('查询近五年收支概况失败，' + res.message)

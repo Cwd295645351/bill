@@ -2,7 +2,8 @@ import { currentUserId } from '../../http/current-user'
 import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
-import { parseBatch } from './parse-service'
+import { parseBatch, resolveParseTimeZone } from './parse-service'
+import { loadTypeLists } from '../catalog/service'
 import VERSION from '../../config/version'
 import { readBillRole } from '../access'
 import * as AI_CONFIG from '../../config/ai'
@@ -22,21 +23,17 @@ const MAX_TEXT_LENGTH = 20000
 const MAX_LINE_COUNT = 100
 /** 单行记录字符上限 */
 const MAX_LINE_LENGTH = 500
-/** 请求携带的支出类型项数上限 */
-const MAX_COST_TYPE_COUNT = 200
-/** 支出类型 ID 与名称的字符上限 */
-const MAX_COST_TYPE_LENGTH = 100
 
 /**
  * 批量解析支出记录。
- * 编排顺序（不得颠倒）：① 输入校验 → ② billId 必填与成员校验 → ③ 未配置检测
- * → ④ Redis 日额度占用（含不可用失败关闭）→ ⑤ 上游调用 → ⑥ 审计
+ * 编排顺序（不得颠倒）：① 输入校验（含时区） → ② billId 必填与成员校验
+ * → 按账本加载可见支出类型 → ③ 未配置检测 → ④ Redis 日额度占用 → ⑤ 上游调用 → ⑥ 审计
  */
 router.post('/parse-batch', async (ctx: HttpContext) => {
   const started = Date.now()
   const userId = currentUserId(ctx) || ''
   const body = readBody(ctx) || {}
-  const { text, costTypes, billId: rawBillId } = body
+  const { text, billId: rawBillId, timezone } = body
   const billId =
     rawBillId === undefined || rawBillId === null || rawBillId === '' ? '' : String(rawBillId)
 
@@ -66,12 +63,9 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
     ctx.body = new ResModel(null, `解析内容不能超过 ${MAX_TEXT_LENGTH} 个字符`, 'error')
     return
   }
-  if (!Array.isArray(costTypes) || costTypes.length === 0) {
-    ctx.body = new ResModel(null, '支出类型不能为空', 'error')
-    return
-  }
-  if (costTypes.length > MAX_COST_TYPE_COUNT) {
-    ctx.body = new ResModel(null, `支出类型不能超过 ${MAX_COST_TYPE_COUNT} 项`, 'error')
+  const timeZone = resolveParseTimeZone(timezone)
+  if (!timeZone.ok) {
+    ctx.body = new ResModel(null, '时区不正确', 'error')
     return
   }
 
@@ -85,19 +79,6 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
   }
   if (lines.some((line) => line.length > MAX_LINE_LENGTH)) {
     ctx.body = new ResModel(null, `每条记录不能超过 ${MAX_LINE_LENGTH} 个字符`, 'error')
-    return
-  }
-
-  const normalizedCostTypes = costTypes
-    .filter((item) => item && !item.hidden && item.id !== undefined && typeof item.name === 'string')
-    .map((item) => ({ id: String(item.id), name: (item.name || '').trim() }))
-    .filter((item) => item.name)
-  if (normalizedCostTypes.length === 0) {
-    ctx.body = new ResModel(null, '没有可用的支出类型', 'error')
-    return
-  }
-  if (normalizedCostTypes.some((item) => String(item.id).length > MAX_COST_TYPE_LENGTH || item.name.length > MAX_COST_TYPE_LENGTH)) {
-    ctx.body = new ResModel(null, `支出类型 ID 和名称不能超过 ${MAX_COST_TYPE_LENGTH} 个字符`, 'error')
     return
   }
 
@@ -116,6 +97,22 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
   if (member.kind !== 'member') {
     audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
     ctx.body = new ResModel(null, messageFor('forbidden_bill'), 'error')
+    return
+  }
+
+  const { costTypes } = await loadTypeLists(billId)
+  // 查询结果在模型层是宽松类型，这里收成解析白名单要用的字段
+  const ledgerCostTypes = (Array.isArray(costTypes) ? costTypes : []) as {
+    id?: string
+    name?: string
+    hidden?: boolean | null
+  }[]
+  const normalizedCostTypes = ledgerCostTypes
+    .filter((item) => item && !item.hidden && item.id != null && typeof item.name === 'string')
+    .map((item) => ({ id: String(item.id), name: String(item.name || '').trim() }))
+    .filter((item) => item.id && item.name)
+  if (normalizedCostTypes.length === 0) {
+    ctx.body = new ResModel(null, '没有可用的支出类型', 'error')
     return
   }
 
@@ -151,7 +148,7 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
   }
 
   // ⑤ 上游调用（经 AiClient）
-  const outcome = await parseBatch(lines, normalizedCostTypes)
+  const outcome = await parseBatch(lines, normalizedCostTypes, timeZone.timeZone)
 
   // ⑥ 审计
   if (outcome.ok) {

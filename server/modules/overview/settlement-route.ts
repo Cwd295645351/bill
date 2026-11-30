@@ -5,6 +5,7 @@ import { Op } from 'sequelize'
 import { buildSettlement, mergeSettlementResults, withoutParties } from './settlement'
 import { readBillRole } from '../access'
 import { fixMoney } from '../../utils/money'
+import { INVEST_COST_TYPE_ID } from './invest'
 
 interface YearGroupInput {
   name: string
@@ -56,9 +57,15 @@ export const batchDeal = (
       const item = map.get(id)
       return item ? fixMoney(item.value) : 0
     })
+    const total = fixMoney(values.reduce((sum, value) => sum + Number(value), 0))
+    const investIndex = sortedTypeIds.indexOf(INVEST_COST_TYPE_ID)
+    const investCost = investIndex === -1 ? 0 : Number(values[investIndex])
     return {
       name: g.name,
       datas: values,
+      total,
+      investCost,
+      consumption: fixMoney(total - investCost),
       totalIncome: g.totalIncome,
       memberIncomes: g.memberIncomes,
       memberExpenses: g.memberExpenses

@@ -416,7 +416,7 @@ const {
   addAddImages,
 } = useAddEdit({ search, type })
 
-const { parseBatch, loading } = useParse(costTypes)
+const { parseBatch, loading } = useParse()
 
 const previewVisible = ref(false)
 const previewUrls = ref<string[]>([])

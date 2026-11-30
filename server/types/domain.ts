@@ -191,6 +191,8 @@ export interface ApiInput extends Row {
   captchaId?: string
   captchaX?: number
   file?: Row
+  /** 批量解析使用的 IANA 时区，只用于补全「今天」 */
+  timezone?: string
 }
 
 /** 与 koa-router 实际传入的上下文兼容。请求体在路由里收成 ApiInput。 */

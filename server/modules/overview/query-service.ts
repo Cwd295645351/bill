@@ -10,6 +10,7 @@ import { toBelongResponse } from '../transaction'
 import { batchDeal } from './settlement-route'
 import { fixMoney } from '../../utils/money'
 import { countsAsExpense } from '../budget/spend'
+import { isInvestCost } from './invest'
 
 interface RankItem {
   type?: string | number | null
@@ -45,7 +46,7 @@ export const getBlance = async (data: Row, userId?: string | null | undefined) =
     if (!expense && !income) return
     if (expense) {
       totalCost += money
-      if (item.costTypeId === '1015') {
+      if (isInvestCost(item.costTypeId)) {
         investCost += money
       }
     } else {

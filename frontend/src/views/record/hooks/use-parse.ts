@@ -1,9 +1,18 @@
-import type { CostType } from '@/types/bill'
-import { ref, type Ref } from 'vue'
+import { ref } from 'vue'
 import dayjs from 'dayjs'
 import { storeToRefs } from 'pinia'
 import { useBillStore } from '@/store'
 import { parseBatchTransactions } from '../api'
+
+/** 读取浏览器 IANA 时区，供服务端补全「今天」 */
+const readClientTimeZone = () => {
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return typeof timeZone === 'string' && timeZone ? timeZone : undefined
+  } catch {
+    return undefined
+  }
+}
 
 interface ParsedItem {
   index: number
@@ -12,7 +21,7 @@ interface ParsedItem {
   date: string
 }
 
-export const useParse = (costTypes: Ref<CostType[]>) => {
+export const useParse = () => {
   const loading = ref(false)
   const { bill } = storeToRefs(useBillStore())
 
@@ -37,11 +46,12 @@ export const useParse = (costTypes: Ref<CostType[]>) => {
     loading.value = true
     try {
       const billId = bill.value?.id
+      const timezone = readClientTimeZone()
       const [requestError, response] = await parseBatchTransactions({
         data: {
           text,
-          costTypes: costTypes.value,
           ...(billId ? { billId } : {}),
+          ...(timezone ? { timezone } : {}),
         },
       })
       if (requestError || response?.retCode !== 0 || !Array.isArray(response?.data)) {

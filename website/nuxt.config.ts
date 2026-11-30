@@ -42,6 +42,9 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       siteUrl,
+      // 备案号只从环境变量注入，默认空，避免写入仓库
+      icpNumber: '',
+      policeNumber: '',
     },
   },
   site: {

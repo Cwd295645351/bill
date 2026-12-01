@@ -23,7 +23,7 @@ const { data: articles } = await useAsyncData('help-published-list', async () =>
       <p class="eyebrow">帮助中心</p>
       <h1>记账方法与实践</h1>
       <p class="lead">
-        精选主题文章，帮助你更好地使用共享账本、共同记账与年度复盘。
+        这些文章按产品里的真实规则来写：账本怎么一起记、公共开销怎么分、预算和家庭资产各管什么，以及电脑和手机该用哪一端。
       </p>
 
       <div v-if="articles?.length" class="grid-2 list">

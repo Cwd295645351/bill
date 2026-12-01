@@ -5,10 +5,10 @@
   <header class="hero section">
     <div class="container hero__grid">
       <div class="hero__copy">
-        <p class="eyebrow">家庭记账 · 清晰可信</p>
+        <p class="eyebrow">联合记账 · 分摊可算</p>
         <h1>记亿由薪</h1>
         <p class="lead hero__lead">
-          把每一笔收支记清楚。面向个人、情侣与家庭的简洁记账工具——共享账本、透明开销、可信复盘。
+          个人、情侣、家庭和小团队共用一本账。支出算在谁头上可以分开记，公共开销按有效收入分摊，并直接给出该谁转账。
         </p>
         <div class="hero__cta">
           <ConversionCta label="立即开始" variant="primary" />
@@ -17,18 +17,20 @@
       </div>
       <div class="hero__visual" aria-hidden="true">
         <div class="hero__panel surface">
-          <div class="hero__row">
-            <span>本月结余</span>
-            <strong>+¥3,280</strong>
+          <p class="hero__kicker">两人账本 · 示意</p>
+          <div class="hero__line">
+            <span>晚饭 · 归属全部</span>
+            <strong>¥200</strong>
           </div>
-          <div class="hero__bars">
-            <span style="--h: 62%"></span>
-            <span style="--h: 44%"></span>
-            <span style="--h: 78%"></span>
-            <span style="--h: 51%"></span>
-            <span style="--h: 69%"></span>
+          <div class="hero__line">
+            <span>有效收入相同</span>
+            <span>各承担 ¥100</span>
           </div>
-          <p>共享账本 · 收支一眼看清</p>
+          <div class="hero__settle">
+            <span>结算建议</span>
+            <strong>乙 → 甲 转 100.00 元</strong>
+          </div>
+          <p>谁付款、算谁的，分开记</p>
         </div>
       </div>
     </div>
@@ -65,42 +67,48 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: var(--space-4);
   background:
     linear-gradient(160deg, rgba(231, 243, 239, 0.9), transparent 55%),
     var(--color-surface);
 }
 
-.hero__row {
+.hero__kicker {
+  margin: 0;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.hero__line,
+.hero__settle {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: var(--space-4);
   color: var(--color-muted);
 }
 
-.hero__row strong {
+.hero__line strong,
+.hero__settle strong {
   font-family: var(--font-display);
-  font-size: var(--text-2xl);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.hero__settle {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.hero__settle strong {
   color: var(--color-accent);
+  font-size: var(--text-lg);
+  text-align: right;
 }
 
-.hero__bars {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  align-items: end;
-  gap: 0.65rem;
-  height: 8rem;
-  margin: var(--space-5) 0;
-}
-
-.hero__bars span {
-  display: block;
-  height: var(--h);
-  border-radius: 8px 8px 4px 4px;
-  background: linear-gradient(180deg, var(--color-accent), #4d9988);
-  opacity: 0.85;
-}
-
-.hero__panel > p {
+.hero__panel > p:last-child {
   margin: 0;
   font-size: var(--text-sm);
 }

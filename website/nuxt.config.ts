@@ -22,7 +22,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: '记亿由薪——面向个人、情侣与家庭的简洁记账产品，共享账本、清晰收支、可信复盘。',
+          content: '记亿由薪——面向个人、情侣、家庭和小团队的联合记账产品。共享账本，按归属记录，公共开销按有效收入分摊。',
         },
         { name: 'theme-color', content: '#1f6f5b' },
         { property: 'og:image', content: '/og-default.svg' },
@@ -42,9 +42,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       siteUrl,
-      // 备案号只从环境变量注入，默认空，避免写入仓库
+      // 备案号与联系邮箱只从环境变量注入，默认空，避免写入仓库
       icpNumber: '',
       policeNumber: '',
+      contactEmail: '',
     },
   },
   site: {

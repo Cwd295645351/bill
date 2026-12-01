@@ -11,6 +11,8 @@ const icpNumber = computed(() => publicConfig.icpNumber.trim())
 const policeNumber = computed(() => publicConfig.policeNumber.trim())
 /** 从备案号中取出查询编号，用于跳转全国互联网安全管理服务平台 */
 const policeCode = computed(() => policeNumber.value.match(/\d{8,}/)?.[0] ?? '')
+/** 对外联系邮箱，未配置时只保留文案 */
+const contactEmail = computed(() => String(publicConfig.contactEmail || '').trim())
 </script>
 
 <template>
@@ -20,7 +22,7 @@ const policeCode = computed(() => policeNumber.value.match(/\d{8,}/)?.[0] ?? '')
         <p class="site-footer__name">记亿由薪</p>
         <p class="site-footer__tagline">把每一笔收支记清楚，让共同生活更透明。</p>
         <p class="site-footer__contact">
-          产品问题请优先通过登录后的产品内反馈渠道联系
+          产品问题请通过邮箱联系<template v-if="contactEmail">：<a :href="`mailto:${contactEmail}`">{{ contactEmail }}</a></template>
         </p>
       </div>
 
@@ -91,6 +93,15 @@ const policeCode = computed(() => policeNumber.value.match(/\d{8,}/)?.[0] ?? '')
   margin-top: var(--space-3);
   max-width: 22rem;
   line-height: var(--leading-snug);
+}
+
+.site-footer__contact a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.site-footer__contact a:hover {
+  text-decoration: underline;
 }
 
 .site-footer__nav ul {

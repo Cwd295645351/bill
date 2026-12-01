@@ -14,9 +14,9 @@ usePageSeo({ pageId: 'home' })
 
     <section class="section closing" aria-labelledby="home-closing">
       <div class="container closing__panel surface">
-        <h2 id="home-closing">准备好把账本理顺了吗？</h2>
+        <h2 id="home-closing">准备好把共同开销算清楚了吗？</h2>
         <p class="lead">
-          从今天开始记录，让共同生活的每一笔开销都有据可查。
+          从建一本账、记一笔开始。需要一起记时，由账本创建者发出邀请即可。
         </p>
         <div class="closing__cta">
           <ConversionCta label="立即开始" variant="primary" />

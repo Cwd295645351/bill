@@ -4,15 +4,43 @@ usePageSeo({ pageId: 'scenarios' })
 const scenarios = [
   {
     title: '个人记账',
-    desc: '建立稳定的收支节奏，看清固定开销与弹性消费，为预算和年度复盘打底。',
+    desc: '一个人用，也是同一套账本。把收入和分类支出记下来，年底才有材料可看。',
+    points: [
+      '支出归属自己，收入选自己。默认分类里已有餐饮、交通、住房、工资等，不够再在电脑上追加。',
+      '按年给常花的类型设预算，用进度条看这个月是否偏快。',
+      '存款、理财和负债记在资产页，和日常流水分开，用来看净资产。',
+    ],
+    help: { to: '/help/yearly-review', label: '怎么做年度复盘' },
   },
   {
     title: '情侣共同记账',
-    desc: '共同生活的房租、餐饮、旅行等开销放进同一账本，减少反复对账。',
+    desc: '房租、餐饮、旅行放进同一本账。减少「谁付了、算不算共同」的反复对账。',
+    points: [
+      '谁付款，谁记账。一起吃饭，归属人选「全部」。',
+      '一方给另一方买东西：记账人是付款的人，归属人选实际受益的人。这笔在结算里算受益人的支出。',
+      '月末打开概览，按结算建议转账。收入差不多、又没配规则时，公共开支就是均分。',
+    ],
+    help: { to: '/help/couple-budget', label: '看一对具体例子' },
   },
   {
     title: '家庭共享账本',
-    desc: '家庭成员协作记录日常开支，重要决策时有据可查，沟通更理性。',
+    desc: '家人各自补记，讨论开销时有据可查。公共部分按大家的有效收入分，而不是只看谁刷的卡。',
+    points: [
+      '由一人创建账本，在电脑上按家里的习惯调整类型。需要时再配分账规则，例如把社保从收入里扣掉，或按共同出行天数扣减。',
+      '创建者把邀请发给家人。对方登录后加入，就能记账。',
+      '没有登录账号的长辈，可以在资产页另外加一个名字，用来登记他名下的存款或房产。',
+    ],
+    help: { to: '/help/family-shared-ledger', label: '家庭账本的约定' },
+  },
+  {
+    title: '小团队费用分摊',
+    desc: '合租、同行、临时小组把共同费用放进一本账。只让参与的人承担。',
+    points: [
+      '三个人的账里只有两个人吃饭，归属人勾选这两个人，第三个人不承担。',
+      '全体一起的开销选「全部」。结算按当前成员计算，并逐行写出谁转给谁。',
+      '适合小范围分摊。报销进度、类型配置、导出和批量解析在电脑上操作。',
+    ],
+    help: { to: '/help/how-settlement-works', label: '多人时结算怎么读' },
   },
 ]
 </script>
@@ -24,7 +52,7 @@ const scenarios = [
         <p class="eyebrow">适用场景</p>
         <h1>找到适合你的记账方式</h1>
         <p class="lead">
-          无论是一个人精算，还是和伴侣、家人一起管钱，记亿由薪都尽量保持简洁克制。
+          无论是一个人记账，还是和伴侣、家人、同伴分摊开销，都用同一套规则：谁付的、算谁的、公共部分按有效收入分。
         </p>
       </div>
     </section>
@@ -32,10 +60,16 @@ const scenarios = [
     <section class="section section--tight" aria-labelledby="scenario-list">
       <div class="container">
         <h2 id="scenario-list" class="visually-hidden">场景列表</h2>
-        <div class="grid-3">
+        <div class="grid-2">
           <article v-for="item in scenarios" :key="item.title" class="card surface">
             <h2>{{ item.title }}</h2>
             <p>{{ item.desc }}</p>
+            <ul>
+              <li v-for="point in item.points" :key="point">{{ point }}</li>
+            </ul>
+            <p class="card__more">
+              <NuxtLink :to="item.help.to">{{ item.help.label }}</NuxtLink>
+            </p>
           </article>
         </div>
         <p class="links">
@@ -61,8 +95,19 @@ const scenarios = [
   font-size: var(--text-xl);
 }
 
-.card p {
+.card ul {
   margin: 0;
+  padding-left: 1.15rem;
+  color: var(--color-muted);
+}
+
+.card li + li {
+  margin-top: var(--space-2);
+}
+
+.card__more {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
 }
 
 .links {

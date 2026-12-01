@@ -22,11 +22,12 @@ pnpm dev
 NUXT_PUBLIC_SITE_URL=https://你的域名
 NUXT_PUBLIC_ICP_NUMBER=
 NUXT_PUBLIC_POLICE_NUMBER=
+NUXT_PUBLIC_CONTACT_EMAIL=
 ```
 
 `NUXT_PUBLIC_SITE_URL` 用于拼接绝对 `canonical` 与站点地图中的站点根 URL。本地未配置时默认 `http://localhost:3000`。
 
-ICP 与公安备案号只写在 `.env`（已被 git 忽略）。构建时会打进静态页脚；留空则不展示。不要把真实号码写入源码或 `.env.example`。
+ICP、公安备案号和联系邮箱只写在 `.env`（已被 git 忽略）。构建时会打进静态页脚；备案号留空则不展示，邮箱留空则只保留「请通过邮箱联系」。不要把真实号码或邮箱写入源码或 `.env.example`。
 
 ## 构建与预览
 

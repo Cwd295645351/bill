@@ -117,7 +117,7 @@
             <el-select v-model="searchOptions.condition" placeholder="请选择">
               <el-option v-for="(item, index) in conditionOptions" :label="item.name" :value="item.id"></el-option>
             </el-select>
-            <el-input v-model="searchOptions.rangeMoney" placeholder="请输入"></el-input>
+            <el-input-number v-model="searchOptions.rangeMoney" :controls="false" :precision="2" :step="0.01" :min="0" placeholder="请输入" />
           </el-form-item>
           <el-form-item class="form-item form-actions" size="large">
             <el-button @click="search">查询</el-button>
@@ -143,7 +143,7 @@
               <el-input v-model="addInformation.remark" clearable placeholder="请输入"></el-input>
             </el-form-item>
             <el-form-item class="form-item width-300" size="large" label="金额">
-              <el-input v-model="addInformation.money" clearable placeholder="请输入"></el-input>
+              <el-input-number v-model="addInformation.money" :controls="false" :precision="2" :step="0.01" :min="0" placeholder="请输入" />
             </el-form-item>
             <el-form-item class="form-item width-300" size="large" label="归属人">
               <el-select v-if="type === 1" :model-value="addBelong" @update:model-value="onAddBelongChange" multiple collapse-tags collapse-tags-tooltip filterable placeholder="请选择" automatic-dropdown>
@@ -230,7 +230,7 @@
           </el-select>
         </el-form-item>
         <el-form-item class="form-item" size="large" label="金额">
-          <el-input v-model="operateData.money" placeholder="请输入" style="width: 100%"></el-input>
+          <el-input-number v-model="operateData.money" :controls="false" :precision="2" :step="0.01" :min="0" placeholder="请输入" />
         </el-form-item>
         <el-form-item class="form-item" v-show="type === 1" size="large" label="报销进度">
           <el-radio-group v-model="operateData.reimbursement">
@@ -309,7 +309,7 @@
         </el-table-column>
         <el-table-column label="金额" width="110">
           <template #default="{ row }">
-            <el-input v-model="row.money" size="small" />
+            <el-input-number v-model="row.money" :controls="false" :precision="2" :step="0.01" :min="0" size="small" style="width: 100%" />
           </template>
         </el-table-column>
         <el-table-column label="日期" width="180">
@@ -778,9 +778,13 @@ const handleBatchSave = async () => {
     .el-date-editor,
     .el-select,
     .el-input,
+    .el-input-number,
     .el-input__wrapper {
       width: 100%;
       font-size: 16px;
+    }
+    .el-input-number .el-input__inner {
+      text-align: left;
     }
   }
   .width-80 {
@@ -792,11 +796,15 @@ const handleBatchSave = async () => {
       width: 108px;
       flex: 0 0 108px;
     }
-    .el-input {
+    .el-input,
+    .el-input-number {
       flex: 1;
       min-width: 0;
       width: auto;
       font-size: 16px;
+    }
+    .el-input-number .el-input__inner {
+      text-align: left;
     }
     .el-input__wrapper {
       width: 100%;
@@ -829,8 +837,12 @@ const handleBatchSave = async () => {
     }
     .el-date-editor,
     .el-input,
+    .el-input-number,
     .el-input__wrapper {
       width: 310px;
+    }
+    .el-input-number .el-input__inner {
+      text-align: left;
     }
   }
 }
@@ -906,6 +918,12 @@ const handleBatchSave = async () => {
   }
   .el-table {
     font-size: 14px;
+  }
+  .el-input-number {
+    width: 100%;
+  }
+  .el-input-number .el-input__inner {
+    text-align: left;
   }
 }
 </style>

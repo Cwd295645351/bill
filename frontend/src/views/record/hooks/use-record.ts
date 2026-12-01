@@ -244,8 +244,8 @@ export const useRecord = () => {
     const token = listToken
     const options = searchOptions.value
     const params: Record<string, unknown> = {
-      beginDate: options.beginDate ? dayStartTs(options.beginDate) : '',
-      endDate: options.endDate ? dayEndTs(options.endDate) : '',
+      beginDate: options.beginDate ? dayStartTs(options.beginDate) : null,
+      endDate: options.endDate ? dayEndTs(options.endDate) : null,
       userId: options.userId,
       belongUserIds: toBelongFilter(options.belongUserId),
       pageSize,
@@ -254,7 +254,7 @@ export const useRecord = () => {
       payMethodId: options.payMethodId,
       incomesTypeId: options.incomesTypeId,
       condition: options.condition,
-      rangeMoney: options.rangeMoney,
+      rangeMoney: options.rangeMoney ?? 0,
       remark: options.remark,
       billId: bill.value.id,
       withMonthSummary: !!mode.withMonthSummary,
@@ -342,8 +342,8 @@ export const useRecord = () => {
     }
     const options = searchOptions.value
     const data = {
-      beginDate: options.beginDate ? dayStartTs(options.beginDate) : '',
-      endDate: options.endDate ? dayEndTs(options.endDate) : '',
+      beginDate: options.beginDate ? dayStartTs(options.beginDate) : null,
+      endDate: options.endDate ? dayEndTs(options.endDate) : null,
       userId: options.userId,
       belongUserIds: toBelongFilter(options.belongUserId),
       type: type.value,
@@ -351,7 +351,7 @@ export const useRecord = () => {
       payMethodId: options.payMethodId,
       incomesTypeId: options.incomesTypeId,
       condition: options.condition,
-      rangeMoney: options.rangeMoney,
+      rangeMoney: options.rangeMoney ?? 0,
       remark: options.remark,
       billId: bill.value.id,
     }

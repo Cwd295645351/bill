@@ -21,7 +21,7 @@
             </el-select>
           </el-form-item>
           <el-form-item prop="money" required size="small" label="金额">
-            <el-input v-model="addInformation.money" clearable placeholder="请输入"></el-input>
+            <el-input-number v-model="addInformation.money" :controls="false" :precision="2" :step="0.01" :min="0" placeholder="请输入" />
           </el-form-item>
           <el-form-item class="form-item" size="small">
             <el-button type="primary" :disabled="btnLoading" @click="addBudget">保存</el-button>
@@ -60,7 +60,7 @@
             </el-select>
           </el-form-item>
           <el-form-item prop="budget" required size="small" label="金额">
-            <el-input v-model="editBudgetObj.budget" clearable placeholder="请输入"></el-input>
+            <el-input-number v-model="editBudgetObj.budget" :controls="false" :precision="2" :step="0.01" :min="0" placeholder="请输入" />
           </el-form-item>
           <el-form-item class="form-item" size="small">
             <el-button type="primary" :disabled="btnLoading" @click="submitEditBudget">保存</el-button>
@@ -203,6 +203,12 @@ const rules = {
           justify-content: center;
         }
       }
+      :deep(.el-input-number) {
+        width: 100%;
+      }
+      :deep(.el-input-number .el-input__inner) {
+        text-align: left;
+      }
     }
   }
   .budget-list-cards {
@@ -272,6 +278,12 @@ const rules = {
     .el-form-item__content {
       justify-content: center;
     }
+  }
+  .el-input-number {
+    width: 100%;
+  }
+  .el-input-number .el-input__inner {
+    text-align: left;
   }
 }
 </style>

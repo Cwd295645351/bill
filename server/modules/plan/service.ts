@@ -1,6 +1,8 @@
-import { toPlain, type Row } from '../../types/domain'
+import { toPlain } from '../../types/domain'
+import type { PlanRecord } from '../../types/entities'
 import { Bill, BillPlanBuy } from '../../database/index'
 import { readBillRole } from '../access'
+import type { AddPlanInput, DeletePlanInput, EditPlanInput, PlanListInput, PlanListResult } from './types'
 import type { Transaction as DbTransaction } from 'sequelize'
 
 /** 只读取本账本的计划。账本不存在时返回 null */
@@ -9,7 +11,7 @@ export async function loadPlanBuy(billId: string | null | undefined, transaction
   if (!bill) return null
   const rows = await BillPlanBuy.findAll({ where: { billId }, transaction })
   return {
-    details: rows.map((p: Row) => {
+    details: rows.map((p: PlanRecord) => {
       const item = toPlain(p)
       return {
         id: item.id,
@@ -24,12 +26,12 @@ export async function loadPlanBuy(billId: string | null | undefined, transaction
 }
 
 /** 查询账本计划。先确认成员，再读取未删除且未购买的计划 */
-export const getList = async ({ userId, billId }: Row) => {
+export const getList = async ({ userId, billId }: PlanListInput): Promise<[string, null] | [null, PlanListResult]> => {
   const role = await readBillRole(userId, billId)
   if (role.kind === 'invalid' || role.kind === 'not_found') return ['未找到账本', null]
   if (role.kind !== 'member') return ['该用户并未加入此账本', null]
   const rows = await BillPlanBuy.findAll({ where: { billId, isDel: false, isBuy: false } })
-  const details = rows.map((row: Row) => {
+  const details = rows.map((row: PlanRecord) => {
     const item = toPlain(row)
     return {
       id: item.id,
@@ -44,7 +46,7 @@ export const getList = async ({ userId, billId }: Row) => {
 }
 
 /** 新增账本计划 */
-export const add = async ({ billId, userId, context, priority, title }: Row) => {
+export const add = async ({ billId, userId, context, priority, title }: AddPlanInput) => {
   if ((await readBillRole(userId, billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   try {
     await BillPlanBuy.create({ billId, title, context, priority, isBuy: false, isDel: false })
@@ -56,7 +58,7 @@ export const add = async ({ billId, userId, context, priority, title }: Row) => 
 }
 
 /** 编辑账本计划。内容未变化时 MySQL 的影响行数是 0，再确认这条计划还在 */
-export const edit = async ({ billId, id, userId, context, priority, title }: Row) => {
+export const edit = async ({ billId, id, userId, context, priority, title }: EditPlanInput) => {
   if ((await readBillRole(userId, billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   try {
     const [affected] = await BillPlanBuy.update(
@@ -75,7 +77,7 @@ export const edit = async ({ billId, id, userId, context, priority, title }: Row
 }
 
 /** 删除账本计划。只把这一行标成已删除 */
-const removePlan = async ({ id, billId, userId }: { id: string; billId: string; userId: string }) => {
+const removePlan = async ({ id, billId, userId }: DeletePlanInput) => {
   if ((await readBillRole(userId, billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   try {
     const [affected] = await BillPlanBuy.update({ isDel: true }, { where: { id, billId, isDel: false } })

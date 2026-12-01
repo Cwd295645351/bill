@@ -3,6 +3,7 @@ import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
 import { parseBatch, resolveParseTimeZone } from './parse-service'
+import type { ParseBatchInput, ParseBatchResult } from './types'
 import { loadTypeLists } from '../catalog/service'
 import VERSION from '../../config/version'
 import { readBillRole } from '../access'
@@ -32,7 +33,7 @@ const MAX_LINE_LENGTH = 500
 router.post('/parse-batch', async (ctx: HttpContext) => {
   const started = Date.now()
   const userId = currentUserId(ctx) || ''
-  const body = readBody(ctx) || {}
+  const body = readBody<ParseBatchInput>(ctx)
   const { text, billId: rawBillId, timezone } = body
   const billId =
     rawBillId === undefined || rawBillId === null || rawBillId === '' ? '' : String(rawBillId)
@@ -159,7 +160,8 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
       usage: outcome.usage,
       dailyCount
     })
-    ctx.body = new ResModel(outcome.data, '批量解析成功')
+    const data: ParseBatchResult = outcome.data
+    ctx.body = new ResModel(data, '批量解析成功')
     return
   }
 

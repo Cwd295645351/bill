@@ -1,37 +1,28 @@
-import { toPlain, type Row, type WhereBag } from '../../types/domain'
+import { toPlain, type WhereBag } from '../../types/domain'
+import type { BudgetDetailRecord, BudgetRecord } from '../../types/entities'
 import { BillBudget, BillBudgetDetail, Transaction, sequelize } from '../../database/index'
 import { loadTypeLists } from '../catalog'
 import { lockBill, readBillRole } from '../access'
 import dayjs from 'dayjs'
 import { Op, UniqueConstraintError, Transaction as DbTransaction } from 'sequelize'
-
-interface BudgetDetailRow {
-  id?: string
-  costTypeId?: string | null
-  costTypeName?: string | null
-  budget?: number
-  cost?: number
-}
-
-interface BudgetYearRow {
-  id?: string
-  date?: number | string | null
-  totalBudget?: number
-  currCost?: number
-  details?: BudgetDetailRow[]
-}
+import type { AddBudgetInput, BudgetListInput, BudgetListResult, DeleteBudgetInput, EditBudgetInput } from './types'
 
 const round2 = (value: number) => Number(value.toFixed(2))
 
+/** 汇总未报销支出时只取出金额。原始查询可能把小数读成文本 */
+interface CountedExpenseMoney {
+  money?: number | string | null
+}
+
 /** 把年度行和明细拼成对外返回的结构 */
-const toYearRow = (budget: Row, details: Row[]): BudgetYearRow => {
+const toYearRow = (budget: BudgetRecord, details: BudgetDetailRecord[]): BudgetListResult => {
   const plain = toPlain(budget)
   return {
     id: plain.id,
     date: plain.date,
     totalBudget: Number(plain.totalBudget),
     currCost: Number(plain.currCost),
-    details: details.map((d: Row) => {
+    details: details.map((d: BudgetDetailRecord) => {
       const item = toPlain(d)
       return {
         id: item.id,
@@ -45,18 +36,18 @@ const toYearRow = (budget: Row, details: Row[]): BudgetYearRow => {
 }
 
 /** 只读取本账本的预算。账本不存在时返回空数组，是否存在由调用方另查 */
-export async function loadBudgets(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<BudgetYearRow[]> {
+export async function loadBudgets(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<BudgetListResult[]> {
   const budgets = await BillBudget.findAll({ where: { billId }, transaction })
-  const budgetIds = budgets.map((b: Row) => b.id)
-  let budgetDetails: Row[] = []
+  const budgetIds = budgets.map((b: BudgetRecord) => b.id)
+  let budgetDetails: BudgetDetailRecord[] = []
   if (budgetIds.length) {
     budgetDetails = await BillBudgetDetail.findAll({
       where: { budgetId: { [Op.in]: budgetIds } },
       transaction
     })
   }
-  return budgets.map((b: Row) => {
-    const details = budgetDetails.filter((d: Row) => d.budgetId === b.id)
+  return budgets.map((b: BudgetRecord) => {
+    const details = budgetDetails.filter((d: BudgetDetailRecord) => d.budgetId === b.id)
     return toYearRow(b, details)
   })
 }
@@ -66,7 +57,7 @@ const loadYearBudget = async (
   billId: string | null | undefined,
   year: number,
   transaction?: DbTransaction | null
-): Promise<BudgetYearRow | null> => {
+): Promise<BudgetListResult | null> => {
   const budget = await BillBudget.findOne({ where: { billId, date: year }, transaction })
   if (!budget) return null
   const details = await BillBudgetDetail.findAll({ where: { budgetId: budget.id }, transaction })
@@ -96,7 +87,7 @@ export const sumCountedExpense = async (
     raw: true,
     transaction
   })
-  return round2(rows.reduce((sum: number, row: Row) => sum + (Number(row.money) || 0), 0))
+  return round2(rows.reduce((sum: number, row: CountedExpenseMoney) => sum + (Number(row.money) || 0), 0))
 }
 
 /** 给已有年度行的已用金额做增量。没有该年则返回 false */
@@ -202,17 +193,17 @@ export async function applyBudgetBatchDeltas(
 }
 
 // 查询预算列表。先确认成员，再读取该年预算
-export const getList = async (data: Row) => {
-  data.date = Number(data.date)
+export const getList = async (data: BudgetListInput): Promise<[string, null] | [null, BudgetListResult]> => {
+  const year = Number(data.date)
   const role = await readBillRole(data.userId, data.billId)
   if (role.kind === 'invalid' || role.kind === 'not_found') return ['未找到账本', null]
   if (role.kind !== 'member') return ['该用户并未加入此账本', null]
-  const res = (await loadYearBudget(data.billId, data.date)) || { totalBudget: 0, currCost: 0, details: [] }
+  const res = (await loadYearBudget(data.billId, year)) || { totalBudget: 0, currCost: 0, details: [] }
   return [null, res]
 }
 
 // 新增预算
-export const addBudget = async (data: Row) => {
+export const addBudget = async (data: AddBudgetInput) => {
   const year = Number(data.date)
   if (!Number.isInteger(year) || year < 1971 || year > 9999) return ['预算年份不正确', null]
   const money = round2(Number(data.money))
@@ -283,7 +274,7 @@ export const addBudget = async (data: Row) => {
 }
 
 // 修改预算
-export const editBudget = async (data: Row) => {
+export const editBudget = async (data: EditBudgetInput) => {
   const money = round2(Number(data.money))
   if (!Number.isFinite(money) || money <= 0) return ['金额不正确', null]
   if ((await readBillRole(data.userId, data.billId)).kind !== 'member') return ['该用户并未加入此账本', null]
@@ -320,7 +311,7 @@ export const editBudget = async (data: Row) => {
   }
 }
 
-export const deleteBudget = async (data: Row) => {
+export const deleteBudget = async (data: DeleteBudgetInput) => {
   if ((await readBillRole(data.userId, data.billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   const year = Number(data.date)
   const tx = await sequelize.transaction()

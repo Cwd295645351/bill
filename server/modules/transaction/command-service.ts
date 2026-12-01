@@ -1,4 +1,6 @@
-import type { Row } from '../../types/domain'
+import { toPlain, type WhereBag } from '../../types/domain'
+import type { TransactionRecord } from '../../types/entities'
+import type { AddTransactionInput, BatchTransactionItem, DeleteTransactionInput, EditTransactionInput } from './types'
 import { BillUser, Transaction, User, sequelize } from '../../database/index'
 import { loadTypeLists } from '../catalog'
 import { applyBudgetBatchDeltas, applyBudgetDelta } from '../budget'
@@ -14,7 +16,7 @@ import type { Transaction as DbTransaction } from 'sequelize'
 const errorText = (err: unknown) => (err instanceof Error ? err.message : '')
 
 /** 请求体是否显式携带 imageIds（不传则不动已有照片） */
-const hasImageIdsField = (data: Row) => Object.prototype.hasOwnProperty.call(data || {}, 'imageIds')
+const hasImageIdsField = (data: object | null | undefined) => Object.prototype.hasOwnProperty.call(data || {}, 'imageIds')
 
 /** 规范化 imageIds：必须是数组，元素为字符串 id */
 const normalizeImageIds = (imageIds: unknown) => {
@@ -50,8 +52,11 @@ const requireNamedType = (list: NamedType[], id: unknown, missing: string): [str
 /** 单个用户本次要增减的累计支出、累计收入 */
 type UserDelta = { expenses: number; incomes: number }
 
-/** 记账行里和用户累计、预算相关的字段 */
-type LedgerRow = {
+/** 新建流水时编号由数据库生成，其余列与流水记录一致 */
+type TransactionInsert = Omit<TransactionRecord, 'id'>
+
+/** 记账里和用户累计、预算相关的字段。不是整行流水 */
+type LedgerAmount = {
   type?: unknown
   reimbursement?: unknown
   money?: unknown
@@ -70,7 +75,7 @@ const rememberUser = (bag: Map<string, UserDelta>, userId: unknown, field: keyof
 }
 
 /** 按明细方向增减用户累计，并返回预算已用差额。sign 为 1 表示记入，-1 表示冲回 */
-const bookUserEffect = (users: Map<string, UserDelta>, row: LedgerRow, sign: 1 | -1) => {
+const bookUserEffect = (users: Map<string, UserDelta>, row: LedgerAmount, sign: 1 | -1) => {
   const money = Number(row.money)
   if (!Number.isFinite(money) || !money) return null as null | { year: number; costTypeId: unknown; delta: number }
   const delta = sign * money
@@ -99,7 +104,7 @@ const flushUsers = async (bag: Map<string, UserDelta>, tx: DbTransaction) => {
 }
 
 /** 把多笔未报销支出聚合成年份汇总和「年份 + 分类」汇总 */
-const collectBudgetDeltas = (rows: LedgerRow[], sign: 1 | -1) => {
+const collectBudgetDeltas = (rows: LedgerAmount[], sign: 1 | -1) => {
   const yearDeltas = new Map<number, number>()
   const typeDeltas = new Map<string, number>()
   for (const row of rows) {
@@ -124,7 +129,7 @@ const collectBudgetDeltas = (rows: LedgerRow[], sign: 1 | -1) => {
  * 先校验金额、日期、收支类型、成员身份和归属人，再按类型写入支出或收入分类。
  * 事务内锁账本、落库、挂照片，并同步用户累计与预算已用；提交后再删被替换的对象存储文件。
  */
-export const addTransaction = async (data: Row) => {
+export const addTransaction = async (data: AddTransactionInput) => {
   // 金额必须为正，日期可记账，类型只接受 1 支出、2 收入
   const [moneyErr, money] = readPositiveMoney(data.money)
   if (moneyErr || money == null) return [moneyErr, null]
@@ -142,13 +147,13 @@ export const addTransaction = async (data: Row) => {
   const [belongErr, belong] = resolveBelongUsers(data, data.type, members)
   if (belongErr || !belong) return [belongErr, null]
   // 支出写入分类、支付方式和报销标记；收入写入收入类型
-  const params: Row = {
+  const params: TransactionInsert = {
     billId: data.billId,
     userId: data.userId,
     date: dateTs,
     type: typeNum,
     remark: data.remark,
-    money: data.money,
+    money,
     belongUserId: belong.belongUserId,
     belongUserName: belong.belongUserName,
     isDel: false
@@ -166,7 +171,7 @@ export const addTransaction = async (data: Row) => {
       params.payMethodId = payMethod.id
       params.payMethodName = payMethod.name
     }
-    params.reimbursement = data.reimbursement
+    params.reimbursement = data.reimbursement as TransactionRecord['reimbursement']
   } else if (data.incomesTypeId) {
     const [typeErr, incomes] = requireNamedType(types.incomesTypes, data.incomesTypeId, '收入类型不存在')
     if (typeErr || !incomes) return [typeErr, null]
@@ -227,7 +232,7 @@ export const addTransaction = async (data: Row) => {
  * 逐条校验金额、日期、类型、归属和分类，任一失败整批不写。
  * 事务内锁账本后一次写入，再按汇总差额更新预算和用户累计。
  */
-export const batchAddTransaction = async (list: Row[]) => {
+export const batchAddTransaction = async (list: BatchTransactionItem[]) => {
   if (!Array.isArray(list) || !list.length) return ['批量数据不能为空', null]
   // 整批以第一条的账本为准，操作者必须是成员
   const billId = list[0].billId
@@ -238,7 +243,7 @@ export const batchAddTransaction = async (list: Row[]) => {
   const members = await loadOrderedMembers(billId)
 
   // 逐条规范化。错误带上序号，避免整批失败时看不出是哪一条
-  const insertList: Row[] = []
+  const insertList: TransactionInsert[] = []
   for (const [index, data] of list.entries()) {
     const prefix = `第 ${index + 1} 条：`
     if (String(data.billId || '') !== String(billId || '')) return [`${prefix}账本不一致`, null]
@@ -250,8 +255,8 @@ export const batchAddTransaction = async (list: Row[]) => {
     if (dateErr || dateTs == null) return [`${prefix}${dateErr}`, null]
     const [belongErr, belong] = resolveBelongUsers(data, typeNum, members)
     if (belongErr || !belong) return [`${prefix}${belongErr}`, null]
-    const params: Row = {
-      billId,
+    const params: TransactionInsert = {
+      billId: billId as string,
       userId: data.userId,
       date: dateTs,
       type: typeNum,
@@ -274,7 +279,7 @@ export const batchAddTransaction = async (list: Row[]) => {
         params.payMethodId = payMethod.id
         params.payMethodName = payMethod.name
       }
-      params.reimbursement = data.reimbursement || 0
+      params.reimbursement = (data.reimbursement || 0) as TransactionRecord['reimbursement']
     } else if (data.incomesTypeId) {
       const [typeErr, incomes] = requireNamedType(types.incomesTypes, data.incomesTypeId, '收入类型不存在')
       if (typeErr || !incomes) return [`${prefix}${typeErr}`, null]
@@ -310,17 +315,18 @@ export const batchAddTransaction = async (list: Row[]) => {
  * 以库里的账本为准校验成员，请求里的账本编号必须一致，且只能改自己记的账。
  * 事务内先冲回旧金额，再按新金额记入用户累计和预算；照片在提交成功后清理对象存储。
  */
-export const editTransaction = async (data: Row) => {
+export const editTransaction = async (data: EditTransactionInput) => {
   const [moneyErr, money] = readPositiveMoney(data.money)
   if (moneyErr || money == null) return [moneyErr, null]
   const [dateErr, dateTs] = readBookDate(data.date)
   if (dateErr || dateTs == null) return [dateErr, null]
   const typeNum = Number(data.type)
   if (typeNum !== 1 && typeNum !== 2) return ['类型不正确', null]
-  const params: Row = { id: data.id, isDel: false }
+  const params: WhereBag = { id: data.id, isDel: false }
   // 以库里未删除的明细为准，不信任请求里的账本编号
-  const old = await Transaction.findOne({ where: params, raw: true })
-  if (!old) return ['编辑失败', null]
+  const found = await Transaction.findOne({ where: params, raw: true })
+  if (!found) return ['编辑失败', null]
+  const old = toPlain(found as TransactionRecord)
   const billId = String(old.billId || '')
   // 必须是该账本成员，账本编号一致，且只能改自己记的账
   const role = await readBillRole(data.userId, billId)
@@ -331,7 +337,7 @@ export const editTransaction = async (data: Row) => {
   if (!canEdit) return ['只能编辑自己记的账单', null]
   const types = await loadTypeLists(billId)
   // 先写入公共字段，分类按新的收支方向补齐
-  const changeData: Row = {
+  const changeData: Partial<TransactionRecord> = {
     date: dateTs,
     remark: data.remark,
     money,
@@ -352,9 +358,9 @@ export const editTransaction = async (data: Row) => {
       changeData.payMethodName = payMethod.name
     }
     // 请求没带报销标记时沿用原值，避免预算按未报销再记一笔
-    changeData.reimbursement = Object.prototype.hasOwnProperty.call(data, 'reimbursement')
-      ? data.reimbursement
-      : old.reimbursement
+    changeData.reimbursement = (
+      Object.prototype.hasOwnProperty.call(data, 'reimbursement') ? data.reimbursement : old.reimbursement
+    ) as TransactionRecord['reimbursement']
   } else if (data.incomesTypeId) {
     const [typeErr, incomes] = requireNamedType(types.incomesTypes, data.incomesTypeId, '收入类型不存在')
     if (typeErr || !incomes) return [typeErr, null]
@@ -434,10 +440,11 @@ export const editTransaction = async (data: Row) => {
  * 操作者必须是账本成员，且只能删自己记的账。
  * 事务内标记删除、照片不可见，并冲回用户累计和预算已用；提交后再删对象存储文件。
  */
-export const deleteTransaction = async (data: Row) => {
-  const params: Row = { id: data.id, isDel: false }
-  const old = await Transaction.findOne({ where: params, raw: true })
-  if (!old) return ['该明细不存在', null]
+export const deleteTransaction = async (data: DeleteTransactionInput) => {
+  const params: WhereBag = { id: data.id, isDel: false }
+  const found = await Transaction.findOne({ where: params, raw: true })
+  if (!found) return ['该明细不存在', null]
+  const old = toPlain(found as TransactionRecord)
   // 按明细真实账本校验成员，且只能删自己记的账
   const role = await readBillRole(data.operatorId, old.billId)
   const denied = memberDenial(role)

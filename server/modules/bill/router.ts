@@ -5,6 +5,7 @@ import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
 import { xssData } from '../../utils/xss'
 import * as BILL from './service'
+import type { CreateBillBody, InviteBillBody, JoinBillBody, QuitBillBody, RenameBillBody } from './types'
 import VERSION from '../../config/version'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/bill` })
@@ -20,7 +21,7 @@ router.get('/list', async (ctx: HttpContext, next: Next) => {
 
 // 新增账本
 router.post('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<CreateBillBody>(ctx)
   xssData(data)
   const name = data.name
   if (!name || !name_reg.test(name)) {
@@ -35,7 +36,7 @@ router.post('/', async (ctx: HttpContext, next: Next) => {
 
 // 编辑账本名称
 router.put('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<RenameBillBody>(ctx)
   xssData(data)
   const name = data.name
   const id = data.id
@@ -83,7 +84,7 @@ router.get('/', async (ctx: HttpContext, next: Next) => {
 
 // 生成邀请码，共享账本
 router.post('/invite', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<InviteBillBody>(ctx)
   xssData(data)
   const id = data.id
   if (!id) {
@@ -97,7 +98,7 @@ router.post('/invite', async (ctx: HttpContext, next: Next) => {
 
 // 加入账本
 router.post('/join', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<JoinBillBody>(ctx)
   xssData(data)
   const code = data.code
   if (!code) {
@@ -112,7 +113,7 @@ router.post('/join', async (ctx: HttpContext, next: Next) => {
 
 // 退出账本/将某人移出账本
 router.post('/quit', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<QuitBillBody>(ctx)
   xssData(data)
   const id = data.id
   const userId = data.userId
@@ -127,8 +128,8 @@ router.post('/quit', async (ctx: HttpContext, next: Next) => {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   } else if (String(userId) === String(operatorId)) {
-    // 退出账本
-    const [err, res] = await BILL.quitBill({ userId, id })
+    // 退出账本。校验后只传操作者与账本
+    const [err, res] = await BILL.quitBill({ operatorId, id })
     if (res) ctx.body = new ResModel(null, '退出成功')
     else ctx.body = new ResModel(null, err, 'error')
   } else {

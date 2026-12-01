@@ -1,10 +1,11 @@
-import type { Row } from '../types/domain'
+import type { CostTypeRecord, IncomeTypeRecord, PayMethodRecord } from '../types/entities'
 /*
- * 初始化数据
+ * 初始化数据。
+ * 默认分类名单仍由这里提供，每条只含编号和名称。
  */
 
 // 默认支出类型
-export const costTypes: Row[] = [
+export const costTypes: Pick<CostTypeRecord, 'id' | 'name'>[] = [
   { id: '1001', name: '餐饮买菜' },
   { id: '1002', name: '交通' },
   { id: '1003', name: '衣服鞋帽' },
@@ -27,7 +28,7 @@ export const costTypes: Row[] = [
 ]
 
 // 默认收入类型表
-export const incomesTypes: Row[] = [
+export const incomesTypes: Pick<IncomeTypeRecord, 'id' | 'name'>[] = [
   { id: '2001', name: '工资' },
   { id: '2002', name: '生活费' },
   { id: '2003', name: '兼职外快' },
@@ -38,7 +39,7 @@ export const incomesTypes: Row[] = [
 ]
 
 // 默认支付方式
-export const payMethods: Row[] = [
+export const payMethods: Pick<PayMethodRecord, 'id' | 'name'>[] = [
   { id: '3001', name: '支付宝' },
   { id: '3002', name: '微信' },
   { id: '3003', name: '现金' },

@@ -1,4 +1,6 @@
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
+import type { AssetRecord, BillUserRecord, MemberRecord, RetirePlanRecord, TransactionRecord } from '../../types/entities'
+import type { RetirePlanInput, RetirePlanResult, SaveRetirePlanInput } from './types'
 import { Asset, AssetRetirePlan, BillUser, Member, Transaction } from '../../database'
 import { Op } from 'sequelize'
 import dayjs from 'dayjs'
@@ -34,7 +36,7 @@ interface Flow {
 }
 
 /** 把记账按月归到每个人。全部视图下，共同和公共支出平均拆开，使各人相加仍等于原金额一次 */
-const monthFlows = (rows: Row[], people: { userId: string; name: string }[], household: boolean) => {
+const monthFlows = (rows: TransactionRecord[], people: { userId: string; name: string }[], household: boolean) => {
   const ids = people.map((item) => item.userId)
   const idSet = new Set(ids)
   const byMonth = new Map<string, Flow>()
@@ -49,37 +51,41 @@ const monthFlows = (rows: Row[], people: { userId: string; name: string }[], hou
     byMonth.set(key, flow)
     return flow
   }
+  // 只取布尔值。类型谓词会把「不是多人」收成空归属，和实际分支不一致
+  const multiBelong = (value: string): boolean => isMultiBelong(value)
   rows.forEach((row) => {
     const key = monthKey(Number(row.date))
     const flow = ensure(key)
     const cents = Math.round((Number(row.money) || 0) * 100)
+    // 空归属与未填都按「全部」处理，和 isPublicBelong 的结果相同
+    const belongUserId = typeof row.belongUserId === 'string' ? row.belongUserId : ''
     if (Number(row.type) === 2) {
-      if (!isPublicBelong(row.belongUserId) && idSet.has(row.belongUserId)) flow.income[row.belongUserId] += cents
+      if (!isPublicBelong(belongUserId) && idSet.has(belongUserId)) flow.income[belongUserId] += cents
       return
     }
     if (!countsAsExpense(row.type, row.reimbursement)) return
     if (!household) {
-      if (!isPublicBelong(row.belongUserId) && !isMultiBelong(row.belongUserId) && idSet.has(row.belongUserId)) {
-        flow.expense[row.belongUserId] += cents
+      if (!isPublicBelong(belongUserId) && !multiBelong(belongUserId) && idSet.has(belongUserId)) {
+        flow.expense[belongUserId] += cents
       }
       return
     }
-    if (isPublicBelong(row.belongUserId)) {
+    if (isPublicBelong(belongUserId)) {
       const shares = allocatePublic(cents, ids.map(() => 1))
       ids.forEach((id, index) => {
         flow.expense[id] += shares[index] || 0
       })
       return
     }
-    if (isMultiBelong(row.belongUserId)) {
-      const group = splitBelongIds(row.belongUserId).filter((id) => idSet.has(id))
+    if (multiBelong(belongUserId)) {
+      const group = splitBelongIds(belongUserId).filter((id) => idSet.has(id))
       const shares = allocatePublic(cents, group.map(() => 1))
       group.forEach((id, index) => {
         flow.expense[id] += shares[index] || 0
       })
       return
     }
-    if (idSet.has(row.belongUserId)) flow.expense[row.belongUserId] += cents
+    if (idSet.has(belongUserId)) flow.expense[belongUserId] += cents
   })
   return byMonth
 }
@@ -106,7 +112,7 @@ const averageOf = (
 }
 
 /** 从开始月到本月（目标月更早则只到目标月）的月底净资产 */
-const netSeries = async (assets: Row[], rates: { hkdRate: number; usdRate: number }, startMonth: string, targetMonth: string | null) => {
+const netSeries = async (assets: AssetRecord[], rates: { hkdRate: number; usdRate: number }, startMonth: string, targetMonth: string | null) => {
   const start = dayjs(`${startMonth}-01`)
   if (!start.isValid()) return []
   const now = dayjs().startOf('month')
@@ -124,7 +130,7 @@ const netSeries = async (assets: Row[], rates: { hkdRate: number; usdRate: numbe
       else {
         let assetSum = 0
         let debtSum = 0
-        snaps.forEach((snap: Row) => {
+        snaps.forEach((snap) => {
           const asset = assets.find((item) => item.id === snap.assetId)
           if (!asset) return
           const amount = toCny(snap.amount, asset.currency, rates)
@@ -142,39 +148,39 @@ const netSeries = async (assets: Row[], rates: { hkdRate: number; usdRate: numbe
 const currentNet = async (billId: string, memberId: string | null) => {
   const where: WhereBag = { billId, isDel: false }
   const scopeErr = await applyActiveMemberScope(billId, memberId || '', where)
-  if (scopeErr) return { net: 0, assets: [] as Row[], rates: await getBillRates(billId), error: scopeErr }
-  const assets = await Asset.findAll({ where })
+  if (scopeErr) return { net: 0, assets: [] as AssetRecord[], rates: await getBillRates(billId), error: scopeErr }
+  const assets = await Asset.findAll({ where }) as AssetRecord[]
   const rates = await getBillRates(billId)
   let assetSum = 0
   let debtSum = 0
-  ;(assets as Row[]).forEach((asset) => {
+  assets.forEach((asset) => {
     const amount = toCny(asset.latestAmount, asset.currency, rates)
     if (asset.isDebt) debtSum += amount
     else assetSum += amount
   })
-  return { net: round2(assetSum - debtSum), assets: assets as Row[], rates, error: null as string | null }
+  return { net: round2(assetSum - debtSum), assets, rates, error: null as string | null }
 }
 
-const readPlan = async (billId: string, memberId: string | null) => {
+const readPlan = async (billId: string, memberId: string | null): Promise<RetirePlanRecord | null> => {
   const where: WhereBag = { billId }
   where.memberId = memberId || null
-  return AssetRetirePlan.findOne({ where })
+  return await AssetRetirePlan.findOne({ where }) as RetirePlanRecord | null
 }
 
 /** 读取计划，并附上月均收支。单人支出不调用分账 */
-const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skipIdle }: Row) => {
+const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skipIdle }: RetirePlanInput): Promise<[string | null, null] | [null, RetirePlanResult]> => {
   if (!billId) return ['账本id不能为空', null]
   const scope = memberId ? String(memberId) : null
   if (scope) {
-    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } })
+    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } }) as MemberRecord | null
     if (!assetMember) return ['成员不存在', null]
   }
   const plan = await readPlan(String(billId), scope)
-  const billUsers = await BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] })
-  let people = (billUsers as Row[]).map((item) => ({ userId: String(item.userId), name: String(item.userName || '') }))
+  const billUsers = await BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] }) as BillUserRecord[]
+  let people = billUsers.map((item) => ({ userId: String(item.userId), name: String(item.userName || '') }))
   let unmatched = false
   if (scope) {
-    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } })
+    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } }) as MemberRecord | null
     const linkedUserId = assetMember?.userId ? String(assetMember.userId) : ''
     const matched = linkedUserId ? people.find((item) => item.userId === linkedUserId) : undefined
     if (!matched) {
@@ -184,7 +190,7 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
       people = [matched]
     }
   }
-  const first = await Transaction.findOne({ where: { billId, isDel: false }, order: [['date', 'ASC']] })
+  const first = await Transaction.findOne({ where: { billId, isDel: false }, order: [['date', 'ASC']] }) as TransactionRecord | null
   const inYears = Number(incomeYears) === 5 ? 5 : 3
   const outYears = Number(expenseYears) === 5 ? 5 : 3
   const skip = skipIdle === undefined || skipIdle === null || skipIdle === '' ? true : !['0', 'false', '否'].includes(String(skipIdle))
@@ -195,9 +201,9 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
     ? await Transaction.findAll({
       where: { billId, isDel: false, date: { [Op.gte]: from.startOf('month').valueOf() } },
       attributes: ['type', 'money', 'belongUserId', 'date', 'reimbursement']
-    })
+    }) as TransactionRecord[]
     : []
-  const flows = monthFlows(rows as Row[], people, !scope)
+  const flows = monthFlows(rows, people, !scope)
   const incomeAvg = people.length ? averageOf(people, incomeMonths, flows, 'income', skip) : { value: 0, idle: [] }
   const expenseAvg = people.length ? averageOf(people, expenseMonths, flows, 'expense', false) : { value: 0, idle: [] }
   const idleMonths = people.length ? averageOf(people, incomeMonths, flows, 'income', false).idle : []
@@ -221,7 +227,7 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
   }]
 }
 
-const saveRetirePlan = async ({ billId, memberId, amount, startMonth, targetMonth }: Row) => {
+const saveRetirePlan = async ({ billId, memberId, amount, startMonth, targetMonth }: SaveRetirePlanInput): Promise<[string | null, null] | [null, RetirePlanResult]> => {
   if (!billId) return ['账本id不能为空', null]
   const target = Number(amount)
   if (!Number.isFinite(target) || target <= 0) return ['目标金额必须大于0', null]
@@ -233,7 +239,7 @@ const saveRetirePlan = async ({ billId, memberId, amount, startMonth, targetMont
   }
   const scope = memberId ? String(memberId) : null
   if (scope) {
-    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } })
+    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } }) as MemberRecord | null
     if (!assetMember) return ['成员不存在', null]
   }
   const current = await readPlan(String(billId), scope)

@@ -1,9 +1,17 @@
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
 import { Asset, AssetRecord, sequelize } from '../../database/index'
 import { Op } from 'sequelize'
 import { toTimestamp } from '../../utils/dateUtil'
 import { placeRecordDate, recomputeLatestAmount } from './record-service'
 import { suspendedMemberMessage } from './member-service'
+import type {
+  AddAssetRecordInput,
+  AssetRecordResult,
+  AssetRecordsInput,
+  AssetRecordsResult,
+  DeleteAssetRecordInput,
+  EditAssetRecordInput
+} from './types'
 
 /** 盘点金额允许为 0 */
 const readAmount = (amount: unknown): [string, null] | [null, number] => {
@@ -19,11 +27,11 @@ const readAmount = (amount: unknown): [string, null] | [null, number] => {
  * @param {number} date 日期
  * @returns {Array} [错误信息, 资产记录对象]
  */
-export const addAssetRecord = async ({ assetId, amount, date }: Row) => {
+export const addAssetRecord = async ({ assetId, amount, date }: AddAssetRecordInput): Promise<[string | null, null] | [null, AssetRecordResult]> => {
   if (!assetId) return ['资产id不能为空', null]
   const [amountErr, value] = readAmount(amount)
   if (amountErr || value == null) return [amountErr, null]
-  const ts = toTimestamp(date as string | number)
+  const ts = toTimestamp(date)
   if (ts == null) return ['日期不能为空', null]
 
   const tx = await sequelize.transaction()
@@ -68,12 +76,12 @@ export const addAssetRecord = async ({ assetId, amount, date }: Row) => {
  * @param {number} date 日期
  * @returns {Array} [错误信息, 资产记录对象]
  */
-export const editAssetRecord = async ({ id, assetId, amount, date }: Row) => {
+export const editAssetRecord = async ({ id, assetId, amount, date }: EditAssetRecordInput): Promise<[string | null, null] | [null, AssetRecordResult]> => {
   if (!id) return ['资产记录id不能为空', null]
   if (!assetId) return ['资产id不能为空', null]
   const [amountErr, value] = readAmount(amount)
   if (amountErr || value == null) return [amountErr, null]
-  const ts = toTimestamp(date as string | number)
+  const ts = toTimestamp(date)
   if (ts == null) return ['日期不能为空', null]
   const current = await AssetRecord.findOne({ where: { id, isDel: false } })
   if (!current) return ['编辑资产记录失败，资产记录可能已被删除', null]
@@ -132,7 +140,7 @@ export const editAssetRecord = async ({ id, assetId, amount, date }: Row) => {
  * @param {string} id 资产记录id
  * @returns {Array} [错误信息, 是否成功]
  */
-export const delAssetRecord = async ({ id }: Row) => {
+export const delAssetRecord = async ({ id }: DeleteAssetRecordInput) => {
   if (!id) return ['资产记录id不能为空', null]
 
   const record = await AssetRecord.findOne({ where: { id, isDel: false } })
@@ -196,7 +204,7 @@ export const delAssetRecord = async ({ id }: Row) => {
  * @param {number} endDate 结束日期
  * @returns {Array} [错误信息, 资产记录列表]
  */
-export const getAssetRecords = async ({ assetId, startDate, endDate, page, pageSize }: Row) => {
+export const getAssetRecords = async ({ assetId, startDate, endDate, page, pageSize }: AssetRecordsInput): Promise<[string | null, null] | [null, AssetRecordsResult]> => {
   if (!assetId) return ['资产id不能为空', null]
   const asset = await Asset.findOne({ where: { id: String(assetId), isDel: false }, attributes: ['memberId'] })
   if (!asset) return ['资产不存在', null]

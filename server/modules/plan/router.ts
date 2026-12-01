@@ -6,6 +6,7 @@ import { ResModel } from '../../http/res-model'
 import { xssData } from '../../utils/xss'
 
 import * as Plan from './service'
+import type { AddPlanBody, EditPlanBody } from './types'
 import VERSION from '../../config/version'
 const router = new KoaRouter({ prefix: `/api/${VERSION}/plan` })
 
@@ -24,7 +25,7 @@ router.get('/list', async (ctx: HttpContext, next: Next) => {
 
 /** 新增计划 */
 router.post('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<AddPlanBody>(ctx)
   const userId = currentUserId(ctx)
   xssData(data)
   const { billId, context, priority, title } = data
@@ -42,7 +43,7 @@ router.post('/', async (ctx: HttpContext, next: Next) => {
 
 /** 更新计划 */
 router.put('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<EditPlanBody>(ctx)
   const userId = currentUserId(ctx)
   xssData(data)
   const { id, billId, context, priority, title } = data

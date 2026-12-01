@@ -1,0 +1,333 @@
+/**
+ * 概览各查询的入参和结果。
+ * 区间收支、分账、分类明细、移动端概览、近三年支出各用各的入参，只保留该路由从查询串或请求体读到的字段。
+ * 结果只含现在就会返回的字段。
+ * 金额是元。区间时间戳是毫秒；分类明细和移动端概览的日期是 YYYY-MM-DD 文本。
+ */
+
+/** 区间收支。查询串里的日期在路由里转成毫秒时间戳后传入 */
+export interface BalanceRangeInput {
+  /** 账本编号 */
+  billId: string
+  /** 开始时间，毫秒时间戳 */
+  beginDate: number
+  /** 结束时间，毫秒时间戳 */
+  endDate: number
+}
+
+/** 区间收支里，某个归属人的收支。原 belongUserId 已换成 belongUserIds */
+export interface BalanceBelongCost {
+  /** 收支类型。1 支出，2 收入 */
+  type?: string | number | null
+  /** 归属人名称 */
+  belongUserName?: string | null
+  /** 对应的账本账号 */
+  userId?: string | null
+  /** 金额，单位元 */
+  money: number
+  /** 归属人编号 */
+  belongUserIds: string[]
+}
+
+/** 某一归属人名下的支出分类 */
+export interface BalanceCostTypeRank {
+  /** 分类编号 */
+  type?: string | number | null
+  /** 分类名称 */
+  name?: string | null
+  /** 金额，单位元 */
+  money: number
+}
+
+/** 区间收支放进响应 data 的内容 */
+export interface BalanceRangeResult {
+  /** 支出合计，单位元 */
+  totalCost: number
+  /** 收入合计，单位元 */
+  totalIncomes: number
+  /** 投资类支出，单位元 */
+  investCost: number
+  /** 按归属人拆开的收支 */
+  belongUserCosts: BalanceBelongCost[]
+  /** 按归属人拆开的支出分类。键是归属人 */
+  costTypeRank: Record<string, BalanceCostTypeRank[]>
+}
+
+/**
+ * 分账请求体。
+ * 校验前字段可以缺失。日期是毫秒时间戳，按累计收入分只接受布尔值。
+ */
+export interface SettlementBody {
+  /** 账本编号 */
+  billId?: string
+  /** 支出区间开始，毫秒时间戳 */
+  beginDate?: number | null
+  /** 支出区间结束，毫秒时间戳 */
+  endDate?: number | null
+  /** 是否按当年累计收入分摊 */
+  cumulativeIncome?: boolean
+}
+
+/** 分账查询。日期已转成毫秒时间戳，按累计收入分已收成布尔值 */
+export interface SettlementInput {
+  /** 账本编号 */
+  billId: string
+  /** 支出区间开始，毫秒时间戳 */
+  beginDate: number
+  /** 支出区间结束，毫秒时间戳 */
+  endDate: number
+  /** 是否按当年累计收入分摊 */
+  cumulativeIncome: boolean
+}
+
+/** 分账结果里的一名成员 */
+export interface SettlementMemberResult {
+  /** 用户编号 */
+  userId: string
+  /** 显示名 */
+  name: string
+  /** 区间收入，单位元 */
+  income: number
+  /** 参与分摊的有效收入，单位元 */
+  effectiveIncome: number
+  /** 分摊权重 */
+  weight: number
+  /** 实付，单位元 */
+  paid: number
+  /** 应承担，单位元 */
+  borne: number
+  /** 只归自己的支出，单位元 */
+  exclusive: number
+  /** 多人共同支出里分到的一份，单位元 */
+  sharedShare: number
+  /** 公共支出里分到的一份，单位元 */
+  publicShare: number
+  /** 应收应付净额，单位元。正数表示应收 */
+  net: number
+}
+
+/** 分账转账。计算总会带上双方，类型与现有结算结果对齐，字段可以缺 */
+export interface SettlementTransferResult {
+  /** 付款人用户编号 */
+  fromUserId?: string
+  /** 付款人名称 */
+  fromName?: string
+  /** 收款人用户编号 */
+  toUserId?: string
+  /** 收款人名称 */
+  toName?: string
+  /** 转账金额，单位元 */
+  amount: number
+}
+
+/** 分账支出结构里的一个分类 */
+export interface SettlementSliceResult {
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 支出类型名称 */
+  name: string
+  /** 金额，单位元 */
+  money: number
+}
+
+/** 一名成员的支出结构 */
+export interface SettlementPieMemberResult {
+  /** 用户编号 */
+  userId: string
+  /** 显示名 */
+  name: string
+  /** 分类扇区 */
+  slices: SettlementSliceResult[]
+}
+
+/** 分账放进响应 data 的内容。不含内部净额 parties */
+export interface SettlementResult {
+  /** 成员结算 */
+  members: SettlementMemberResult[]
+  /** 结论文本 */
+  lines: string[]
+  /** 建议转账 */
+  transfers: SettlementTransferResult[]
+  /** 支出结构 */
+  pies: {
+    /** 全体合计 */
+    all: SettlementSliceResult[]
+    /** 按成员拆开 */
+    members: SettlementPieMemberResult[]
+  }
+  /** 支出区间开始，毫秒时间戳 */
+  expenseBeginDate: number
+  /** 支出区间结束，毫秒时间戳 */
+  expenseEndDate: number
+  /** 收入区间开始，毫秒时间戳。按累计收入分时从当年年初起 */
+  incomeBeginDate: number
+  /** 收入区间结束，毫秒时间戳 */
+  incomeEndDate: number
+}
+
+/** 分类明细。memberId 为空表示全部分类，不限成员 */
+export interface CategoryRecordsInput {
+  /** 账本编号 */
+  billId: string
+  /** 开始日期，YYYY-MM-DD */
+  beginDate: string
+  /** 结束日期，YYYY-MM-DD */
+  endDate: string
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 成员编号。不传表示不限 */
+  memberId?: string
+}
+
+/** 分类明细里的一条原始支出 */
+export interface CategoryRecordItem {
+  /** 流水编号 */
+  id: string
+  /** 记账日，YYYY-MM-DD */
+  date: string
+  /** 记账人名称 */
+  payerName: string
+  /** 归属人名称 */
+  belongName: string
+  /** 金额，单位元 */
+  money: number
+  /** 备注 */
+  remark: string
+}
+
+/** 分类明细放进响应 data 的内容 */
+export interface CategoryRecordsResult {
+  /** 条数 */
+  total: number
+  /** 明细 */
+  records: CategoryRecordItem[]
+}
+
+/** 移动端概览。日期仍是查询串里的日期文本，按累计收入分已收成布尔值 */
+export interface MobileOverviewInput {
+  /** 账本编号 */
+  billId: string
+  /** 开始日期，YYYY-MM-DD */
+  beginDate: string
+  /** 结束日期，YYYY-MM-DD */
+  endDate: string
+  /** 是否按当年累计收入分摊 */
+  cumulativeIncome: boolean
+}
+
+/** 移动端概览里的一笔成员收入 */
+export interface MobileIncomeItem {
+  /** 用户编号 */
+  userId: string
+  /** 显示名 */
+  name: string
+  /** 金额，单位元 */
+  money: number
+}
+
+/** 移动端概览的分类扇区。percent 是补齐到 100.00 的百分比文本 */
+export interface MobileCategorySlice {
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 支出类型名称 */
+  name: string
+  /** 金额，单位元 */
+  money: number
+  /** 笔数 */
+  count: number
+  /** 百分比文本，合计补齐到 100.00 */
+  percent: string
+}
+
+/** 移动端概览里，一名成员的分类扇区 */
+export interface MobileCategoryMember {
+  /** 用户编号 */
+  userId: string
+  /** 显示名 */
+  name: string
+  /** 分类扇区 */
+  slices: MobileCategorySlice[]
+}
+
+/** 移动端概览放进响应 data 的内容 */
+export interface MobileOverviewResult {
+  /** 支出合计，单位元 */
+  totalCost: number
+  /** 投资类支出，单位元 */
+  investCost: number
+  /** 消费类支出，单位元 */
+  consumptionCost: number
+  /** 收入合计，单位元 */
+  totalIncome: number
+  /** 成员收入 */
+  incomes: MobileIncomeItem[]
+  /** 参与分摊的有效收入 */
+  effectiveIncomes: MobileIncomeItem[]
+  /** 结论文本 */
+  lines: string[]
+  /** 成员名单 */
+  members: { userId: string; name: string }[]
+  /** 支出结构 */
+  categories: {
+    /** 全体合计 */
+    all: MobileCategorySlice[]
+    /** 按成员拆开 */
+    members: MobileCategoryMember[]
+  }
+  /** 账本最早有数据的年份 */
+  minYear: number
+  /** 账本最晚有数据的年份 */
+  maxYear: number
+  /** 支出区间开始，毫秒时间戳 */
+  expenseBeginDate: number
+  /** 支出区间结束，毫秒时间戳 */
+  expenseEndDate: number
+  /** 收入区间开始，毫秒时间戳 */
+  incomeBeginDate: number
+  /** 收入区间结束，毫秒时间戳 */
+  incomeEndDate: number
+}
+
+/** 近三年支出。只读账本编号 */
+export interface ThreeYearCostInput {
+  /** 账本编号 */
+  billId: string
+}
+
+/** 近三年支出里的一名成员 */
+export interface ThreeYearCostMember {
+  /** 用户编号 */
+  userId: string
+  /** 显示名 */
+  name: string
+}
+
+/** 近三年支出里的一年 */
+export interface ThreeYearCostPoint {
+  /** 年份文本 */
+  name: string
+  /** 与 type 一一对应的分类金额，单位元 */
+  datas: number[]
+  /** 支出合计，单位元 */
+  total: number
+  /** 投资类支出，单位元 */
+  investCost: number
+  /** 消费类支出，单位元 */
+  consumption: number
+  /** 收入合计，单位元 */
+  totalIncome: number
+  /** 成员收入。键是用户编号 */
+  memberIncomes: Record<string, number>
+  /** 成员支出。键是用户编号 */
+  memberExpenses: Record<string, number>
+}
+
+/** 近三年支出放进响应 data 的内容 */
+export interface ThreeYearCostResult {
+  /** 支出类型名称，与每年的 datas 对齐 */
+  type: string[]
+  /** 成员 */
+  members: ThreeYearCostMember[]
+  /** 按年的数据 */
+  datas: ThreeYearCostPoint[]
+}

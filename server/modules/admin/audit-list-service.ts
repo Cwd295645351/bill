@@ -1,5 +1,24 @@
 import { Op } from 'sequelize'
 import { AiCallAudit, Bill, User } from '../../database/index'
+import type { AiAuditListInput, AiAuditListItem, AiAuditListResult } from './types'
+
+/** 解析记录里直接读出的列，不含用户名和账本名 */
+type AiAuditColumns = Pick<
+  AiAuditListItem,
+  | 'id'
+  | 'createdAt'
+  | 'userId'
+  | 'billId'
+  | 'capability'
+  | 'outcome'
+  | 'errorCategory'
+  | 'durationMs'
+  | 'promptTokens'
+  | 'completionTokens'
+  | 'totalTokens'
+  | 'dailyCount'
+  | 'upstreamRequested'
+>
 
 const pageParams = (page?: number, pageSize?: number) => {
   const p = Math.max(1, Number(page) || 1)
@@ -8,12 +27,7 @@ const pageParams = (page?: number, pageSize?: number) => {
 }
 
 /** AI 审计列表 */
-const listAiAudits = async (opts: {
-  keyword?: string
-  outcome?: string
-  page?: number
-  pageSize?: number
-}) => {
+const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
   const where: Record<string, unknown> = {}
   if (opts.outcome === 'success' || opts.outcome === 'error') {
@@ -59,8 +73,8 @@ const listAiAudits = async (opts: {
   const userMap = new Map(users.map((u) => [u.id, u]))
   const billMap = new Map(bills.map((b) => [b.id, b]))
 
-  const list = rows.map((r: { get?: (o: { plain: boolean }) => Record<string, unknown> }) => {
-    const plain = r.get ? r.get({ plain: true }) : (r as Record<string, unknown>)
+  const list: AiAuditListItem[] = rows.map((r: { get?: (o: { plain: boolean }) => AiAuditColumns }) => {
+    const plain = r.get ? r.get({ plain: true }) : (r as AiAuditColumns)
     const user = userMap.get(String(plain.userId))
     const bill = billMap.get(String(plain.billId))
     return {

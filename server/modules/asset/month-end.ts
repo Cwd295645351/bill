@@ -1,4 +1,5 @@
-import type { Row } from '../../types/domain'
+import type { AssetSnapshotRecord } from '../../types/entities'
+import type { MonthEndAsset, MonthEndSnap } from './types'
 import dayjs from 'dayjs'
 import { Op } from 'sequelize'
 import { AssetRecord } from '../../database'
@@ -63,8 +64,8 @@ export const monthEndTimestamp = (yearMonth: string) =>
 export const loadSnapshotPool = async (
   assetIds: string[],
   maxTimestamp: number
-): Promise<Map<string, Row[]>> => {
-  const pool = new Map<string, Row[]>()
+): Promise<Map<string, MonthEndSnap[]>> => {
+  const pool = new Map<string, MonthEndSnap[]>()
   if (!assetIds.length) return pool
   const rows = await AssetRecord.findAll({
     where: {
@@ -76,7 +77,7 @@ export const loadSnapshotPool = async (
     order: [['date', 'ASC']],
     raw: true
   })
-  for (const row of rows as Row[]) {
+  for (const row of rows as AssetSnapshotRecord[]) {
     const id = String(row.assetId || '')
     if (!id) continue
     const list = pool.get(id) || []
@@ -87,10 +88,10 @@ export const loadSnapshotPool = async (
 }
 
 /** 从池中取每个资产在 cutoff 及之前的最近一条 */
-export const latestFromPool = (pool: Map<string, Row[]>, maxTimestamp: number): Row[] => {
-  const latest: Row[] = []
+export const latestFromPool = (pool: Map<string, MonthEndSnap[]>, maxTimestamp: number): MonthEndSnap[] => {
+  const latest: MonthEndSnap[] = []
   pool.forEach((rows, assetId) => {
-    let chosen: Row | null = null
+    let chosen: MonthEndSnap | null = null
     for (let i = rows.length - 1; i >= 0; i -= 1) {
       const ts = Number(rows[i].date)
       if (Number.isFinite(ts) && ts <= maxTimestamp) {
@@ -106,8 +107,8 @@ export const latestFromPool = (pool: Map<string, Row[]>, maxTimestamp: number): 
 /** 把快照列表汇总成月末分类合计 */
 export const summarizeMonthEnd = (
   yearMonth: string,
-  assets: Row[],
-  snaps: Row[],
+  assets: MonthEndAsset[],
+  snaps: MonthEndSnap[],
   rates: Rates
 ): MonthEndTotals => {
   const sums: Record<string, number> = {}
@@ -163,10 +164,10 @@ export const summarizeMonthEnd = (
 
 export type BuildMonthEndInput = {
   yearMonth: string
-  assets: Row[]
+  assets: MonthEndAsset[]
   rates: Rates
   /** 若提供则走内存切片；否则对该月 end 打一次 getLatestSnapshotsBefore */
-  pool?: Map<string, Row[]>
+  pool?: Map<string, MonthEndSnap[]>
   assetIds?: string[]
 }
 

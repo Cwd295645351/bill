@@ -1,5 +1,20 @@
-import type { Row, WhereBag } from '../../types/domain'
-import { Asset, AssetRecord, Member } from '../../database/index'
+import type { WhereBag } from '../../types/domain'
+import type { AssetRecord, AssetSnapshotRecord } from '../../types/entities'
+import type {
+  AssetOverviewInput,
+  AssetOverviewResult,
+  AssetTrendInput,
+  AssetTrendResult,
+  FourMoneyAssetResult,
+  FourMoneyBucketResult,
+  FourMoneyInput,
+  FourMoneySummaryResult,
+  MonthlyReportInput,
+  MonthlyReportResult,
+  SankeyInput,
+  SankeyResult
+} from './types'
+import { Asset, AssetRecord as AssetSnapshot, Member } from '../../database/index'
 import { Op } from 'sequelize'
 import dayjs from 'dayjs'
 import { getLatestSnapshotsBefore } from './record-service'
@@ -55,32 +70,57 @@ const displayChannel = (value: unknown) => {
   return CHANNELS.includes(channel) ? channel : '未知'
 }
 
+/** 月报里一个类别的点 */
+interface MonthReportPoint {
+  current: number | null
+  yearChange: number | null
+  lastUpdate: string
+  monthlyData: (number | null)[]
+}
+
+/** 趋势图上的一个点 */
+interface TrendPoint {
+  key: string
+  name: string
+  value: number | null
+}
+
+/** 桑基图节点。负债节点另带成员、币种和原币金额 */
+interface SankeyNode {
+  id: string
+  name: string
+  kind: string
+  memberName?: string
+  currency?: string
+  rawAmount?: number
+}
+
 /** 当前筛选下的盘点日，以及最早有盘点的月份 */
 const recordSpan = async (assetIds: string[]) => {
   if (!assetIds.length) return { defaultAsOf: '', earliestRecordMonth: '' }
-  const rows = await AssetRecord.findAll({
+  const rows = await AssetSnapshot.findAll({
     where: { assetId: { [Op.in]: assetIds }, isDel: false },
     attributes: ['date'],
     raw: true
-  })
-  const days = [...new Set((rows as Row[]).map((row) => dayjs(Number(row.date)).format('YYYY-MM-DD')))].sort()
-  const stamps = (rows as Row[]).map((row) => Number(row.date)).filter((value) => Number.isFinite(value))
+  }) as AssetSnapshotRecord[]
+  const days = [...new Set(rows.map((row) => dayjs(Number(row.date)).format('YYYY-MM-DD')))].sort()
+  const stamps = rows.map((row) => Number(row.date)).filter((value) => Number.isFinite(value))
   return {
     defaultAsOf: days.length >= 2 ? days[days.length - 2] : '',
     earliestRecordMonth: stamps.length ? dayjs(Math.min(...stamps)).format('YYYY-MM') : ''
   }
 }
 
-export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
+export const getAssetOverview = async ({ billId, memberId, asOf }: AssetOverviewInput): Promise<[string | null, null] | [null, AssetOverviewResult]> => {
   if (!billId) return ['账本id不能为空', null]
 
   const query: WhereBag = { billId, isDel: false }
   const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
   if (scopeErr) return [scopeErr, null]
 
-  const assets = await Asset.findAll({ where: query })
+  const assets = await Asset.findAll({ where: query }) as AssetRecord[]
   const rates = await getBillRates(String(billId))
-  const assetIds = assets.map((item: Row) => item.id).filter((id: string | undefined): id is string => Boolean(id))
+  const assetIds = assets.map((item) => item.id).filter((id) => Boolean(id))
   const span = await recordSpan(assetIds)
   const asOfText = asOf ? String(asOf) : ''
   const compare = Boolean(asOfText && dayjs(asOfText).isValid())
@@ -88,7 +128,7 @@ export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
   let assetAmount = 0
   let debtAmount = 0
   const currentByType: Record<string, number> = {}
-  assets.forEach((asset: Row) => {
+  assets.forEach((asset) => {
     const type = String(asset.type || '')
     const latest = toCny(asset.latestAmount, asset.currency, rates)
     currentByType[type] = (currentByType[type] || 0) + latest
@@ -101,8 +141,8 @@ export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
   let prevDebtAmount = 0
   if (compare && assetIds.length) {
     const snaps = await getLatestSnapshotsBefore(assetIds, dayjs(asOfText).endOf('day').valueOf())
-    snaps.forEach((snap: Row) => {
-      const asset = assets.find((item: Row) => item.id === snap.assetId)
+    snaps.forEach((snap) => {
+      const asset = assets.find((item) => item.id === snap.assetId)
       if (!asset) return
       const type = String(asset.type || '')
       const amount = toCny(snap.amount, asset.currency, rates)
@@ -114,8 +154,8 @@ export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
     // 不传截至日时，变化仍相对上月末，避免旧调用方突然改口径
     const lastMonthEnd = dayjs().subtract(1, 'month').endOf('month')
     const snaps = await getLatestSnapshotsBefore(assetIds, lastMonthEnd.valueOf())
-    snaps.forEach((snap: Row) => {
-      const asset = assets.find((item: Row) => item.id === snap.assetId)
+    snaps.forEach((snap) => {
+      const asset = assets.find((item) => item.id === snap.assetId)
       if (!asset || asset.isDebt) return
       prevAssetAmount += toCny(snap.amount, asset.currency, rates)
       const type = String(asset.type || '')
@@ -153,7 +193,7 @@ export const getAssetOverview = async ({ billId, memberId, asOf }: Row) => {
 /**
  * 获取桑基图数据。负债逐笔从左侧汇入总资产，类型节点使用中文名。
  */
-export const getSankeyData = async ({ billId, memberId }: Row) => {
+export const getSankeyData = async ({ billId, memberId }: SankeyInput): Promise<[string | null, null] | [null, SankeyResult]> => {
   if (!billId) return ['账本id不能为空', null]
   const query: WhereBag = { billId, isDel: false }
   const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
@@ -162,7 +202,7 @@ export const getSankeyData = async ({ billId, memberId }: Row) => {
   const assets = await Asset.findAll({
     where: query,
     include: [{ model: Member, as: 'member' }]
-  })
+  }) as AssetRecord[]
   const rates = await getBillRates(String(billId))
 
   const typeName: Record<string, string> = {
@@ -176,10 +216,10 @@ export const getSankeyData = async ({ billId, memberId }: Row) => {
   const typeAmount: Record<string, number> = {}
   const typeChannelAmount: Record<string, Record<string, number>> = {}
   const channelCycleAmount: Record<string, Record<string, number>> = {}
-  const nodes: { id: string; name: string; memberName?: string; detail?: string; kind: string; currency?: string; rawAmount?: number }[] = []
+  const nodes: SankeyNode[] = []
   const links: { source: string; target: string; value: number }[] = []
 
-  assets.forEach((asset: Row) => {
+  assets.forEach((asset) => {
     const rawAmount = Math.abs(Number(asset.latestAmount) || 0)
     const amount = toCny(asset.latestAmount, asset.currency, rates)
     if (amount <= 0) return
@@ -239,7 +279,7 @@ export const getSankeyData = async ({ billId, memberId }: Row) => {
 /**
  * 获取四笔钱配置概览
  */
-export const getFourMoneySummary = async ({ billId, memberId }: Row) => {
+export const getFourMoneySummary = async ({ billId, memberId }: FourMoneyInput): Promise<[string | null, null] | [null, FourMoneySummaryResult]> => {
   if (!billId) return ['账本id不能为空', null]
   const query: WhereBag = { billId, isDel: false }
   const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
@@ -248,31 +288,25 @@ export const getFourMoneySummary = async ({ billId, memberId }: Row) => {
   const assets = await Asset.findAll({
     where: query,
     include: [{ model: Member, as: 'member' }]
-  })
+  }) as AssetRecord[]
   const rates = await getBillRates(String(billId))
 
-  const summary: Record<string, {
-    name: string
-    amount: number
-    count: number
-    assets: Row[]
-    totalPremium?: number
-    categories?: Record<string, number>
-  }> = {
+  const summary: Record<string, FourMoneyBucketResult> = {
     living: { name: '活钱', amount: 0, count: 0, assets: [] },
     steady: { name: '稳健', amount: 0, count: 0, assets: [] },
     longterm: { name: '长期', amount: 0, count: 0, assets: [] },
     insurance: { name: '保险', amount: 0, count: 0, assets: [], totalPremium: 0, categories: {} }
   }
 
-  assets.forEach((asset: Row) => {
+  assets.forEach((asset) => {
     const type = asset.fourMoneyType
-    const bucket = type ? summary[type] : undefined
+    if (!type) return
+    const bucket = summary[type]
     if (!bucket) return
     const amount = toCny(asset.latestAmount, asset.currency, rates)
     bucket.amount = round2(bucket.amount + amount)
     bucket.count += 1
-    const row: Row = {
+    const row: FourMoneyAssetResult = {
       id: asset.id,
       name: asset.name,
       type: asset.type,
@@ -302,33 +336,36 @@ export const getFourMoneySummary = async ({ billId, memberId }: Row) => {
     }
   })
 
-  return [null, summary]
+  return [null, {
+    living: summary.living,
+    steady: summary.steady,
+    longterm: summary.longterm,
+    insurance: summary.insurance
+  }]
 }
 
 /**
  * 获取资产月历数据
  */
-export const getMonthlyReport = async ({ billId, year, memberId }: Row) => {
+export const getMonthlyReport = async ({ billId, year, memberId }: MonthlyReportInput): Promise<[string | null, null] | [null, MonthlyReportResult]> => {
   if (!billId) return ['账本id不能为空', null]
   const yearNum = Number(year) || dayjs().year()
   const query: WhereBag = { billId, isDel: false }
   const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
   if (scopeErr) return [scopeErr, null]
 
-  const assets = await Asset.findAll({ where: query })
+  const assets = await Asset.findAll({ where: query }) as AssetRecord[]
   const rates = await getBillRates(String(billId))
-  const assetIds = assets
-    .map((asset: Row) => asset.id)
-    .filter((id: string | undefined): id is string => Boolean(id))
+  const assetIds = assets.map((asset) => asset.id).filter((id) => Boolean(id))
 
   const categoryKeys = ['流动资金', '投资理财', '固定资产', '应收款', '总资产', '总负债', '总净资产']
-  const blank = () => ({
-    current: null as number | null,
-    yearChange: null as number | null,
+  const blank = (): MonthReportPoint => ({
+    current: null,
+    yearChange: null,
     lastUpdate: '',
-    monthlyData: Array.from({ length: 12 }, () => null as number | null)
+    monthlyData: Array.from({ length: 12 }, () => null)
   })
-  const result: Record<string, ReturnType<typeof blank>> = {}
+  const result: Record<string, MonthReportPoint> = {}
   categoryKeys.forEach((key) => {
     result[key] = blank()
   })
@@ -371,8 +408,8 @@ export const getMonthlyReport = async ({ billId, year, memberId }: Row) => {
     let debtSum = 0
     let seenAsset = false
     let seenDebt = false
-    yearStartSnaps.forEach((snap: Row) => {
-      const asset = assets.find((item: Row) => item.id === snap.assetId)
+    yearStartSnaps.forEach((snap) => {
+      const asset = assets.find((item) => item.id === snap.assetId)
       if (!asset) return
       const amount = toCny(snap.amount, asset.currency, rates)
       if (asset.isDebt) {
@@ -404,7 +441,15 @@ export const getMonthlyReport = async ({ billId, year, memberId }: Row) => {
     result[key].monthlyData = result[key].monthlyData.map((value) => (value == null ? null : round2(value)))
   })
 
-  return [null, result]
+  return [null, {
+    流动资金: result['流动资金'],
+    投资理财: result['投资理财'],
+    固定资产: result['固定资产'],
+    应收款: result['应收款'],
+    总资产: result['总资产'],
+    总负债: result['总负债'],
+    总净资产: result['总净资产']
+  }]
 }
 
 const ALL_SERIES = [
@@ -437,14 +482,7 @@ export const getAssetTrend = async ({
   grain,
   metric,
   memberId
-}: {
-  billId?: string
-  startMonth?: string | null
-  endMonth?: string | null
-  grain?: string | null
-  metric?: string | null
-  memberId?: string | null
-}) => {
+}: AssetTrendInput): Promise<[string | null, null] | [null, AssetTrendResult]> => {
   if (!billId) return ['账本id不能为空', null]
   if (!isYearMonth(startMonth) || !isYearMonth(endMonth)) return ['起止月份格式须为 YYYY-MM', null]
 
@@ -464,11 +502,9 @@ export const getAssetTrend = async ({
   const query: WhereBag = { billId, isDel: false }
   const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
   if (scopeErr) return [scopeErr, null]
-  const assets = await Asset.findAll({ where: query })
+  const assets = await Asset.findAll({ where: query }) as AssetRecord[]
   const rates = await getBillRates(String(billId))
-  const assetIds = assets
-    .map((asset: Row) => asset.id)
-    .filter((id: string | undefined): id is string => Boolean(id))
+  const assetIds = assets.map((asset) => asset.id).filter((id) => Boolean(id))
 
   const pool = await loadSnapshotPool(assetIds, monthEndTimestamp(end))
   const monthly: MonthEndTotals[] = []
@@ -476,7 +512,7 @@ export const getAssetTrend = async ({
     monthly.push(await buildMonthEndTotals({ yearMonth, assets, rates, pool, assetIds }))
   }
 
-  const projectMonth = (row: MonthEndTotals) => {
+  const projectMonth = (row: MonthEndTotals): TrendPoint[] => {
     if (metricValue === 'net') {
       return [{ key: 'net', name: '净资产', value: row.net }]
     }

@@ -1,4 +1,6 @@
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
+import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord } from '../../types/entities'
+import type { BalanceBelongCost, BalanceRangeInput, BalanceRangeResult, ThreeYearCostInput, ThreeYearCostResult } from './types'
 import { Transaction, BillUser, BillOverviewRule, BillOverviewRuleYear } from '../../database/index'
 import dayjs from 'dayjs'
 import { Op } from 'sequelize'
@@ -22,7 +24,10 @@ interface RankItem {
 }
 
 // 查询收支和各归属人概况
-export const getBlance = async (data: Row, userId?: string | null | undefined) => {
+export const getBlance = async (
+  data: BalanceRangeInput,
+  userId?: string | null | undefined
+): Promise<[string, null] | [null, BalanceRangeResult]> => {
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
   const params: WhereBag = {
@@ -30,16 +35,16 @@ export const getBlance = async (data: Row, userId?: string | null | undefined) =
     date: { [Op.between]: [data.beginDate, data.endDate] },
     isDel: false
   }
-  const res = await Transaction.findAll({
+  const res = (await Transaction.findAll({
     where: params,
     attributes: ['type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'reimbursement']
-  })
+  })) as TransactionRecord[]
   let totalCost = 0,
     totalIncomes = 0,
     investCost = 0,
     belongUserCosts: RankItem[] = [],
     costTypeRank: Record<string, RankItem[]> = {}
-  res.forEach((item: Row) => {
+  res.forEach((item) => {
     const money = Number(item.money)
     const expense = countsAsExpense(item.type, item.reimbursement)
     const income = Number(item.type) === 2
@@ -88,16 +93,23 @@ export const getBlance = async (data: Row, userId?: string | null | undefined) =
     }
   })
 
-  const belongCosts = belongUserCosts.map((item) =>
-    toBelongResponse({ ...item, money: fixMoney(item.money) } as Row)
-  )
+  const belongCosts: BalanceBelongCost[] = belongUserCosts.map((item) => {
+    const response = toBelongResponse({ ...item, money: fixMoney(item.money) })
+    return {
+      type: response.type,
+      belongUserName: response.belongUserName,
+      userId: response.userId,
+      money: fixMoney(item.money),
+      belongUserIds: response.belongUserIds
+    }
+  })
   Object.keys(costTypeRank).forEach((key) => {
     costTypeRank[key].forEach((item) => {
       item.money = fixMoney(item.money)
     })
   })
 
-  const result = {
+  const result: BalanceRangeResult = {
     totalCost: fixMoney(totalCost),
     totalIncomes: fixMoney(totalIncomes),
     investCost: fixMoney(investCost),
@@ -109,28 +121,42 @@ export const getBlance = async (data: Row, userId?: string | null | undefined) =
   else return ['查询失败', null]
 }
 
+/** 一年的收支分组。datas 只放该年计入支出的流水 */
 interface YearGroupInput {
   name: string
-  datas?: Row[]
+  datas?: TransactionRecord[]
   totalIncome: number
   memberIncomes: Record<string, number>
   memberExpenses: Record<string, number>
 }
 
+/** 送进分账的一条规则。名称留在这里，计算不读它 */
+interface SettlementRuleInput {
+  id: string
+  name: string
+  ruleType: string
+  unitPrice?: number | null
+  costTypeId?: string | null
+}
+
 // 查询近五年的收支概况与支出类型
-export const getCosts = async (billId: string | null | undefined, userId?: string | null) => {
+export const getCosts = async (
+  data: ThreeYearCostInput,
+  userId?: string | null
+): Promise<[string, null] | [null, ThreeYearCostResult]> => {
+  const billId = data.billId
   if (!billId) return ['账本id不能为空', null]
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
 
-  const billUsers = await BillUser.findAll({
+  const billUsers = (await BillUser.findAll({
     where: { billId },
     order: [['id', 'ASC']]
-  })
-  const enabledRules = await BillOverviewRule.findAll({
+  })) as BillUserRecord[]
+  const enabledRules = (await BillOverviewRule.findAll({
     where: { billId, enabled: true }
-  })
-  const memberList = (billUsers as Row[]).map((u) => ({
+  })) as OverviewRuleRecord[]
+  const memberList = billUsers.map((u) => ({
     userId: String(u.userId || ''),
     name: String(u.userName || '')
   }))
@@ -148,35 +174,35 @@ export const getCosts = async (billId: string | null | undefined, userId?: strin
     const beginDate = dayjs().year(yearNum).startOf('year').valueOf()
     const endDate = dayjs().year(yearNum).endOf('year').valueOf()
 
-    const txRows = await Transaction.findAll({
+    const txRows = (await Transaction.findAll({
       where: {
         billId,
         date: { [Op.between]: [beginDate, endDate] },
         isDel: false
       },
       attributes: ['id', 'type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'reimbursement']
-    })
+    })) as TransactionRecord[]
 
-    const expenseRows = (txRows as Row[]).filter((r) => countsAsExpense(r.type, r.reimbursement))
+    const expenseRows = txRows.filter((r) => countsAsExpense(r.type, r.reimbursement))
     const totalIncome = fixMoney(
-      (txRows as Row[])
+      txRows
         .filter((r) => Number(r.type) !== 1)
         .reduce((sum, r) => sum + Number(r.money || 0), 0)
     )
 
     // 查询该年保存的数量型规则
-    const savedYears = await BillOverviewRuleYear.findAll({
+    const savedYears = (await BillOverviewRuleYear.findAll({
       where: { billId, year: yearNum }
-    })
+    })) as OverviewRuleYearRecord[]
     const savedMap = new Map<string, { quantity: number; belongUserId: string }>()
-    ;(savedYears as Row[]).forEach((item) => {
+    savedYears.forEach((item) => {
       savedMap.set(String(item.ruleId), {
         quantity: Number(item.quantity) || 0,
         belongUserId: item.belongUserId ? String(item.belongUserId) : ''
       })
     })
 
-    const quantityInputs = (enabledRules as Row[])
+    const quantityInputs = enabledRules
       .filter((r) => r.ruleType === 'quantity')
       .map((r) => {
         const saved = savedMap.get(String(r.id))
@@ -189,15 +215,17 @@ export const getCosts = async (billId: string | null | undefined, userId?: strin
 
     const settlement = buildSettlement({
       members: memberList,
-      rules: (enabledRules as Row[]).map((r) => ({
-        id: String(r.id),
-        name: r.name,
-        ruleType: r.ruleType,
-        unitPrice: r.unitPrice,
-        costTypeId: r.costTypeId
-      })),
+      rules: enabledRules.map(
+        (r): SettlementRuleInput => ({
+          id: String(r.id),
+          name: r.name,
+          ruleType: r.ruleType,
+          unitPrice: r.unitPrice,
+          costTypeId: r.costTypeId
+        })
+      ),
       quantityInputs,
-      transactions: (txRows as Row[]).map((r) => ({
+      transactions: txRows.map((r) => ({
         type: r.type,
         money: r.money,
         userId: r.userId,

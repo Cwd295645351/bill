@@ -1,4 +1,11 @@
-import type { Row } from '../../types/domain'
+import type { TransactionRecord, UserRecord } from '../../types/entities'
+import type {
+  CategoryRecordsInput,
+  CategoryRecordsResult,
+  MobileCategorySlice,
+  MobileOverviewInput,
+  MobileOverviewResult
+} from './types'
 import { Transaction, User } from '../../database'
 import dayjs from 'dayjs'
 import { Op } from 'sequelize'
@@ -42,7 +49,7 @@ const touchesMember = (belongUserId: string | null | undefined, memberId: string
  * @param items 已按金额从高到低排好的分类
  * @returns 带 percent 的分类
  */
-const attachPercent = (items: CategorySeed[]) => {
+const attachPercent = (items: CategorySeed[]): MobileCategorySlice[] => {
   if (!items.length) return []
   if (items.length === 1) return [{ ...items[0], percent: '100.00' }]
   const totalCents = items.reduce((sum, item) => sum + toCents(item.money), 0)
@@ -65,7 +72,10 @@ const payerNameOf = (userId: string | null | undefined, memberNames: Map<string,
  * @param userId 当前用户
  * @returns 失败文案或概览数据
  */
-export const getMobileOverview = async (query: Row, userId: string | null | undefined) => {
+export const getMobileOverview = async (
+  query: MobileOverviewInput,
+  userId: string | null | undefined
+): Promise<[string | null, null] | [null, MobileOverviewResult]> => {
   const billId = String(query.billId || '')
   const [rangeErr, range] = parseRange(String(query.beginDate || ''), String(query.endDate || ''))
   if (rangeErr || !range) return [rangeErr, null]
@@ -94,7 +104,7 @@ export const getMobileOverview = async (query: Row, userId: string | null | unde
   const expenses = (await Transaction.findAll({
     where: { billId, date: { [Op.between]: [range.begin, range.end] }, isDel: false, ...unreimbursedExpenseWhere },
     attributes: ['costTypeId', 'belongUserId']
-  })) as Row[]
+  })) as TransactionRecord[]
 
   const allCounts = new Map<string, number>()
   expenses.forEach((row) => {
@@ -102,7 +112,7 @@ export const getMobileOverview = async (query: Row, userId: string | null | unde
     allCounts.set(key, (allCounts.get(key) || 0) + 1)
   })
 
-  const members = (settlement.members || []).map((member: Row) => ({
+  const members = (settlement.members || []).map((member) => ({
     userId: String(member.userId || ''),
     name: String(member.name || '')
   }))
@@ -146,19 +156,19 @@ export const getMobileOverview = async (query: Row, userId: string | null | unde
           }))
   }
 
-  const first = await Transaction.findOne({
+  const first = (await Transaction.findOne({
     where: { billId, isDel: false },
     order: [['date', 'ASC']],
     attributes: ['date']
-  })
-  const last = await Transaction.findOne({
+  })) as TransactionRecord | null
+  const last = (await Transaction.findOne({
     where: { billId, isDel: false },
     order: [['date', 'DESC']],
     attributes: ['date']
-  })
+  })) as TransactionRecord | null
   const currentYear = dayjs().year()
-  const recordMin = first ? dayjs(Number((first as Row).date)).year() : currentYear
-  const recordMax = last ? dayjs(Number((last as Row).date)).year() : currentYear
+  const recordMin = first ? dayjs(Number(first.date)).year() : currentYear
+  const recordMax = last ? dayjs(Number(last.date)).year() : currentYear
   const minYear = Math.min(recordMin, currentYear)
   const maxYear = Math.max(recordMax, currentYear + 10)
 
@@ -175,26 +185,24 @@ export const getMobileOverview = async (query: Row, userId: string | null | unde
     money: fixMoney(Number(member.effectiveIncome) || 0)
   }))
 
-  return [
-    null,
-    {
-      totalCost: Number(balance.totalCost) || 0,
-      investCost: Number(balance.investCost) || 0,
-      consumptionCost: fixMoney(Number(balance.totalCost) - Number(balance.investCost)),
-      totalIncome,
-      incomes,
-      effectiveIncomes,
-      lines: settlement.lines || [],
-      members,
-      categories,
-      minYear,
-      maxYear,
-      expenseBeginDate: Number(settlement.expenseBeginDate),
-      expenseEndDate: Number(settlement.expenseEndDate),
-      incomeBeginDate: Number(settlement.incomeBeginDate),
-      incomeEndDate: Number(settlement.incomeEndDate)
-    }
-  ]
+  const result: MobileOverviewResult = {
+    totalCost: Number(balance.totalCost) || 0,
+    investCost: Number(balance.investCost) || 0,
+    consumptionCost: fixMoney(Number(balance.totalCost) - Number(balance.investCost)),
+    totalIncome,
+    incomes,
+    effectiveIncomes,
+    lines: settlement.lines || [],
+    members,
+    categories,
+    minYear,
+    maxYear,
+    expenseBeginDate: Number(settlement.expenseBeginDate),
+    expenseEndDate: Number(settlement.expenseEndDate),
+    incomeBeginDate: Number(settlement.incomeBeginDate),
+    incomeEndDate: Number(settlement.incomeEndDate)
+  }
+  return [null, result]
 }
 
 /**
@@ -203,7 +211,10 @@ export const getMobileOverview = async (query: Row, userId: string | null | unde
  * @param userId 当前用户
  * @returns 失败文案或明细
  */
-export const getCategoryRecords = async (query: Row, userId: string | null | undefined) => {
+export const getCategoryRecords = async (
+  query: CategoryRecordsInput,
+  userId: string | null | undefined
+): Promise<[string | null, null] | [null, CategoryRecordsResult]> => {
   const billId = String(query.billId || '')
   const costTypeId = String(query.costTypeId || '')
   if (!costTypeId) return ['分类不能为空', null]
@@ -211,10 +222,13 @@ export const getCategoryRecords = async (query: Row, userId: string | null | und
   if (rangeErr || !range) return [rangeErr, null]
 
   const memberId = query.memberId ? String(query.memberId) : ''
-  const [settleErr, settlement] = await getSettlement({ billId, beginDate: range.begin, endDate: range.end }, userId)
+  const [settleErr, settlement] = await getSettlement(
+    { billId, beginDate: range.begin, endDate: range.end, cumulativeIncome: false },
+    userId
+  )
   if (!settlement || typeof settlement === 'string') return [settleErr, null]
   const memberNames = new Map<string, string>(
-    (settlement.members || []).map((member: Row) => [String(member.userId || ''), String(member.name || '')])
+    (settlement.members || []).map((member) => [String(member.userId || ''), String(member.name || '')])
   )
   if (memberId && !memberNames.has(memberId)) return ['归属人不是该账本成员', null]
 
@@ -227,7 +241,7 @@ export const getCategoryRecords = async (query: Row, userId: string | null | und
       ...unreimbursedExpenseWhere
     },
     attributes: ['id', 'date', 'money', 'remark', 'userId', 'belongUserId', 'belongUserName']
-  })) as Row[]
+  })) as TransactionRecord[]
 
   const matched = rows.filter((row) => !memberId || touchesMember(row.belongUserId, memberId))
   matched.sort((left, right) => {
@@ -239,23 +253,23 @@ export const getCategoryRecords = async (query: Row, userId: string | null | und
   const outsiderIds = [
     ...new Set(matched.map((row) => String(row.userId || '')).filter((id) => id && !memberNames.has(id)))
   ]
-  const outsiderUsers = outsiderIds.length
-    ? await User.findAll({ where: { id: { [Op.in]: outsiderIds } }, attributes: ['id', 'nickName'] })
-    : []
-  const outsiderNames = new Map<string, string>(outsiderUsers.map((item: Row) => [item.id || '', item.nickName || '']))
+  const outsiderUsers = (
+    outsiderIds.length
+      ? await User.findAll({ where: { id: { [Op.in]: outsiderIds } }, attributes: ['id', 'nickName'] })
+      : []
+  ) as UserRecord[]
+  const outsiderNames = new Map<string, string>(outsiderUsers.map((item) => [item.id || '', item.nickName || '']))
 
-  return [
-    null,
-    {
-      total: matched.length,
-      records: matched.map((row) => ({
-        id: String(row.id || ''),
-        date: dayjs(Number(row.date)).format('YYYY-MM-DD'),
-        payerName: payerNameOf(row.userId, memberNames, outsiderNames),
-        belongName: row.belongUserName ? String(row.belongUserName) : '全部',
-        money: Number(row.money) || 0,
-        remark: row.remark ? String(row.remark) : ''
-      }))
-    }
-  ]
+  const result: CategoryRecordsResult = {
+    total: matched.length,
+    records: matched.map((row) => ({
+      id: String(row.id || ''),
+      date: dayjs(Number(row.date)).format('YYYY-MM-DD'),
+      payerName: payerNameOf(row.userId, memberNames, outsiderNames),
+      belongName: row.belongUserName ? String(row.belongUserName) : '全部',
+      money: Number(row.money) || 0,
+      remark: row.remark ? String(row.remark) : ''
+    }))
+  }
+  return [null, result]
 }

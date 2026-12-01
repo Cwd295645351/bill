@@ -130,7 +130,7 @@ interface QuantityInput {
 
 interface SettlementRow {
   type?: number | string
-  money?: number | string
+  money?: number
   belongUserId?: string | null
   belongUserName?: string | null
   costTypeId?: string | null

@@ -1,4 +1,5 @@
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
+import type { TransactionBelongWrite } from './types'
 /**
  * 记账归属人名单的存取、校验与筛选。
  * 数据库仍用 belong_user_id / belong_user_name 两列：
@@ -53,13 +54,13 @@ const loadOrderedMembers = async (billId: string | null | undefined): Promise<Bi
 
 /**
  * 校验请求里的归属人名单，并换算成要写入数据库的两列。
- * @param {object} data 请求体，读取 belongUserIds；只带旧字段 belongUserId 时视为旧客户端
- * @param {number|string} type 收支类型，2 为收入
- * @param {Array<{userId: string, userName: string}>} members 账本成员，已按 bill_users.id 升序
- * @returns {[string|null, {belongUserId: string, belongUserName: string}|null]} 失败时第一项为提示文案
+ * @param data 写入入参，读取 belongUserIds；只带旧字段 belongUserId 时视为旧客户端
+ * @param type 收支类型，2 为收入
+ * @param members 账本成员，已按 bill_users.id 升序
+ * @returns 失败时第一项为提示文案
  */
 const resolveBelongUsers = (
-  data: Row,
+  data: TransactionBelongWrite,
   type: number | string | null | undefined,
   members: BillMember[]
 ): [string | null, { belongUserId: string; belongUserName: string } | null] => {
@@ -104,10 +105,10 @@ const buildBelongWhere = (belongUserIds: string[] | null | undefined) => {
 
 /**
  * 接口响应里把 belongUserId 换成 belongUserIds。
- * @param {object} row 普通对象
- * @returns {object} 新对象，不含 belongUserId
+ * @param row 带数据库归属人列的普通对象
+ * @returns 新对象，不含 belongUserId
  */
-const toBelongResponse = (row: Row) => {
+const toBelongResponse = <T extends { belongUserId?: string | null }>(row: T) => {
   const { belongUserId, ...rest } = row
   return { ...rest, belongUserIds: splitBelongIds(belongUserId) }
 }

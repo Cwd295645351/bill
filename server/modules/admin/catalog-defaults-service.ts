@@ -1,5 +1,6 @@
 import { Op } from 'sequelize'
 import { CatalogDefault } from '../../database/index'
+import type { CatalogDefaultListInput, CatalogDefaultListResult, CreateCatalogDefaultResult } from './types'
 
 type CatalogKind = 'cost' | 'income' | 'pay_method'
 
@@ -21,7 +22,7 @@ const listActiveCatalogDefaults = async () => {
   }
 }
 
-const listCatalogDefaults = async (opts: { kind?: string; includeDeleted?: boolean }) => {
+const listCatalogDefaults = async (opts: CatalogDefaultListInput): Promise<CatalogDefaultListResult> => {
   const where: Record<string, unknown> = {}
   if (opts.kind && isKind(opts.kind)) where.kind = opts.kind
   if (!opts.includeDeleted) where.isDel = false
@@ -59,7 +60,8 @@ const createCatalogDefault = async (kind: string, name: string) => {
   if (dup) return ['同类未删除项中名称已存在', null] as const
   const id = await nextIdForKind(kind)
   await CatalogDefault.create({ kind, id, name: trimmed, isDel: false })
-  return [null, { kind, id, name: trimmed, isDel: false }] as const
+  const created = { kind, id, name: trimmed, isDel: false } satisfies CreateCatalogDefaultResult
+  return [null, created] as const
 }
 
 const renameCatalogDefault = async (kind: string, id: string, name: string) => {

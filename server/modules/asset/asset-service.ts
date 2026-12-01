@@ -1,8 +1,20 @@
-import type { Row, WhereBag } from '../../types/domain'
-import { Asset, AssetRecord, Member, sequelize } from '../../database/index'
+import type { WhereBag } from '../../types/domain'
+import type { AssetRecord } from '../../types/entities'
+import { Asset, AssetRecord as AssetSnapshot, Member, sequelize } from '../../database/index'
 import { getRecentRecordsGrouped, placeRecordDate, recomputeLatestAmount } from './record-service'
 import { applyActiveMemberScope, suspendedMemberMessage } from './member-service'
 import { getBillRates, toCny } from './fx'
+import type {
+  AddAssetInput,
+  AssetListInput,
+  AssetResult,
+  AssetStatsGroup,
+  AssetStatsInput,
+  AssetStatsItem,
+  AssetStatsResult,
+  DeleteAssetInput,
+  EditAssetInput
+} from './types'
 
 const CURRENCIES = ['CNY', 'HKD', 'USD']
 const CHANNELS = [
@@ -68,7 +80,7 @@ const insurancePatch = (fourMoneyType: unknown, insuranceCategory: unknown, annu
  * @param {string} fourMoneyType 四笔钱类型
  * @returns {Array} [错误信息, 资产列表]
  */
-export const getAssetList = async ({ billId, memberId, type, fourMoneyType }: Row) => {
+export const getAssetList = async ({ billId, memberId, type, fourMoneyType }: AssetListInput): Promise<[string | null, null] | [null, AssetResult[]]> => {
   if (!billId) return ['账本id不能为空', null]
   const query: WhereBag = { isDel: false, billId }
   const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
@@ -95,7 +107,7 @@ export const getAssetList = async ({ billId, memberId, type, fourMoneyType }: Ro
  * @param {number} annualPremium 年交保费
  * @returns {Array} [错误信息, 资产对象]
  */
-export const addAsset = async ({ name, billId, memberId, type, fourMoneyType, latestAmount, insuranceCategory, annualPremium, currency, channel, turnaroundCycle }: Row) => {
+export const addAsset = async ({ name, billId, memberId, type, fourMoneyType, latestAmount, insuranceCategory, annualPremium, currency, channel, turnaroundCycle }: AddAssetInput): Promise<[string | null, null] | [null, AssetResult]> => {
   if (!name) return ['资产名称不能为空', null]
   if (!billId) return ['账本id不能为空', null]
   if (!memberId) return ['成员id不能为空', null]
@@ -132,7 +144,7 @@ export const addAsset = async ({ name, billId, memberId, type, fourMoneyType, la
       },
       { transaction: tx }
     )
-    await AssetRecord.create({ assetId: res.id, amount, date: recordedAt }, { transaction: tx })
+    await AssetSnapshot.create({ assetId: res.id, amount, date: recordedAt }, { transaction: tx })
     await tx.commit()
     return [null, res]
   } catch (error) {
@@ -153,7 +165,7 @@ export const addAsset = async ({ name, billId, memberId, type, fourMoneyType, la
  * @param {number} annualPremium 年交保费
  * @returns {Array} [错误信息, 资产对象]
  */
-export const editAsset = async ({ id, name, memberId, type, fourMoneyType, latestAmount, insuranceCategory, annualPremium, currency, channel, turnaroundCycle }: Row) => {
+export const editAsset = async ({ id, name, memberId, type, fourMoneyType, latestAmount, insuranceCategory, annualPremium, currency, channel, turnaroundCycle }: EditAssetInput): Promise<[string | null, null] | [null, AssetResult]> => {
   if (!id) return ['资产id不能为空', null]
   if (!name) return ['资产名称不能为空', null]
   if (!memberId) return ['成员id不能为空', null]
@@ -210,7 +222,7 @@ export const editAsset = async ({ id, name, memberId, type, fourMoneyType, lates
     )
     if (amountChanged) {
       const date = await placeRecordDate(String(id), Date.now(), undefined, tx)
-      const recordRes = await AssetRecord.create({ assetId: id, amount, date }, { transaction: tx })
+      const recordRes = await AssetSnapshot.create({ assetId: id, amount, date }, { transaction: tx })
       if (!recordRes) {
         await tx.rollback()
         return ['创建资产记录失败', null]
@@ -261,7 +273,7 @@ export const editAsset = async ({ id, name, memberId, type, fourMoneyType, lates
  *   }]
  * }]
  */
-export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
+export const getAssetListWithStats = async ({ billId, memberId }: AssetStatsInput): Promise<[string | null, null] | [null, AssetStatsResult]> => {
   if (!billId) return ['账本id不能为空', null]
 
   const query: WhereBag = { billId, isDel: false }
@@ -272,27 +284,27 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
     where: query,
     order: [['type', 'ASC'], ['id', 'DESC']],
     include: [{ model: Member, as: 'member' }]
-  })
+  }) as AssetRecord[]
   if (!allAssets.length) return [null, { assetAmount: 0, debtAmount: 0, netAmount: 0, assetGroups: [], debtGroups: [] }]
 
-  const assetIds = allAssets.map((a: Row) => a.id)
+  const assetIds = allAssets.map((a) => a.id)
   const rates = await getBillRates(String(billId))
   const recentMap = await getRecentRecordsGrouped(assetIds, 2)
   const prevMap: Record<string, number | null> = {}
   Object.keys(recentMap).forEach((assetId) => {
     const list = recentMap[assetId] || []
-    const asset = allAssets.find((item: Row) => item.id === assetId)
+    const asset = allAssets.find((item) => item.id === assetId)
     prevMap[assetId] = list.length >= 2 ? toCny(list[1].amount, asset?.currency, rates) : null
   })
 
-  const cnyOf = (asset: Row) => toCny(asset.latestAmount, asset.currency, rates)
+  const cnyOf = (asset: AssetRecord) => toCny(asset.latestAmount, asset.currency, rates)
 
   // 拆分资产与负债。合计用人民币
-  const assetItems = allAssets.filter((a: Row) => !a.isDebt)
-  const debtItems = allAssets.filter((a: Row) => a.isDebt)
+  const assetItems = allAssets.filter((a) => !a.isDebt)
+  const debtItems = allAssets.filter((a) => a.isDebt)
 
-  const assetAmount = assetItems.reduce((sum: number, a: Row) => sum + cnyOf(a), 0)
-  const debtAmount = debtItems.reduce((sum: number, a: Row) => sum + cnyOf(a), 0)
+  const assetAmount = assetItems.reduce((sum: number, a) => sum + cnyOf(a), 0)
+  const debtAmount = debtItems.reduce((sum: number, a) => sum + cnyOf(a), 0)
   const netAmount = Math.round((assetAmount - debtAmount) * 100) / 100
 
   const typeNameMap: Record<string, string> = {
@@ -304,7 +316,7 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
   }
 
   // 通用分组方法
-  const buildGroups = (items: Row[], totalForPercent: number) => {
+  const buildGroups = (items: AssetRecord[], totalForPercent: number): AssetStatsGroup[] => {
     const groupMap: Record<string, {
       type: string
       typeName: string
@@ -312,7 +324,7 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
       prevAmount: number
       change: number
       hasPrev: boolean
-      assets: Row[]
+      assets: AssetStatsItem[]
     }> = {}
     items.forEach((asset) => {
       const key = String(asset.type || '')
@@ -338,7 +350,8 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
         memberId: asset.memberId,
         memberName: asset.member?.name || '',
         type: asset.type,
-        fourMoneyType: asset.fourMoneyType,
+        // 空分类在库里是 null。结果类型不收 null，这里保持原值
+        fourMoneyType: asset.fourMoneyType as string | undefined,
         channel: asset.isDebt ? '' : channelName(asset.channel),
         turnaroundCycle: asset.isDebt ? 'T+0' : asset.turnaroundCycle || 'T+0',
         currency: asset.currency || 'CNY',
@@ -382,7 +395,7 @@ export const getAssetListWithStats = async ({ billId, memberId }: Row) => {
  * @param {string} id 资产id
  * @returns {Array} [错误信息, 是否成功]
  */
-export const delAsset = async ({ id }: Row) => {
+export const delAsset = async ({ id }: DeleteAssetInput) => {
   if (!id) return ['资产id不能为空', null]
   const current = await Asset.findOne({ where: { id, isDel: false }, attributes: ['memberId'] })
   if (!current) return ['删除资产失败，资产可能已被删除', null]
@@ -395,7 +408,7 @@ export const delAsset = async ({ id }: Row) => {
       await tx.rollback()
       return ['删除资产失败，资产可能已被删除', null]
     }
-    await AssetRecord.update({ isDel: true }, { where: { assetId: id, isDel: false }, transaction: tx })
+    await AssetSnapshot.update({ isDel: true }, { where: { assetId: id, isDel: false }, transaction: tx })
     await tx.commit()
     return [null, true]
   } catch (error) {

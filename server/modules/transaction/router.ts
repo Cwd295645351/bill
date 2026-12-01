@@ -1,6 +1,6 @@
 import { currentUserId } from '../../http/current-user'
 import { viewOriginOf } from '../../http/view-origin'
-import { asInput, queryString, readBody, type Row, type HttpContext } from '../../types/domain'
+import { queryString, readBody, type HttpContext } from '../../types/domain'
 import type { Next } from 'koa'
 import KoaRouter from 'koa-router'
 import dayjs from 'dayjs'
@@ -10,13 +10,22 @@ import { getList, getCurrentMonthCost, exportData } from './query-service'
 import { addTransaction, batchAddTransaction, editTransaction, deleteTransaction } from './command-service'
 import { getExcelObjs } from './import-service'
 import { getImageFile, uploadImage } from './image-service'
+import type {
+  AddTransactionBody,
+  BatchAddTransactionBody,
+  CurrentMonthCostInput,
+  EditTransactionBody,
+  ImportTransactionBody,
+  TransactionFilterInput,
+  UploadTransactionImageBody
+} from './types'
 import VERSION from '../../config/version'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/transaction` })
 
 // 交易明细(可根据周/月/年进行查询)
 router.post('/list', async (ctx: HttpContext, next: Next) => {
-  const data: Row = { ...readBody(ctx) }
+  const data: TransactionFilterInput = { ...readBody<TransactionFilterInput>(ctx) }
   xssData(data)
   const { pageIndex, pageSize, type, billId } = data
   if (!billId) {
@@ -47,7 +56,7 @@ router.post('/list', async (ctx: HttpContext, next: Next) => {
 // 上传一张记账照片（未挂接）
 router.post('/image', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx)
-  const billId = readBody(ctx) && readBody(ctx).billId
+  const billId = readBody<UploadTransactionImageBody>(ctx).billId
   const file = ctx.request.files && ctx.request.files.file
   if (!userId) {
     ctx.body = new ResModel(null, 'userId不能为空', 'error')
@@ -68,7 +77,9 @@ router.post('/image', async (ctx: HttpContext) => {
 
 // 按签名打开照片（不走登录头，供小程序/电脑端图片组件直接访问）
 router.get('/image/file', async (ctx: HttpContext) => {
-  const { id, exp, sig } = ctx.query
+  const id = queryString(ctx.query.id)
+  const exp = queryString(ctx.query.exp)
+  const sig = queryString(ctx.query.sig)
   const [err, res] = await getImageFile({ id, exp, sig })
   if (!res) {
     ctx.status = 403
@@ -82,7 +93,7 @@ router.get('/image/file', async (ctx: HttpContext) => {
 
 // 新增交易
 router.post('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<AddTransactionBody>(ctx)
   const userId = currentUserId(ctx)
   data.userId = userId
   xssData(data)
@@ -93,7 +104,7 @@ router.post('/', async (ctx: HttpContext, next: Next) => {
   else if (!money) ctx.body = new ResModel(null, '金额不能为空', 'error')
   else if (!type) ctx.body = new ResModel(null, '类型不能为空', 'error')
   else {
-    const [err, res] = await addTransaction(data)
+    const [err, res] = await addTransaction({ ...data, billId, userId: data.userId ?? userId, date, money, type })
     if (res) ctx.body = new ResModel(null, '新增成功')
     else ctx.body = new ResModel(null, err, 'error')
   }
@@ -101,7 +112,7 @@ router.post('/', async (ctx: HttpContext, next: Next) => {
 
 // 批量新增交易
 router.post('/batch', async (ctx: HttpContext, next: Next) => {
-  const { list } = readBody(ctx)
+  const { list } = readBody<BatchAddTransactionBody>(ctx)
   const userId = currentUserId(ctx)
   if (!userId) {
     ctx.body = new ResModel(null, 'userId不能为空', 'error')
@@ -120,14 +131,14 @@ router.post('/batch', async (ctx: HttpContext, next: Next) => {
     item.userId = userId
     xssData(item)
   })
-  const [err, res] = await batchAddTransaction(list)
+  const [err, res] = await batchAddTransaction(list.map((item) => ({ ...item, userId: item.userId ?? userId })))
   if (res) ctx.body = new ResModel(res, '批量新增成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
 
 // 编辑交易
 router.put('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<EditTransactionBody>(ctx)
   const userId = currentUserId(ctx)
   data.userId = userId
   xssData(data)
@@ -139,7 +150,7 @@ router.put('/', async (ctx: HttpContext, next: Next) => {
   else if (!money) ctx.body = new ResModel(null, '金额不能为空', 'error')
   else if (!type) ctx.body = new ResModel(null, '类型不能为空', 'error')
   else {
-    const [err, res] = await editTransaction(data)
+    const [err, res] = await editTransaction({ ...data, id, billId, userId: data.userId ?? userId, date, money, type })
     if (res) ctx.body = new ResModel(null, '编辑成功')
     else ctx.body = new ResModel(null, err, 'error')
   }
@@ -152,7 +163,7 @@ router.delete('/', async (ctx: HttpContext, next: Next) => {
   const id = queryString(data.id)
   if (!id) ctx.body = new ResModel(null, 'id不能为空', 'error')
   else {
-    const [err, res] = await deleteTransaction(asInput({ ...data, operatorId: currentUserId(ctx) }))
+    const [err, res] = await deleteTransaction({ id, operatorId: currentUserId(ctx) })
     if (res) ctx.body = new ResModel(null, '删除成功')
     else ctx.body = new ResModel(null, err, 'error')
   }
@@ -167,11 +178,10 @@ router.get('/currentMonthCost', async (ctx: HttpContext, next: Next) => {
   if (!billId) ctx.body = new ResModel(null, '账本id不能为空', 'error')
   else if (!userId) ctx.body = new ResModel(null, 'userId不能为空', 'error')
   else {
-    const params: Row = {
+    const params: CurrentMonthCostInput = {
       beginDate,
       endDate: currentDate.getTime(),
-      billId: billId,
-      reimbursement: 0
+      billId: billId
     }
     const [err, res] = await getCurrentMonthCost(params, userId)
     if (res) ctx.body = new ResModel(res, '查找成功')
@@ -181,7 +191,7 @@ router.get('/currentMonthCost', async (ctx: HttpContext, next: Next) => {
 
 // 导出交易明细
 router.post('/export', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<TransactionFilterInput>(ctx)
   xssData(data)
   const { type, billId } = data
   if (!billId) ctx.body = new ResModel(null, '账本id不能为空', 'error')
@@ -205,7 +215,7 @@ router.post('/export', async (ctx: HttpContext, next: Next) => {
 // 导入交易明细
 router.post('/const', async (ctx: HttpContext, next: Next) => {
   const file = ctx.request.files && ctx.request.files.file // 获取上传文件
-  const billId = readBody(ctx).billId || ''
+  const billId = readBody<ImportTransactionBody>(ctx).billId || ''
   const userId = currentUserId(ctx) || ''
 
   const filePath = file && file.filepath

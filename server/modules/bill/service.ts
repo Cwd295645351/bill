@@ -1,5 +1,18 @@
-import type { Row } from '../../types/domain'
+import type { BillRecord, BillUserRecord, UserRecord } from '../../types/entities'
 import { Bill, BillUser, BillCostType, BillIncomeType, BillPayMethod, Member, User, sequelize } from '../../database/index'
+import type {
+  BillDetailInput,
+  BillDetailResult,
+  BillListInput,
+  BillListResult,
+  CreateBillInput,
+  DeleteBillInput,
+  InviteBillInput,
+  JoinBillInput,
+  QuitBillInput,
+  RemoveMemberInput,
+  RenameBillInput
+} from './types'
 import { encode, decode } from '../../utils/cryp'
 import { readBillRole, type BillRole } from '../access'
 import { listActiveCatalogDefaults } from '../admin'
@@ -16,11 +29,11 @@ const creatorOnlyDenial = (role: BillRole, creatorMessage: string) => {
 /** 按登录用户读取未删除账号的显示名 */
 const nickNameOfUser = async (userId: string | null | undefined): Promise<[string | null, string | null]> => {
   if (!userId) return ['请先登录', null]
-  const user = await User.findOne({
+  const user = (await User.findOne({
     where: { id: userId, isDel: false },
     attributes: ['nickName']
-  })
-  const nickName = user ? String((user as Row).nickName || '').trim() : ''
+  })) as UserRecord | null
+  const nickName = user ? String(user.nickName || '').trim() : ''
   if (!nickName) return ['用户昵称不能为空', null]
   return [null, nickName]
 }
@@ -28,25 +41,25 @@ const nickNameOfUser = async (userId: string | null | undefined): Promise<[strin
 /** 账本成员名单，只含编号和名称，不用于权限判断 */
 export const listMembers = async (billId: string | null | undefined) => {
   const rows = await BillUser.findAll({ where: { billId } })
-  return rows.map((u: Row) => {
+  return rows.map((u: BillUserRecord) => {
     const plain = u.get ? u.get({ plain: true }) : u
     return { id: plain.userId as string | undefined, name: plain.userName as string | undefined }
   })
 }
 
 // 查询账本列表
-export const getBillList = async ({ userId }: Row) => {
+export const getBillList = async ({ userId }: BillListInput): Promise<[null, BillListResult]> => {
   const rows = await Bill.findAll({
     where: { isDel: false },
     include: [{ model: BillUser, as: 'billUsers', where: { userId }, required: true }],
     attributes: ['id', 'creator', 'name']
   })
-  const res = rows.map((r: Row) => ({ id: r.id, creator: r.creator, name: r.name }))
+  const res: BillListResult = rows.map((r: BillRecord) => ({ id: r.id, creator: r.creator, name: r.name }))
   return [null, res]
 }
 
 // 创建账本
-export const createBill = async ({ userId, name }: Row) => {
+export const createBill = async ({ userId, name }: CreateBillInput) => {
   const [nickErr, nickName] = await nickNameOfUser(userId)
   if (nickErr || !nickName) return [nickErr || '用户昵称不能为空', null]
   const findBill = await Bill.findOne({ where: { name: name, creator: userId, isDel: false } })
@@ -87,7 +100,7 @@ export const createBill = async ({ userId, name }: Row) => {
 }
 
 // 编辑账本名称。名称有变化时三次访问：读身份、查重名、再更新
-export const editBill = async ({ id, name, userId }: Row) => {
+export const editBill = async ({ id, name, userId }: RenameBillInput) => {
   const role = await readBillRole(userId, id)
   if (role.kind !== 'member') return ['不是该账本成员', null]
   if (!role.isCreator) return ['只有账本创建者才能修改账本名称', null]
@@ -103,7 +116,7 @@ export const editBill = async ({ id, name, userId }: Row) => {
 }
 
 // 删除账本
-export const delBill = async ({ userId, id }: Row) => {
+export const delBill = async ({ userId, id }: DeleteBillInput) => {
   const role = await readBillRole(userId, id)
   const denied = creatorOnlyDenial(role, '只有账本创建者才能删除账本')
   if (denied) return [denied, null]
@@ -113,7 +126,7 @@ export const delBill = async ({ userId, id }: Row) => {
 }
 
 // 查询账本详情
-export const getBillDetail = async ({ userId, id }: Row) => {
+export const getBillDetail = async ({ userId, id }: BillDetailInput): Promise<[string, null] | [null, BillDetailResult]> => {
   const role = await readBillRole(userId, id)
   if (role.kind !== 'member') return ['找不到账本', null]
   const plain = role.bill
@@ -143,7 +156,7 @@ export const getBillDetail = async ({ userId, id }: Row) => {
 }
 
 // 用公钥生成将id和有效时间生成密文
-export const invite = async ({ userId, id }: Row) => {
+export const invite = async ({ userId, id }: InviteBillInput) => {
   const role = await readBillRole(userId, id)
   const denied = creatorOnlyDenial(role, '只有账本创建者才能生成邀请码')
   if (denied) return [denied, null]
@@ -160,7 +173,7 @@ export const invite = async ({ userId, id }: Row) => {
 }
 
 // 加入某个账本
-export const joinBill = async ({ userId, code }: Row) => {
+export const joinBill = async ({ userId, code }: JoinBillInput) => {
   const [nickErr, nickName] = await nickNameOfUser(userId)
   if (nickErr || !nickName) return [nickErr || '用户昵称不能为空', null]
   let billId = ''
@@ -198,15 +211,15 @@ export const joinBill = async ({ userId, code }: Row) => {
 }
 
 // 退出账本
-export const quitBill = async ({ userId, id }: Row) => {
-  const role = await readBillRole(userId, id)
+export const quitBill = async ({ operatorId, id }: QuitBillInput) => {
+  const role = await readBillRole(operatorId, id)
   if (role.kind === 'invalid' || role.kind === 'not_found') return ['找不到账本', null]
   if (role.kind === 'member' && role.isCreator) return ['创建者不能退出账本', null]
   if (role.kind !== 'member') return ['您并未加入该账本', null]
   const tx = await sequelize.transaction()
   try {
-    await Member.update({ isDel: true }, { where: { billId: id, userId, isDel: false }, transaction: tx })
-    const affected = await BillUser.destroy({ where: { billId: id, userId }, transaction: tx })
+    await Member.update({ isDel: true }, { where: { billId: id, userId: operatorId, isDel: false }, transaction: tx })
+    const affected = await BillUser.destroy({ where: { billId: id, userId: operatorId }, transaction: tx })
     if (!affected) throw new Error('您并未加入该账本')
     await tx.commit()
     return [null, true]
@@ -218,7 +231,7 @@ export const quitBill = async ({ userId, id }: Row) => {
 }
 
 // 将某人移出账本（仅创建者；不可移除创建者本人）
-export const removePerson = async ({ operatorId, userId, id }: Row) => {
+export const removePerson = async ({ operatorId, userId, id }: RemoveMemberInput) => {
   const role = await readBillRole(operatorId, id)
   const denied = creatorOnlyDenial(role, '仅账本创建者可移除成员')
   if (denied || role.kind !== 'member') return [denied || '不是该账本成员', null]

@@ -1,4 +1,13 @@
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
+import type {
+  AssetRecord,
+  BillUserRecord,
+  MemberRecord,
+  OverviewRuleRecord,
+  OverviewRuleYearRecord,
+  TransactionRecord
+} from '../../types/entities'
+import type { LedgerInput, LedgerQuantityInput, LedgerResult } from './types'
 import { Asset, BillOverviewRule, BillOverviewRuleYear, BillUser, Member, Transaction } from '../../database'
 import { Op, QueryTypes } from 'sequelize'
 import dayjs from 'dayjs'
@@ -11,16 +20,21 @@ import { applyActiveMemberScope } from './member-service'
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
+/** 记账年份查询行。year 是日期表达式的别名，不是表列 */
+interface LedgerYearRow {
+  year?: string | number | null
+}
+
 /** 某月底的人民币总资产和净资产。没有任何盘点时为空 */
-const totalsAt = async (assets: Row[], rates: { hkdRate: number; usdRate: number }, monthEnd: number) => {
-  const ids = assets.map((asset) => asset.id).filter((id): id is string => Boolean(id))
+const totalsAt = async (assets: AssetRecord[], rates: { hkdRate: number; usdRate: number }, monthEnd: number) => {
+  const ids = assets.map((asset) => asset.id).filter((id) => Boolean(id))
   if (!ids.length) return { asset: null as number | null, net: null as number | null }
   const snaps = await getLatestSnapshotsBefore(ids, monthEnd)
   if (!snaps.length) return { asset: null, net: null }
   let assetSum = 0
   let debtSum = 0
   let seenAsset = false
-  snaps.forEach((snap: Row) => {
+  snaps.forEach((snap) => {
     const asset = assets.find((item) => item.id === snap.assetId)
     if (!asset) return
     const amount = toCny(snap.amount, asset.currency, rates)
@@ -42,14 +56,14 @@ const ledgerYears = async (billId: string) => {
     'SELECT DISTINCT FROM_UNIXTIME(`date` / 1000, "%Y") AS year FROM transactions WHERE bill_id = :billId AND is_del = 0 ORDER BY year',
     { replacements: { billId }, type: QueryTypes.SELECT }
   )
-  return (rows as Row[]).map((row) => Number(row.year)).filter((year) => Number.isFinite(year))
+  return (rows as LedgerYearRow[]).map((row) => Number(row.year)).filter((year) => Number.isFinite(year))
 }
 
 /**
  * 年度对账。单人支出调用概览的 buildSettlement，不另写分摊。
  * 不写记账，也不写概览规则。
  */
-const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
+const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInput): Promise<[string | null, null] | [null, LedgerResult]> => {
   if (!billId) return ['账本id不能为空', null]
   const yearNum = Number(year) || dayjs().year()
   const now = dayjs()
@@ -58,23 +72,23 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
   const end = dayjs(`${yearNum}-${String(endMonth).padStart(2, '0')}-01`).endOf('month').valueOf()
 
   const years = await ledgerYears(String(billId))
-  const rules = await BillOverviewRule.findAll({ where: { billId, enabled: true } })
-  const savedYears = await BillOverviewRuleYear.findAll({ where: { billId, year: yearNum } })
+  const rules = await BillOverviewRule.findAll({ where: { billId, enabled: true } }) as OverviewRuleRecord[]
+  const savedYears = await BillOverviewRuleYear.findAll({ where: { billId, year: yearNum } }) as OverviewRuleYearRecord[]
   const savedYearMap = new Map<string, { quantity: number; belongUserId: string }>()
-  ;(savedYears as Row[]).forEach((item) => {
+  savedYears.forEach((item) => {
     savedYearMap.set(String(item.ruleId), {
       quantity: Number(item.quantity) || 0,
       belongUserId: item.belongUserId ? String(item.belongUserId) : ''
     })
   })
 
-  const billUsers = await BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] })
+  const billUsers = await BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] }) as BillUserRecord[]
   const userMap = new Map<string, string>()
-  ;(billUsers as Row[]).forEach((u) => {
+  billUsers.forEach((u) => {
     if (u.userId) userMap.set(String(u.userId), u.userName || '')
   })
 
-  const quantityRules = (rules as Row[]).filter((rule) => rule.ruleType === 'quantity').map((rule) => {
+  const quantityRules = rules.filter((rule) => rule.ruleType === 'quantity').map((rule) => {
     const saved = savedYearMap.get(String(rule.id))
     const belongUserId = saved ? saved.belongUserId : ''
     return {
@@ -87,7 +101,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
       belongUserName: belongUserId ? (userMap.get(belongUserId) || '') : ''
     }
   })
-  const memberIds = new Set<string>((billUsers as Row[]).map((item) => item.userId).filter((id): id is string => Boolean(id)))
+  const memberIds = new Set<string>(billUsers.map((item) => item.userId).filter((id) => Boolean(id)))
   const inputs = Array.isArray(quantityInputs) ? quantityInputs : []
   for (const input of inputs) {
     const quantity = input?.quantity === undefined || input?.quantity === null || input?.quantity === '' ? 0 : Number(input.quantity)
@@ -95,8 +109,8 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
   }
 
   // 构造最终参与计算的 inputs：如果调用方传了有效输入优先使用；若传空或未传则回退使用该年已保存的配置
-  const inputRuleMap = new Map<string, Row>()
-  inputs.forEach((input: Row) => {
+  const inputRuleMap = new Map<string, LedgerQuantityInput>()
+  inputs.forEach((input) => {
     if (input && input.ruleId) inputRuleMap.set(String(input.ruleId), input)
   })
   const effectiveInputs = quantityRules.map((rule) => {
@@ -119,10 +133,10 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
   const txRows = await Transaction.findAll({
     where: { billId, date: { [Op.between]: [begin, end] }, isDel: false },
     attributes: ['id', 'type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'reimbursement']
-  })
+  }) as TransactionRecord[]
   let income = 0
   let expense = 0
-  ;(txRows as Row[]).forEach((row) => {
+  txRows.forEach((row) => {
     const money = Number(row.money) || 0
     if (Number(row.type) === 2) income += money
     if (countsAsExpense(row.type, row.reimbursement)) expense += money
@@ -132,14 +146,14 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
 
   const assetQuery: WhereBag = { billId, isDel: false }
   let unmatched = false
-  let person: Row | null = null
+  let person: BillUserRecord | null = null
   if (memberId) {
-    const assetMember = await Member.findOne({ where: { id: memberId, billId, isDel: false } })
+    const assetMember = await Member.findOne({ where: { id: memberId, billId, isDel: false } }) as MemberRecord | null
     if (!assetMember) return ['成员不存在', null]
     assetQuery.memberId = memberId
     const linkedUserId = assetMember.userId ? String(assetMember.userId) : ''
     person = linkedUserId
-      ? (billUsers as Row[]).find((item) => String(item.userId) === linkedUserId) || null
+      ? billUsers.find((item) => String(item.userId) === linkedUserId) || null
       : null
     unmatched = !person
   } else {
@@ -153,15 +167,15 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
   let effectiveIncome: { userId: string; name: string; effectiveIncome: number }[] = []
   if (person) {
     const settlement = buildSettlement({
-      members: (billUsers as Row[]).map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
-      rules: (rules as Row[]).map((item) => ({
+      members: billUsers.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
+      rules: rules.map((item) => ({
         id: String(item.id || ''),
         ruleType: item.ruleType,
         unitPrice: item.unitPrice,
         costTypeId: item.costTypeId
       })),
       quantityInputs: effectiveInputs,
-      transactions: (txRows as Row[]).map((row) => ({
+      transactions: txRows.map((row) => ({
         type: row.type,
         money: row.money,
         userId: row.userId,
@@ -185,15 +199,15 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
     }))
   } else if (!unmatched && memberIds.size) {
     const settlement = buildSettlement({
-      members: (billUsers as Row[]).map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
-      rules: (rules as Row[]).map((item) => ({
+      members: billUsers.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
+      rules: rules.map((item) => ({
         id: String(item.id || ''),
         ruleType: item.ruleType,
         unitPrice: item.unitPrice,
         costTypeId: item.costTypeId
       })),
       quantityInputs: effectiveInputs,
-      transactions: (txRows as Row[]).map((row) => ({
+      transactions: txRows.map((row) => ({
         type: row.type,
         money: row.money,
         belongUserId: row.belongUserId,
@@ -213,15 +227,15 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
     expense = 0
   }
 
-  const assets = await Asset.findAll({ where: assetQuery })
+  const assets = await Asset.findAll({ where: assetQuery }) as AssetRecord[]
   const rates = await getBillRates(String(billId))
   const prevDec = dayjs(`${yearNum}-01-01`).subtract(1, 'month').endOf('month')
-  let opening = await totalsAt(assets as Row[], rates, prevDec.valueOf())
+  let opening = await totalsAt(assets, rates, prevDec.valueOf())
   let openingMonth = `${yearNum - 1}-12`
   if (opening.asset == null) {
     for (let month = 1; month <= endMonth; month += 1) {
       const monthEnd = dayjs(`${yearNum}-${String(month).padStart(2, '0')}-01`).endOf('month')
-      const cell = await totalsAt(assets as Row[], rates, monthEnd.valueOf())
+      const cell = await totalsAt(assets, rates, monthEnd.valueOf())
       if (cell.asset != null) {
         opening = cell
         openingMonth = monthEnd.format('YYYY-MM')
@@ -230,7 +244,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: Row) => {
     }
   }
   const closingEnd = dayjs(`${yearNum}-${String(endMonth).padStart(2, '0')}-01`).endOf('month')
-  const closing = await totalsAt(assets as Row[], rates, closingEnd.valueOf())
+  const closing = await totalsAt(assets, rates, closingEnd.valueOf())
   const assetChange = opening.asset == null || closing.asset == null ? null : round2(closing.asset - opening.asset)
   const netChange = opening.net == null || closing.net == null ? null : round2(closing.net - opening.net)
   const surplus = round2(income - expense)

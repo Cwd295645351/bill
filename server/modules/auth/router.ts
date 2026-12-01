@@ -1,6 +1,6 @@
 import { currentUserId } from '../../http/current-user'
 import { viewOriginOf } from '../../http/view-origin'
-import { readBody, type Row, type HttpContext } from '../../types/domain'
+import { queryString, readBody, type HttpContext } from '../../types/domain'
 import type { Next } from 'koa'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
@@ -9,6 +9,25 @@ import { loadSecrets } from '../../config/secrets'
 import { getLoginConfig, updateEncryptionKey, assertAdmin, isAdminUser, login, register, wxLogin, wxBind, wxRegister, updateProfile, changePassword, updateAvatar, toClientUser } from './service'
 import { createCaptcha, consumeCaptcha } from '../../utils/captcha'
 import { getAvatarFile } from './avatar-service'
+import type { UserRecord } from '../../types/entities'
+import type {
+  AvatarUploadInput,
+  CaptchaResult,
+  ChangePasswordInput,
+  LoginConfigResult,
+  LoginInput,
+  LoginResult,
+  RefreshTokenInput,
+  RefreshTokenResult,
+  RegisterInput,
+  UpdateProfileInput,
+  WxAuthedResult,
+  WxBindInput,
+  WxLoginInput,
+  WxNeedBindResult,
+  WxRegisterInput,
+  WxRegisterPendingResult
+} from './types'
 
 import VERSION from '../../config/version'
 
@@ -36,10 +55,10 @@ const createJwt = (data: { userId?: string | null }) => {
   return { accessToken, refreshToken, EXPIRES_TIME }
 }
 
-// 滑块验证码（登录/注册/绑定前拉取）
+// 滑块验证码（登录/注册/绑定前拉取）。入参 CaptchaInput 没有字段
 router.get('/captcha', async (ctx: HttpContext) => {
   try {
-    const data = await createCaptcha()
+    const data: CaptchaResult = await createCaptcha()
     ctx.body = new ResModel(data, '获取成功')
   } catch (err: unknown) {
     console.error(err)
@@ -49,7 +68,7 @@ router.get('/captcha', async (ctx: HttpContext) => {
 
 // 登录
 router.post('/login', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<LoginInput>(ctx)
   const credentials = readCredentials(data.username, data.password)
   if (typeof credentials === 'string') {
     ctx.body = new ResModel(null, credentials, 'error')
@@ -63,14 +82,15 @@ router.post('/login', async (ctx: HttpContext, next: Next) => {
   }
   const [err, res] = await login(username, password)
   if (res) {
-    ctx.body = new ResModel(await writeLoginResult(ctx, res as Row), '登录成功')
+    ctx.body = new ResModel(await writeLoginResult(ctx, res), '登录成功')
   } else ctx.body = new ResModel(null, err, 'error')
 })
 
 /** 组装与密码登录一致的令牌响应，并写入 session 供 H5 / PC 刷新令牌 */
-const writeLoginResult = async (ctx: HttpContext, user: Row) => {
+const writeLoginResult = async (ctx: HttpContext, user: UserRecord): Promise<LoginResult> => {
   const userId = user.id
-  const userInfo = toClientUser(user, viewOriginOf(ctx)) || (typeof user.toJSON === 'function' ? user.toJSON() : user)
+  const clientUser = toClientUser(user, viewOriginOf(ctx))
+  const userInfo = clientUser || (typeof user.toJSON === 'function' ? user.toJSON() : user)
   const { accessToken, refreshToken, EXPIRES_TIME } = createJwt({ userId })
   ctx.session!.bill_userId = userId
   ctx.session!.bill_refreshToken = refreshToken
@@ -85,7 +105,7 @@ const writeLoginResult = async (ctx: HttpContext, user: Row) => {
 
 // 小程序静默登录
 router.post('/wxLogin', async (ctx: HttpContext) => {
-  const code = readBody(ctx) && readBody(ctx).code
+  const code = readBody<WxLoginInput>(ctx).code
   if (!code || typeof code !== 'string') {
     ctx.body = new ResModel(null, 'code不能为空', 'error')
     return
@@ -96,15 +116,17 @@ router.post('/wxLogin', async (ctx: HttpContext) => {
     return
   }
   if (res.needBind) {
-    ctx.body = new ResModel({ needBind: true, bindTicket: res.bindTicket }, '需要绑定账号')
+    const payload: WxNeedBindResult = { needBind: true, bindTicket: res.bindTicket }
+    ctx.body = new ResModel(payload, '需要绑定账号')
     return
   }
-  ctx.body = new ResModel({ ...(await writeLoginResult(ctx, res.user)), needBind: false }, '登录成功')
+  const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, res.user)), needBind: false }
+  ctx.body = new ResModel(payload, '登录成功')
 })
 
 // 小程序首次绑定已有账号
 router.post('/wxBind', async (ctx: HttpContext) => {
-  const data = readBody(ctx) || {}
+  const data = readBody<WxBindInput>(ctx) || {}
   const { bindTicket } = data
   const credentials = readCredentials(data.username, data.password)
   if (!bindTicket || typeof bindTicket !== 'string') {
@@ -126,7 +148,8 @@ router.post('/wxBind', async (ctx: HttpContext) => {
     ctx.body = new ResModel(null, err, 'error')
     return
   }
-  ctx.body = new ResModel({ ...(await writeLoginResult(ctx, user)), needBind: false }, '绑定成功')
+  const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, user)), needBind: false }
+  ctx.body = new ResModel(payload, '绑定成功')
 })
 
 // 登出
@@ -141,13 +164,13 @@ router.post('/logout', async (ctx: HttpContext, next: Next) => {
 
 // 刷新token
 router.put('/refreshToken', async (ctx: HttpContext, next: Next) => {
-  const { refreshToken } = readBody(ctx)
+  const { refreshToken } = readBody<RefreshTokenInput>(ctx)
   if (refreshToken && ctx.session!.bill_refreshToken === refreshToken) {
     // 当前用户已登录，刷新token
     // jwt生成token
     const { accessToken, refreshToken, EXPIRES_TIME } = createJwt({ userId: currentUserId(ctx) })
     ctx.session!.bill_refreshToken = refreshToken
-    const retData = {
+    const retData: RefreshTokenResult = {
       accessToken: accessToken,
       refreshToken: refreshToken,
       expiresIn: EXPIRES_TIME,
@@ -162,7 +185,7 @@ router.put('/refreshToken', async (ctx: HttpContext, next: Next) => {
 
 // 注册
 router.post('/register', async (ctx: HttpContext, next: Next) => {
-  const data = readBody(ctx)
+  const data = readBody<RegisterInput>(ctx)
   const credentials = readCredentials(data.username, data.password)
   const nickName = data.nickName || ''
   if (typeof credentials === 'string') {
@@ -186,7 +209,7 @@ router.post('/register', async (ctx: HttpContext, next: Next) => {
 
 // 小程序注册即绑定
 router.post('/wxRegister', async (ctx: HttpContext) => {
-  const data = readBody(ctx) || {}
+  const data = readBody<WxRegisterInput>(ctx) || {}
   const nickName = data.nickName || ''
   const credentials = readCredentials(data.username, data.password)
   if (!data.bindTicket || typeof data.bindTicket !== 'string') {
@@ -206,15 +229,13 @@ router.post('/wxRegister', async (ctx: HttpContext) => {
   }
   const outcome = await wxRegister({ bindTicket, username, password, nickName })
   if (outcome.status === 'ok') {
-    ctx.body = new ResModel({ ...(await writeLoginResult(ctx, outcome.user)), needBind: false }, '注册成功')
+    const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, outcome.user)), needBind: false }
+    ctx.body = new ResModel(payload, '注册成功')
     return
   }
   if (outcome.status === 'createdNeedBind') {
-    ctx.body = new ResModel(
-      { accountCreated: true, username: outcome.username },
-      outcome.message,
-      'error'
-    )
+    const payload: WxRegisterPendingResult = { accountCreated: true, username: outcome.username }
+    ctx.body = new ResModel(payload, outcome.message, 'error')
     return
   }
   ctx.body = new ResModel(null, outcome.message, 'error')
@@ -222,7 +243,7 @@ router.post('/wxRegister', async (ctx: HttpContext) => {
 
 // 修改个人信息（昵称）
 router.put('/profile', async (ctx: HttpContext) => {
-  const data = readBody(ctx) || {}
+  const data = readBody<UpdateProfileInput>(ctx) || {}
   const nickName = typeof data.nickName === 'string' ? data.nickName : ''
   const [err, res] = await updateProfile(currentUserId(ctx), nickName, viewOriginOf(ctx))
   if (res) {
@@ -232,7 +253,7 @@ router.put('/profile', async (ctx: HttpContext) => {
 
 // 修改密码
 router.put('/password', async (ctx: HttpContext) => {
-  const data = readBody(ctx) || {}
+  const data = readBody<ChangePasswordInput>(ctx) || {}
   const oldPassword = typeof data.oldPassword === 'string' ? data.oldPassword : ''
   const newPassword = typeof data.newPassword === 'string' ? data.newPassword : ''
   if (!oldPassword || !newPassword) {
@@ -249,8 +270,8 @@ router.put('/password', async (ctx: HttpContext) => {
 // 上传头像
 router.post('/avatar', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx)
-  const file = ctx.request.files && (ctx.request.files as any).file
-  const one = Array.isArray(file) ? file[0] : file
+  const uploaded: AvatarUploadInput['file'] = ctx.request.files && ctx.request.files.file
+  const one = Array.isArray(uploaded) ? uploaded[0] : uploaded
   if (!one) {
     ctx.body = new ResModel(null, '头像没有保存成功', 'error')
     return
@@ -262,8 +283,10 @@ router.post('/avatar', async (ctx: HttpContext) => {
 
 // 按签名打开头像（img/CSS 可直链）
 router.get('/avatar/file', async (ctx: HttpContext) => {
-  const { userId, exp, sig } = ctx.query
-  const [err, res] = await getAvatarFile({ userId: userId as any, exp: exp as any, sig: sig as any })
+  const userId = queryString(ctx.query.userId)
+  const exp = queryString(ctx.query.exp)
+  const sig = queryString(ctx.query.sig)
+  const [err, res] = await getAvatarFile({ userId, exp, sig })
   if (!res) {
     ctx.status = 403
     ctx.body = new ResModel(null, err || '无权查看', 'error')
@@ -274,14 +297,16 @@ router.get('/avatar/file', async (ctx: HttpContext) => {
   ctx.body = res.buffer
 })
 
-// 获取登录配置
+// 获取登录配置。入参 LoginConfigInput 没有字段
 router.get('/login_config', async (ctx: HttpContext, next: Next) => {
   const [err, res] = await getLoginConfig()
-  if (res) ctx.body = new ResModel({ publicKey: res.publicKey }, '获取成功')
-  else ctx.body = new ResModel(null, err, 'error')
+  if (res) {
+    const payload: LoginConfigResult = { publicKey: res.publicKey }
+    ctx.body = new ResModel(payload, '获取成功')
+  } else ctx.body = new ResModel(null, err, 'error')
 })
 
-// 更新密钥：当前登录用户名必须等于 ADMIN_USERNAME
+// 更新密钥：当前登录用户名必须等于 ADMIN_USERNAME。入参 UpdateEncryptionInput 没有字段
 router.put('/encryption', async (ctx: HttpContext, next: Next) => {
   const denied = await assertAdmin(currentUserId(ctx))
   if (denied) {

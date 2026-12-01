@@ -1,9 +1,9 @@
 import crypto from 'crypto'
-import type { Row } from '../types/domain'
+import type { EncryptionRecord } from '../types/entities'
 
 /** encryptions 表在本文件里用到的查询方法 */
 export interface EncryptionStore {
-  findOne(): Promise<Row | null>
+  findOne(): Promise<EncryptionRecord | null>
   update(values: { publicKey: string; privateKey: string }, options: { where: { id?: string } }): Promise<unknown>
   create(values: { publicKey: string; privateKey: string }): Promise<unknown>
 }

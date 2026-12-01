@@ -1,5 +1,15 @@
 import { Op } from 'sequelize'
 import { Bill, BillUser, Transaction, User, sequelize } from '../../database/index'
+import type { BillDetailResult, BillListInput, BillListItem, BillListResult } from './types'
+
+/** 账本列表和详情读到的账本列 */
+interface BillAccountColumns {
+  id: string
+  name: string
+  creator: string
+  isDel: boolean
+  createdAt?: Date | string | null
+}
 
 const pageParams = (page?: number, pageSize?: number) => {
   const p = Math.max(1, Number(page) || 1)
@@ -8,12 +18,7 @@ const pageParams = (page?: number, pageSize?: number) => {
 }
 
 /** 账本列表 */
-const listBills = async (opts: {
-  keyword?: string
-  includeDeleted?: boolean
-  page?: number
-  pageSize?: number
-}) => {
+const listBills = async (opts: BillListInput): Promise<BillListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
   const where: Record<string, unknown> = {}
   if (!opts.includeDeleted) where.isDel = false
@@ -72,8 +77,8 @@ const listBills = async (opts: {
   }
   const creatorMap = new Map(creators.map((c) => [c.id, c]))
 
-  const list = rows.map((r: { get?: (o: { plain: boolean }) => Record<string, unknown> }) => {
-    const plain = r.get ? r.get({ plain: true }) : (r as Record<string, unknown>)
+  const list: BillListItem[] = rows.map((r: { get?: (o: { plain: boolean }) => BillAccountColumns }) => {
+    const plain = r.get ? r.get({ plain: true }) : (r as BillAccountColumns)
     const creator = creatorMap.get(String(plain.creator))
     const money = moneyMap.get(String(plain.id)) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
     return {
@@ -94,12 +99,12 @@ const listBills = async (opts: {
 }
 
 /** 账本详情 */
-const getBillDetail = async (id: string) => {
+const getBillDetail = async (id: string): Promise<BillDetailResult | null> => {
   const bill = await Bill.findByPk(id, {
     attributes: ['id', 'name', 'creator', 'isDel', 'createdAt']
   })
   if (!bill) return null
-  const plain = bill.get({ plain: true }) as Record<string, unknown>
+  const plain = bill.get({ plain: true }) as BillAccountColumns
   const [members, creator, txAgg] = await Promise.all([
     BillUser.findAll({
       where: { billId: id },

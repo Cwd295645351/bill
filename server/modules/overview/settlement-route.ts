@@ -1,4 +1,5 @@
-import type { Row } from '../../types/domain'
+import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord, UserRecord } from '../../types/entities'
+import type { SettlementInput, SettlementResult, ThreeYearCostResult } from './types'
 import { BillUser, BillOverviewRule, BillOverviewRuleYear, Transaction, User } from '../../database'
 import dayjs from 'dayjs'
 import { Op } from 'sequelize'
@@ -7,20 +8,51 @@ import { readBillRole } from '../access'
 import { fixMoney } from '../../utils/money'
 import { INVEST_COST_TYPE_ID } from './invest'
 
+/** 一年的支出分组。datas 只放该年计入支出的流水 */
 interface YearGroupInput {
   name: string
-  datas?: Row[]
+  datas?: TransactionRecord[]
   totalIncome: number
   memberIncomes: Record<string, number>
   memberExpenses: Record<string, number>
 }
 
+/** 数量型规则输入。数量未填、为空字符串时按 0 */
+interface QuantityInput {
+  ruleId?: string
+  quantity?: number | string | null
+  belongUserId?: string
+}
+
+/** 送进分账的一条规则。名称留在这里，计算不读它 */
+interface SettlementRuleInput {
+  id: string
+  name: string
+  ruleType: string
+  unitPrice?: number | null
+  costTypeId?: string | null
+}
+
+/** 分摊行。在流水上补付款人姓名后送进分账 */
+interface SettlementLine {
+  id: string
+  type: number
+  money: number
+  userId: string
+  payerName: string
+  belongUserId?: string | null
+  belongUserName?: string | null
+  costTypeId?: string | null
+  costTypeName?: string | null
+  reimbursement?: number | null
+}
+
 export const batchDeal = (
   groups: YearGroupInput[],
   members: { userId: string; name: string }[]
-) => {
+): ThreeYearCostResult => {
   // 对一年的支出数据进行汇总
-  const deal = (rows: Row[] | undefined) => {
+  const deal = (rows: TransactionRecord[] | undefined) => {
     const map = new Map<string, { id: string; name: string; value: number }>()
     ;(rows || []).forEach((item) => {
       const money = Number(item.money) || 0
@@ -84,13 +116,13 @@ export const batchDeal = (
  * 未出现在请求里的已启用数量规则按数量 0。
  */
 const normalizeQuantityInputs = (
-  rawInputs: Row[] | null | undefined,
-  enabledRules: Row[],
+  rawInputs: QuantityInput[] | null | undefined,
+  enabledRules: OverviewRuleRecord[],
   memberIds: Set<string>
 ): [string | null, { ruleId: string; quantity: number; belongUserId: string }[] | null] => {
   const inputs = Array.isArray(rawInputs) ? rawInputs : []
   const quantityRules = enabledRules.filter((rule) => rule.ruleType === 'quantity')
-  const ruleById = new Map<string, Row>(quantityRules.map((rule) => [rule.id || '', rule]))
+  const ruleById = new Map<string, OverviewRuleRecord>(quantityRules.map((rule) => [rule.id || '', rule]))
   const seen = new Set()
   const normalized: { ruleId: string; quantity: number; belongUserId: string }[] = []
   for (const input of inputs) {
@@ -118,19 +150,22 @@ const normalizeQuantityInputs = (
 }
 
 /** 多人分账。不改总支出等汇总口径 */
-export const getSettlement = async (data: Row, userId: string | null | undefined) => {
+export const getSettlement = async (
+  data: SettlementInput,
+  userId: string | null | undefined
+): Promise<[string, null] | [null, SettlementResult]> => {
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
 
-  const billUsers = await BillUser.findAll({
+  const billUsers = (await BillUser.findAll({
     where: { billId: data.billId },
     order: [['id', 'ASC']]
-  })
-  const enabledRules = await BillOverviewRule.findAll({
+  })) as BillUserRecord[]
+  const enabledRules = (await BillOverviewRule.findAll({
     where: { billId: data.billId, enabled: true }
-  })
+  })) as OverviewRuleRecord[]
   const memberIds = new Set<string>()
-  for (const item of billUsers as Row[]) {
+  for (const item of billUsers) {
     if (typeof item.userId === 'string' && item.userId) memberIds.add(item.userId)
   }
 
@@ -149,11 +184,11 @@ export const getSettlement = async (data: Row, userId: string | null | undefined
     ? [{ year: dayjs(beginTs).year(), begin: incomeBeginDate, end: incomeEndDate }]
     : yearSegments(beginTs, endTs)
   const years = [...new Set(segments.map((segment) => segment.year))]
-  const savedYears = await BillOverviewRuleYear.findAll({
+  const savedYears = (await BillOverviewRuleYear.findAll({
     where: { billId: data.billId, year: { [Op.in]: years } }
-  })
+  })) as OverviewRuleYearRecord[]
   const savedByYear = new Map<number, Map<string, { quantity: number; belongUserId: string }>>()
-  ;(savedYears as Row[]).forEach((item) => {
+  savedYears.forEach((item) => {
     const year = Number(item.year)
     const bucket = savedByYear.get(year) || new Map<string, { quantity: number; belongUserId: string }>()
     bucket.set(String(item.ruleId), {
@@ -165,35 +200,39 @@ export const getSettlement = async (data: Row, userId: string | null | undefined
 
   const queryBegin = rangesDiffer ? incomeBeginDate : beginTs
   const queryEnd = rangesDiffer ? incomeEndDate : endTs
-  const rows = await Transaction.findAll({
+  const rows = (await Transaction.findAll({
     where: {
       billId: data.billId,
       date: { [Op.between]: [queryBegin, queryEnd] },
       isDel: false
     },
     attributes: ['id', 'type', 'money', 'date', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'remark', 'reimbursement']
-  })
+  })) as TransactionRecord[]
 
   const outsiderIds = [
     ...new Set(
-      (rows as Row[]).map((row) => row.userId).filter((id): id is string => !!id && !memberIds.has(id))
+      rows.map((row) => row.userId).filter((id): id is string => !!id && !memberIds.has(id))
     )
   ]
-  const outsiderUsers = outsiderIds.length
-    ? await User.findAll({ where: { id: { [Op.in]: outsiderIds } }, attributes: ['id', 'nickName'] })
-    : []
-  const outsiderNames = new Map<string, string>(outsiderUsers.map((item: Row) => [item.id || '', item.nickName || '']))
-  const memberNames = new Map<string, string>(billUsers.map((item: Row) => [item.userId || '', item.userName || '']))
-  const members = billUsers.map((item: Row) => ({ userId: String(item.userId || ''), name: String(item.userName || '') }))
-  const rules = (enabledRules as Row[]).map((item) => ({
-    id: String(item.id || ''),
-    name: item.name,
-    ruleType: item.ruleType,
-    unitPrice: item.unitPrice,
-    costTypeId: item.costTypeId
-  }))
+  const outsiderUsers = (
+    outsiderIds.length
+      ? await User.findAll({ where: { id: { [Op.in]: outsiderIds } }, attributes: ['id', 'nickName'] })
+      : []
+  ) as UserRecord[]
+  const outsiderNames = new Map<string, string>(outsiderUsers.map((item) => [item.id || '', item.nickName || '']))
+  const memberNames = new Map<string, string>(billUsers.map((item) => [item.userId || '', item.userName || '']))
+  const members = billUsers.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') }))
+  const rules = enabledRules.map(
+    (item): SettlementRuleInput => ({
+      id: String(item.id || ''),
+      name: item.name,
+      ruleType: item.ruleType,
+      unitPrice: item.unitPrice,
+      costTypeId: item.costTypeId
+    })
+  )
 
-  const toSettlementRow = (row: Row) => ({
+  const toSettlementRow = (row: TransactionRecord): SettlementLine => ({
     id: row.id,
     type: row.type,
     money: row.money,
@@ -210,7 +249,7 @@ export const getSettlement = async (data: Row, userId: string | null | undefined
   if (rangesDiffer) {
     const year = dayjs(beginTs).year()
     const savedYearMap = savedByYear.get(year) || new Map<string, { quantity: number; belongUserId: string }>()
-    const rawInputs = (enabledRules as Row[])
+    const rawInputs = enabledRules
       .filter((rule) => rule.ruleType === 'quantity')
       .map((rule) => {
         const saved = savedYearMap.get(String(rule.id))
@@ -220,9 +259,9 @@ export const getSettlement = async (data: Row, userId: string | null | undefined
           belongUserId: saved ? saved.belongUserId : ''
         }
       })
-    const [inputErr, quantityInputs] = normalizeQuantityInputs(rawInputs, enabledRules as Row[], memberIds)
+    const [inputErr, quantityInputs] = normalizeQuantityInputs(rawInputs, enabledRules, memberIds)
     if (inputErr) return [inputErr, null]
-    const weightRows = (rows as Row[]).filter((row) => {
+    const weightRows = rows.filter((row) => {
       const time = Number(row.date)
       return time >= incomeBeginDate && time <= incomeEndDate
     })
@@ -242,7 +281,7 @@ export const getSettlement = async (data: Row, userId: string | null | undefined
   } else {
     for (const segment of segments) {
       const savedYearMap = savedByYear.get(segment.year) || new Map<string, { quantity: number; belongUserId: string }>()
-      const rawInputs = (enabledRules as Row[])
+      const rawInputs = enabledRules
         .filter((rule) => rule.ruleType === 'quantity')
         .map((rule) => {
           const saved = savedYearMap.get(String(rule.id))
@@ -252,9 +291,9 @@ export const getSettlement = async (data: Row, userId: string | null | undefined
             belongUserId: saved ? saved.belongUserId : ''
           }
         })
-      const [inputErr, quantityInputs] = normalizeQuantityInputs(rawInputs, enabledRules as Row[], memberIds)
+      const [inputErr, quantityInputs] = normalizeQuantityInputs(rawInputs, enabledRules, memberIds)
       if (inputErr) return [inputErr, null]
-      const segmentRows = (rows as Row[]).filter((row) => {
+      const segmentRows = rows.filter((row) => {
         const time = Number(row.date)
         return time >= segment.begin && time <= segment.end
       })

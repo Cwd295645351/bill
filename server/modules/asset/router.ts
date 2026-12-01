@@ -1,5 +1,5 @@
 import { currentUserId } from '../../http/current-user'
-import { asInput, queryString, readBody, type HttpContext } from '../../types/domain'
+import { queryString, readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
 import { xssData } from '../../utils/xss'
@@ -10,6 +10,17 @@ import * as STATISTICS from './statistics-service'
 import * as EXCHANGE from './exchange-service'
 import { buildLedger } from './ledger-core'
 import { getRetirePlan, saveRetirePlan } from './retire-core'
+import type {
+  AddAssetInput,
+  AddAssetRecordInput,
+  AddMemberInput,
+  EditAssetInput,
+  EditAssetRecordInput,
+  EditMemberInput,
+  LedgerInput,
+  SaveExchangeRateInput,
+  SaveRetirePlanInput
+} from './types'
 import VERSION from '../../config/version'
 import { readBillRole, billIdOfAsset, billIdOfMember, billIdOfRecord } from '../access'
 
@@ -48,7 +59,7 @@ router.get('/members', async (ctx: HttpContext) => {
 })
 
 router.post('/member', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<AddMemberInput>(ctx)
   xssData(data)
   if (!(await guard(ctx, queryString(data.billId)))) return
   const [err, res] = await MEMBER.addMember(data)
@@ -57,7 +68,7 @@ router.post('/member', async (ctx: HttpContext) => {
 })
 
 router.put('/member', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<EditMemberInput>(ctx)
   xssData(data)
   const billId = await billIdOfMember(queryString(data.id))
   if (!billId) {
@@ -86,8 +97,11 @@ router.delete('/member', async (ctx: HttpContext) => {
 // --- 资产管理 ---
 router.get('/list', async (ctx: HttpContext) => {
   const billId = queryString(ctx.query.billId)
+  const memberId = queryString(ctx.query.memberId)
+  const type = queryString(ctx.query.type)
+  const fourMoneyType = queryString(ctx.query.fourMoneyType)
   if (!(await guard(ctx, billId))) return
-  const [err, res] = await ASSET.getAssetList(asInput(ctx.query))
+  const [err, res] = await ASSET.getAssetList({ billId, memberId, type, fourMoneyType })
   if (res) ctx.body = new ResModel(res, '获取成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
@@ -102,7 +116,7 @@ router.get('/list-stats', async (ctx: HttpContext) => {
 })
 
 router.post('/', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<AddAssetInput>(ctx)
   xssData(data)
   if (!(await guard(ctx, queryString(data.billId)))) return
   const [err, res] = await ASSET.addAsset(data)
@@ -111,7 +125,7 @@ router.post('/', async (ctx: HttpContext) => {
 })
 
 router.put('/', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<EditAssetInput>(ctx)
   xssData(data)
   const billId = await billIdOfAsset(queryString(data.id))
   if (!billId) {
@@ -139,7 +153,7 @@ router.delete('/', async (ctx: HttpContext) => {
 
 // --- 资产流水/盘点 ---
 router.post('/record', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<AddAssetRecordInput>(ctx)
   xssData(data)
   const billId = await billIdOfAsset(queryString(data.assetId))
   if (!billId) {
@@ -154,19 +168,23 @@ router.post('/record', async (ctx: HttpContext) => {
 
 router.get('/records', async (ctx: HttpContext) => {
   const assetId = queryString(ctx.query.assetId)
+  const startDate = queryString(ctx.query.startDate)
+  const endDate = queryString(ctx.query.endDate)
+  const page = queryString(ctx.query.page)
+  const pageSize = queryString(ctx.query.pageSize)
   const billId = await billIdOfAsset(assetId)
   if (!billId) {
     ctx.body = new ResModel(null, '资产不存在', 'error')
     return
   }
   if (!(await guard(ctx, billId))) return
-  const [err, res] = await RECORD.getAssetRecords(asInput(ctx.query))
+  const [err, res] = await RECORD.getAssetRecords({ assetId, startDate, endDate, page, pageSize })
   if (res) ctx.body = new ResModel(res, '获取成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
 
 router.put('/record', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<EditAssetRecordInput>(ctx)
   xssData(data)
   const billId = await billIdOfRecord(queryString(data.id))
   if (!billId) {
@@ -253,7 +271,7 @@ router.get('/exchange-rate', async (ctx: HttpContext) => {
 })
 
 router.put('/exchange-rate', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<SaveExchangeRateInput>(ctx)
   xssData(data)
   if (!(await guard(ctx, queryString(data.billId)))) return
   const [err, res] = await EXCHANGE.saveExchangeRate(data)
@@ -262,7 +280,7 @@ router.put('/exchange-rate', async (ctx: HttpContext) => {
 })
 
 router.post('/ledger', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<LedgerInput>(ctx)
   xssData(data)
   if (!(await guard(ctx, queryString(data.billId)))) return
   const [err, res] = await buildLedger(data)
@@ -272,14 +290,18 @@ router.post('/ledger', async (ctx: HttpContext) => {
 
 router.get('/retire-plan', async (ctx: HttpContext) => {
   const billId = queryString(ctx.query.billId)
+  const memberId = queryString(ctx.query.memberId)
+  const incomeYears = queryString(ctx.query.incomeYears)
+  const expenseYears = queryString(ctx.query.expenseYears)
+  const skipIdle = queryString(ctx.query.skipIdle)
   if (!(await guard(ctx, billId))) return
-  const [err, res] = await getRetirePlan(asInput(ctx.query))
+  const [err, res] = await getRetirePlan({ billId, memberId, incomeYears, expenseYears, skipIdle })
   if (res) ctx.body = new ResModel(res, '获取成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
 
 router.put('/retire-plan', async (ctx: HttpContext) => {
-  const data = readBody(ctx)
+  const data = readBody<SaveRetirePlanInput>(ctx)
   xssData(data)
   if (!(await guard(ctx, queryString(data.billId)))) return
   const [err, res] = await saveRetirePlan(data)

@@ -1,4 +1,5 @@
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
+import type { AssetSnapshotRecord } from '../../types/entities'
 import { sequelize, Asset, AssetRecord } from '../../database'
 import { Op, QueryTypes, Transaction as DbTransaction } from 'sequelize'
 import dayjs from 'dayjs'
@@ -12,7 +13,7 @@ import { suspendedMemberMessage } from './member-service'
 const getLatestSnapshotsBefore = async (
   assetIds: (string | null | undefined)[],
   maxTimestamp: number
-): Promise<Row[]> => {
+): Promise<AssetSnapshotRecord[]> => {
   if (!assetIds.length) return []
   const rows = await sequelize.query(
     `SELECT t.asset_id AS assetId, t.amount, t.date
@@ -28,7 +29,7 @@ const getLatestSnapshotsBefore = async (
      WHERE t.is_del = 0`,
     { replacements: { assetIds, maxTimestamp }, type: QueryTypes.SELECT }
   )
-  return rows as Row[]
+  return rows as AssetSnapshotRecord[]
 }
 
 /**
@@ -41,8 +42,8 @@ const getRecentRecordsGrouped = async (assetIds: (string | null | undefined)[], 
     order: [['date', 'DESC']],
     raw: true
   })
-  const map: Record<string, Row[]> = {}
-  for (const r of records as Row[]) {
+  const map: Record<string, AssetSnapshotRecord[]> = {}
+  for (const r of records as AssetSnapshotRecord[]) {
     const key = r.assetId || ''
     if (!map[key]) map[key] = []
     if (map[key].length < limitPerAsset) map[key].push(r)

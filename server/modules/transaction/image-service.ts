@@ -1,5 +1,12 @@
-import type { Row } from '../../types/domain'
+import { toPlain } from '../../types/domain'
+import type { TransactionImageRecord, TransactionRecord } from '../../types/entities'
 import type { ViewOrigin } from '../../http/view-origin'
+import type {
+  TransactionImageFileQuery,
+  TransactionListImage,
+  TransactionListedRow,
+  UploadTransactionImageInput
+} from './types'
 import { readBillRole } from '../access'
 import fs from 'fs'
 import crypto from 'crypto'
@@ -98,15 +105,7 @@ const assertBillMember = async (billId: string | null | undefined, userId: strin
  * 上传一张照片到私有桶，写入未挂接行
  * @returns {[string|null, {id:string}|null]}
  */
-const uploadImage = async ({
-  file,
-  billId,
-  userId
-}: {
-  file?: { filepath?: string; size?: number } | null
-  billId?: string | null
-  userId?: string | null
-}) => {
+const uploadImage = async ({ file, billId, userId }: UploadTransactionImageInput) => {
   // 非成员与账本不存在统一成同一提示，避免暴露账本是否存在
   const isMember = await assertBillMember(billId, userId)
   if (!isMember) return ['未找到账本', null]
@@ -150,19 +149,20 @@ const uploadImage = async ({
   }
 
   try {
-    await TransactionImage.create({
+    const image: TransactionImageRecord = {
       id,
-      billId,
+      billId: billId as string,
       // 先落未挂接行，保存记账时再写入 transactionId；接口只返回 id
       transactionId: null,
-      userId,
+      userId: userId as string,
       objectKey,
       sort: 0,
       size: buf.length,
       contentType,
       viewable: true,
       createdAt: new Date()
-    })
+    }
+    await TransactionImage.create(image)
   } catch (e: unknown) {
     console.error('写入 transaction_images 失败', e)
     try {
@@ -236,10 +236,13 @@ const attachImages = async ({
     // 主键不会重复，条数对不上就是有 id 不存在
     if (rows.length !== ids.length) throw new Error('照片列表无效')
     const imagesById = new Map(
-      rows.map((row: { id?: string; billId?: string; userId?: string; viewable?: boolean; transactionId?: string | null }) => [String(row.id), row])
+      (rows as TransactionImageRecord[]).map((row) => {
+        const image = toPlain(row)
+        return [String(image.id), image] as const
+      })
     )
     for (const id of ids) {
-      const row = imagesById.get(id) as { billId?: string; userId?: string; viewable?: boolean; transactionId?: string | null } | undefined
+      const row = imagesById.get(id)
       if (!row) throw new Error('照片列表无效')
       if (String(row.billId) !== String(billId)) throw new Error('照片列表无效')
       if (String(row.userId) !== String(userId)) throw new Error('照片列表无效')
@@ -256,13 +259,14 @@ const attachImages = async ({
     where: { transactionId, viewable: true },
     transaction: sequelizeTx
   })
-  const dropped = current.filter((row: { id?: string }) => !unique.has(String(row.id)))
+  const currentImages = (current as TransactionImageRecord[]).map((row) => toPlain(row))
+  const dropped = currentImages.filter((row) => !unique.has(String(row.id)))
   // 被换下的一次标为不可见；对象删除放在事务提交后，避免回滚后文件已删
   if (dropped.length) {
     await TransactionImage.update(
       { viewable: false },
       {
-        where: { id: { [Op.in]: dropped.map((row: { id?: string }) => row.id) } },
+        where: { id: { [Op.in]: dropped.map((row) => row.id) } },
         transaction: sequelizeTx
       }
     )
@@ -283,7 +287,7 @@ const attachImages = async ({
     )
   }
 
-  return dropped.map((row: { objectKey?: string }) => row.objectKey)
+  return dropped.map((row) => row.objectKey)
 }
 
 /** 整笔记账删除后：标记不可查看并返回待删 objectKey */
@@ -294,18 +298,18 @@ const markImagesUnviewableByTransaction = async (transactionId: string | null | 
   })
   if (!rows.length) return []
   await TransactionImage.update({ viewable: false }, { where: { transactionId, viewable: true }, transaction: sequelizeTx })
-  return rows.map((r: { objectKey?: string }) => r.objectKey)
+  return (rows as TransactionImageRecord[]).map((row) => toPlain(row).objectKey)
 }
 
-/** 列表里返回的一张照片 */
-type TransactionListImage = { id?: string; sort?: number; viewUrl: string }
-
 /** 为列表中的记账附加 images 字段。调用方须已确认查看者是账本成员 */
-const attachImagesToList = async (datas: Row[] | null | undefined, origin: ViewOrigin) => {
+const attachImagesToList = async (
+  datas: TransactionRecord[] | null | undefined,
+  origin: ViewOrigin
+): Promise<TransactionListedRow[]> => {
   const list = (datas || []).map((row) => {
-    const plain = row && row.get ? row.get({ plain: true }) : { ...row }
-    plain.images = []
-    return plain
+    const plain = toPlain(row)
+    const listed: TransactionListedRow = { ...plain, images: [] }
+    return listed
   })
 
   const ids = list.map((item) => item.id).filter((id): id is string => !!id)
@@ -324,7 +328,7 @@ const attachImagesToList = async (datas: Row[] | null | undefined, origin: ViewO
 
   const imagesByTransactionId = new Map<string, TransactionListImage[]>()
   for (const image of images) {
-    const plain = image.get({ plain: true })
+    const plain = toPlain(image as TransactionImageRecord)
     const transactionId = plain.transactionId || ''
     const transactionImages = imagesByTransactionId.get(transactionId) || []
     transactionImages.push({
@@ -349,11 +353,7 @@ const getImageFile = async ({
   id,
   exp,
   sig
-}: {
-  id?: string | string[]
-  exp?: string | string[]
-  sig?: string | string[]
-}): Promise<[string | null, { contentType?: string; buffer: Buffer } | null]> => {
+}: TransactionImageFileQuery): Promise<[string | null, { contentType?: string; buffer: Buffer } | null]> => {
   const idText = Array.isArray(id) ? id[0] || '' : id || ''
   const expText = Array.isArray(exp) ? exp[0] || '' : exp || ''
   const sigText = Array.isArray(sig) ? sig[0] || '' : sig || ''
@@ -362,7 +362,8 @@ const getImageFile = async ({
   if (!Number.isFinite(expNum) || expNum < now) return ['无权查看', null]
   if (!verifyViewSignature(idText, expText, sigText)) return ['无权查看', null]
 
-  const row = await TransactionImage.findOne({ where: { id: idText } })
+  const found = await TransactionImage.findOne({ where: { id: idText } })
+  const row = found ? toPlain(found as TransactionImageRecord) : null
   // 未挂到记账，或已标不可见的照片，不能靠签名地址打开
   if (!row || !row.viewable || !row.transactionId) return ['无权查看', null]
 

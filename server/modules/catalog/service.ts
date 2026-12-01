@@ -1,8 +1,41 @@
-import { toPlain, type Row, type WhereBag } from '../../types/domain'
+import { toPlain, type WhereBag } from '../../types/domain'
+import type {
+  BudgetRecord,
+  CostTypeRecord,
+  IncomeTypeRecord,
+  OverviewRuleRecord,
+  OverviewRuleYearRecord,
+  PayMethodRecord
+} from '../../types/entities'
 import { BillCostType, BillIncomeType, BillPayMethod, BillOverviewRule, BillOverviewRuleYear, Transaction, BillBudget, BillBudgetDetail, sequelize } from '../../database/index'
 import { listMembers } from '../bill'
 import type { Transaction as DbTransaction } from 'sequelize'
 import { lockBill, readBillRole } from '../access'
+import type {
+  CreateCostTypeInput,
+  CreatedCostType,
+  EditCostTypeInput,
+  DeleteCostTypeInput,
+  ToggleCostTypeInput,
+  CostTypeVisibilityResult,
+  CreateIncomeTypeInput,
+  CreatedIncomeType,
+  EditIncomeTypeInput,
+  DeleteIncomeTypeInput,
+  ToggleIncomeTypeInput,
+  IncomeTypeVisibilityResult,
+  CreateOverviewRuleInput,
+  OverviewRuleResult,
+  EditOverviewRuleInput,
+  ToggleOverviewRuleInput,
+  OverviewRuleEnabledResult,
+  DeleteOverviewRuleInput,
+  ListOverviewRuleYearInput,
+  OverviewRuleYearResult,
+  SaveOverviewRuleYearInput,
+  DeleteOverviewRuleYearInput,
+  TypeListsResult
+} from './types'
 
 /** 数量 × 单价扣减 */
 const RULE_TYPE_QUANTITY = 'quantity'
@@ -10,7 +43,7 @@ const RULE_TYPE_QUANTITY = 'quantity'
 const RULE_TYPE_COST_TYPE = 'cost_type'
 
 /** 将规则行格式化为前端可用结构 */
-const formatOverviewRule = (row: Row) => {
+const formatOverviewRule = (row: OverviewRuleRecord): OverviewRuleResult => {
   const plain = toPlain(row)
   return {
     id: plain.id,
@@ -25,30 +58,30 @@ const formatOverviewRule = (row: Row) => {
 }
 
 /** 读取本账本未删除的支出、收入、支付方式。供记账和账本详情使用 */
-export async function loadTypeLists(billId: string | null | undefined, transaction?: DbTransaction | null) {
+export async function loadTypeLists(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<TypeListsResult> {
   const [costTypes, incomesTypes, payMethods] = await Promise.all([
     BillCostType.findAll({ where: { billId, isDel: false }, transaction }),
     BillIncomeType.findAll({ where: { billId, isDel: false }, transaction }),
     BillPayMethod.findAll({ where: { billId, isDel: false }, transaction })
   ])
   return {
-    costTypes: costTypes.map((c: Row) => {
+    costTypes: costTypes.map((c: CostTypeRecord) => {
       const plain = toPlain(c)
-      return { id: plain.id as string | undefined, name: plain.name as string | undefined, isDel: plain.isDel, hidden: plain.hidden }
+      return { id: plain.id, name: plain.name, isDel: plain.isDel, hidden: plain.hidden }
     }),
-    incomesTypes: incomesTypes.map((c: Row) => {
+    incomesTypes: incomesTypes.map((c: IncomeTypeRecord) => {
       const plain = toPlain(c)
-      return { id: plain.id as string | undefined, name: plain.name as string | undefined, isDel: plain.isDel, hidden: plain.hidden }
+      return { id: plain.id, name: plain.name, isDel: plain.isDel, hidden: plain.hidden }
     }),
-    payMethods: payMethods.map((c: Row) => {
+    payMethods: payMethods.map((c: PayMethodRecord) => {
       const plain = toPlain(c)
-      return { id: plain.id as string | undefined, name: plain.name as string | undefined, isDel: plain.isDel }
+      return { id: plain.id, name: plain.name, isDel: plain.isDel }
     })
   }
 }
 
 /** 读取本账本的概览规则，排序与原来的详情一致 */
-export async function loadOverviewRules(billId: string | null | undefined, transaction?: DbTransaction | null) {
+export async function loadOverviewRules(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<OverviewRuleResult[]> {
   const overviewRules = await BillOverviewRule.findAll({
     where: { billId },
     order: [
@@ -57,7 +90,7 @@ export async function loadOverviewRules(billId: string | null | undefined, trans
     ],
     transaction
   })
-  return overviewRules.map((row: Row) => formatOverviewRule(row))
+  return overviewRules.map((row: OverviewRuleRecord) => formatOverviewRule(row))
 }
 
 const RULE_TYPES = [RULE_TYPE_QUANTITY, RULE_TYPE_COST_TYPE]
@@ -83,7 +116,7 @@ const creatorDenial = async (
 // ==================== 支出类型 ====================
 
 /** 新增支出类型 */
-const createCostType = async ({ billId, name, userId }: Row) => {
+const createCostType = async ({ billId, name, userId }: CreateCostTypeInput): Promise<[string, null] | [null, CreatedCostType]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
@@ -98,7 +131,7 @@ const createCostType = async ({ billId, name, userId }: Row) => {
 }
 
 /** 编辑支出类型 */
-const editCostType = async ({ id, billId, name, userId }: Row) => {
+const editCostType = async ({ id, billId, name, userId }: EditCostTypeInput) => {
   const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
   if (denied) return [denied, null]
   const tx = await sequelize.transaction()
@@ -118,7 +151,7 @@ const editCostType = async ({ id, billId, name, userId }: Row) => {
     }
     await Transaction.update({ costTypeName: name }, { where: { billId, costTypeId: id, isDel: false }, transaction: tx })
     const budgets = await BillBudget.findAll({ where: { billId }, transaction: tx })
-    const budgetIds = budgets.map((b: Row) => b.id)
+    const budgetIds = budgets.map((b: BudgetRecord) => b.id)
     if (budgetIds.length) {
       await BillBudgetDetail.update(
         { costTypeName: name },
@@ -135,7 +168,7 @@ const editCostType = async ({ id, billId, name, userId }: Row) => {
 }
 
 /** 删除支出类型（软删除） */
-const deleteCostType = async ({ id, billId, userId }: Row) => {
+const deleteCostType = async ({ id, billId, userId }: DeleteCostTypeInput) => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
@@ -155,7 +188,7 @@ const deleteCostType = async ({ id, billId, userId }: Row) => {
 // ==================== 收入类型 ====================
 
 /** 新增收入类型 */
-const createIncomeType = async ({ billId, name, userId }: Row) => {
+const createIncomeType = async ({ billId, name, userId }: CreateIncomeTypeInput): Promise<[string, null] | [null, CreatedIncomeType]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
@@ -169,7 +202,7 @@ const createIncomeType = async ({ billId, name, userId }: Row) => {
 }
 
 /** 编辑收入类型 */
-const editIncomeType = async ({ id, billId, name, userId }: Row) => {
+const editIncomeType = async ({ id, billId, name, userId }: EditIncomeTypeInput) => {
   const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
   if (denied) return [denied, null]
   const tx = await sequelize.transaction()
@@ -198,7 +231,7 @@ const editIncomeType = async ({ id, billId, name, userId }: Row) => {
 }
 
 /** 删除收入类型（软删除） */
-const deleteIncomeType = async ({ id, billId, userId }: Row) => {
+const deleteIncomeType = async ({ id, billId, userId }: DeleteIncomeTypeInput) => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
@@ -218,7 +251,7 @@ const deleteIncomeType = async ({ id, billId, userId }: Row) => {
 // ==================== 显隐切换 ====================
 
 /** 切换支出类型显隐 */
-const toggleCostTypeShow = async ({ id, billId, userId }: Row) => {
+const toggleCostTypeShow = async ({ id, billId, userId }: ToggleCostTypeInput): Promise<[string, null] | [null, CostTypeVisibilityResult]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
@@ -233,7 +266,7 @@ const toggleCostTypeShow = async ({ id, billId, userId }: Row) => {
 }
 
 /** 切换收入类型显隐 */
-const toggleIncomeTypeShow = async ({ id, billId, userId }: Row) => {
+const toggleIncomeTypeShow = async ({ id, billId, userId }: ToggleIncomeTypeInput): Promise<[string, null] | [null, IncomeTypeVisibilityResult]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
@@ -249,13 +282,33 @@ const toggleIncomeTypeShow = async ({ id, billId, userId }: Row) => {
 
 // ==================== 概览调整规则 ====================
 
+/** 校验概览规则时读到的字段。excludeId 只用来排除自身，不是规则表的列 */
+interface OverviewRuleCheckInput {
+  billId?: string | null
+  name?: string | null
+  ruleType?: string | null
+  unitName?: string | null
+  unitPrice?: number | string | null
+  costTypeId?: string | null
+  excludeId?: string | null
+}
+
+/** 校验通过后准备写入的规则字段。不含编号、账本、排序和内置标记 */
+interface OverviewRuleWriteFields {
+  name: string
+  ruleType: string
+  unitName: string | null
+  unitPrice: number
+  costTypeId: string | null
+}
+
 /** 校验规则字段，通过则返回规范化后的 payload */
-const validateOverviewRulePayload = async ({ billId, name, ruleType, unitName, unitPrice, costTypeId, excludeId }: Row) => {
+const validateOverviewRulePayload = async ({ billId, name, ruleType, unitName, unitPrice, costTypeId, excludeId }: OverviewRuleCheckInput): Promise<[string, null] | [null, OverviewRuleWriteFields]> => {
   const trimmedName = (name || '').trim()
   if (!trimmedName) return ['规则名称不能为空', null]
   if (!ruleType || !RULE_TYPES.includes(ruleType)) return ['不支持的规则类型', null]
 
-  const payload: Row = {
+  const payload: OverviewRuleWriteFields = {
     name: trimmedName,
     ruleType,
     unitName: null,
@@ -290,7 +343,7 @@ const validateOverviewRulePayload = async ({ billId, name, ruleType, unitName, u
 }
 
 /** 新增概览规则 */
-const createOverviewRule = async ({ billId, name, ruleType, unitName, unitPrice, costTypeId, userId }: Row) => {
+const createOverviewRule = async ({ billId, name, ruleType, unitName, unitPrice, costTypeId, userId }: CreateOverviewRuleInput): Promise<[string | null, null] | [null, OverviewRuleResult]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
@@ -312,7 +365,7 @@ const createOverviewRule = async ({ billId, name, ruleType, unitName, unitPrice,
 }
 
 /** 编辑概览规则 */
-const editOverviewRule = async ({ id, billId, name, ruleType, unitName, unitPrice, costTypeId, userId }: Row) => {
+const editOverviewRule = async ({ id, billId, name, ruleType, unitName, unitPrice, costTypeId, userId }: EditOverviewRuleInput): Promise<[string, null] | [null, OverviewRuleResult]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
@@ -340,7 +393,7 @@ const editOverviewRule = async ({ id, billId, name, ruleType, unitName, unitPric
 }
 
 /** 切换概览规则启停 */
-const toggleOverviewRule = async ({ id, billId, userId }: Row) => {
+const toggleOverviewRule = async ({ id, billId, userId }: ToggleOverviewRuleInput): Promise<[string, null] | [null, OverviewRuleEnabledResult]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
@@ -355,7 +408,7 @@ const toggleOverviewRule = async ({ id, billId, userId }: Row) => {
 }
 
 /** 删除概览规则 */
-const deleteOverviewRule = async ({ id, billId, userId }: Row) => {
+const deleteOverviewRule = async ({ id, billId, userId }: DeleteOverviewRuleInput) => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
@@ -371,7 +424,7 @@ const deleteOverviewRule = async ({ id, billId, userId }: Row) => {
 }
 
 /** 查询数量型规则的年度配置列表 */
-const getOverviewRuleYearlyList = async ({ billId, ruleId, year, userId }: Row) => {
+const getOverviewRuleYearlyList = async ({ billId, ruleId, year, userId }: ListOverviewRuleYearInput): Promise<[string, null] | [null, OverviewRuleYearResult[]]> => {
   try {
     if (!(await checkBillMember(billId, userId))) {
       return ['无权访问该账本数据', null]
@@ -390,7 +443,7 @@ const getOverviewRuleYearlyList = async ({ billId, ruleId, year, userId }: Row) 
       if (u.id) userMap.set(String(u.id), u.name || '')
     })
 
-    const formatted = (list as Row[]).map((item) => ({
+    const formatted = (list as OverviewRuleYearRecord[]).map((item) => ({
       id: item.id,
       billId: item.billId,
       ruleId: item.ruleId,
@@ -407,7 +460,7 @@ const getOverviewRuleYearlyList = async ({ billId, ruleId, year, userId }: Row) 
 }
 
 /** 保存/更新某一年份的规则配置 */
-const saveOverviewRuleYearly = async ({ billId, ruleId, year, quantity, belongUserId, userId }: Row) => {
+const saveOverviewRuleYearly = async ({ billId, ruleId, year, quantity, belongUserId, userId }: SaveOverviewRuleYearInput): Promise<[string, null] | [null, OverviewRuleYearResult]> => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
@@ -471,7 +524,7 @@ const saveOverviewRuleYearly = async ({ billId, ruleId, year, quantity, belongUs
 }
 
 /** 删除某年份的配置 */
-const deleteOverviewRuleYearly = async ({ id, billId, userId }: Row) => {
+const deleteOverviewRuleYearly = async ({ id, billId, userId }: DeleteOverviewRuleYearInput) => {
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]

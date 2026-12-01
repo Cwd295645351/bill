@@ -1,4 +1,5 @@
-import type { Row } from '../../types/domain'
+import type { TransactionRecord } from '../../types/entities'
+import type { TransactionImportResult } from './types'
 import { Transaction, User, sequelize } from '../../database/index'
 import { listMembers } from '../bill'
 import { loadTypeLists } from '../catalog'
@@ -11,6 +12,12 @@ import fs from 'fs'
 
 const cellText = (value: string | number | null | undefined) => (value == null ? '' : String(value).trim())
 
+/** 导入时按名字匹配的账本成员。不是流水列 */
+interface ImportMemberName {
+  id?: string
+  name?: string
+}
+
 const removeUpload = (filePath: string) => {
   try {
     fs.unlinkSync(filePath)
@@ -19,8 +26,11 @@ const removeUpload = (filePath: string) => {
   }
 }
 
+/** 新建流水时编号由数据库生成，其余列与流水记录一致 */
+type TransactionInsert = Omit<TransactionRecord, 'id'>
+
 /** 把导入的未报销支出聚合成年份与「年份 + 分类」差额 */
-const collectImportBudgetDeltas = (rows: Row[]) => {
+const collectImportBudgetDeltas = (rows: TransactionInsert[]) => {
   const yearDeltas = new Map<number, number>()
   const typeDeltas = new Map<string, number>()
   for (const row of rows) {
@@ -39,7 +49,11 @@ const collectImportBudgetDeltas = (rows: Row[]) => {
 }
 
 // 解析 excel 文件
-export const getExcelObjs = async (filePath: string, billId: string, userId: string) => {
+export const getExcelObjs = async (
+  filePath: string,
+  billId: string,
+  userId: string
+): Promise<[string, null] | [null, TransactionImportResult]> => {
   try {
     const member = await readBillRole(userId, billId)
     if (member.kind === 'not_member') return ['不是该账本成员', null]
@@ -51,18 +65,18 @@ export const getExcelObjs = async (filePath: string, billId: string, userId: str
     const xlsxData = sheet.data
     xlsxData.shift()
 
-    const insertData: Row[] = []
+    const insertData: TransactionInsert[] = []
     for (let index = 0; index < xlsxData.length; index++) {
       const cells = (xlsxData[index] || []) as (string | number | null | undefined)[]
       if (cells.every((cell) => cellText(cell) === '')) continue
       const costTypeName = cellText(cells[1])
-      const costType = types.costTypes.find((ite: Row) => ite.name === costTypeName)
+      const costType = types.costTypes.find((ite) => ite.name === costTypeName)
       if (!costType?.id) return [`第 ${index + 2} 行支出类型不存在`, null]
       const [dateErr, dateTs] = readBookDate(cells[0])
       if (dateErr || dateTs == null) return [`第 ${index + 2} 行${dateErr}`, null]
       const [moneyErr, money] = readPositiveMoney(cells[3])
       if (moneyErr || money == null) return [`第 ${index + 2} 行${moneyErr}`, null]
-      const obj: Row = {
+      const obj: TransactionInsert = {
         billId: billId,
         userId: userId,
         date: dateTs,
@@ -76,10 +90,11 @@ export const getExcelObjs = async (filePath: string, billId: string, userId: str
         remark: cellText(cells[4]),
         isDel: false
       }
-      const belongUser = users.find((ite: Row) => ite.name === obj.belongUserName)
+      const memberNames = users as ImportMemberName[]
+      const belongUser = memberNames.find((ite) => ite.name === obj.belongUserName)
       if (belongUser) obj.belongUserId = belongUser.id
-      const user = users.find((ite: Row) => ite.name === cellText(cells[5]))
-      if (user) obj.userId = user.id
+      const user = memberNames.find((ite) => ite.name === cellText(cells[5]))
+      if (user) obj.userId = user.id as string
       insertData.push(obj)
     }
     if (!insertData.length) return ['没有可导入的数据', null]

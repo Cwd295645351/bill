@@ -1,5 +1,7 @@
-import type { Row } from '../../types/domain'
+import type { UploadFile } from '../../types/domain'
+import type { UserRecord } from '../../types/entities'
 import type { ViewOrigin } from '../../http/view-origin'
+import type { ChangePasswordResult, ClientUser, LoginConfigResult, RegisterResult } from './types'
 import { KEYUTIL, KJUR, b64tohex } from 'jsrsasign'
 import { xssData } from '../../utils/xss'
 import { BillUser, Encryption, Member, User, UserWechat, sequelize } from '../../database/index'
@@ -13,10 +15,10 @@ import { resolveAvatarUrl, uploadAvatar as saveAvatarToOss } from './avatar-serv
 const USER_ATTRS = ['id', 'nickName', 'avatarUrl', 'incomes', 'expenses']
 
 // 获取登录配置（表为空时自动生成密钥，避免全新部署无法登录）
-const getLoginConfig = async (): Promise<[string | null, { publicKey?: string } | null]> => {
+const getLoginConfig = async (): Promise<[string | null, LoginConfigResult | null]> => {
   try {
     const res = await ensureEncryptionKey(Encryption as unknown as EncryptionStore)
-    return [null, res as { publicKey?: string } | null]
+    return [null, res as LoginConfigResult | null]
   } catch (err: unknown) {
     console.error(err)
     return [err instanceof Error ? err.message : '获取登录配置失败', null]
@@ -67,7 +69,7 @@ const updateEncryptionKey = async () => {
 }
 
 /** RSA 解密登录密码并校验账号，供密码登录与微信绑定共用 */
-const verifyPassword = async (username: string, password: string) => {
+const verifyPassword = async (username: string, password: string): Promise<[string | null, UserRecord | null]> => {
   try {
     const keys = await Encryption.findAll({ attributes: ['privateKey'], limit: 1 })
     if (!keys.length || !keys[0]?.privateKey) {
@@ -90,16 +92,17 @@ const verifyPassword = async (username: string, password: string) => {
   }
 }
 
-const login = async (username: string, password: string) => verifyPassword(username, password)
+const login = async (username: string, password: string): Promise<[string | null, UserRecord | null]> =>
+  verifyPassword(username, password)
 
-const findUserById = async (userId: string | null | undefined) => {
+const findUserById = async (userId: string | null | undefined): Promise<UserRecord | null> => {
   return User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
 }
 
 /** 小程序静默登录：已绑定直接返回用户，未绑定返回一次性 bindTicket */
 const wxLogin = async (
   code: string
-): Promise<[string | null, { needBind: true; bindTicket: string } | { needBind: false; user: Row } | null]> => {
+): Promise<[string | null, { needBind: true; bindTicket: string } | { needBind: false; user: UserRecord } | null]> => {
   const [err, session] = await code2session(code)
   if (err || !session) return [err || '微信登录失败', null]
   const bind = await UserWechat.findOne({ where: { openid: session.openid } })
@@ -109,7 +112,7 @@ const wxLogin = async (
   }
   const user = await findUserById(bind.userId)
   if (!user) return ['绑定的账号不存在', null]
-  return [null, { needBind: false, user: user as Row }]
+  return [null, { needBind: false, user }]
 }
 
 /**
@@ -121,10 +124,10 @@ const wxBind = async ({
   username,
   password
 }: {
-  bindTicket?: string | null
-  username?: string | null
-  password?: string | null
-}) => {
+  bindTicket: string
+  username: string
+  password: string
+}): Promise<[string | null, UserRecord | null]> => {
   const pendingOpenid = await peekBindTicket(bindTicket || '')
   if (!pendingOpenid) return ['绑定凭证无效或已过期，请重新进入小程序', null]
 
@@ -139,22 +142,24 @@ const wxBind = async ({
   if (!username || !password) return ['账号密码不匹配', null]
   const [err, user] = await verifyPassword(username, password)
   if (err) return [err, null]
+  // 校验失败已返回；成功时第二条一定是用户
+  const account = user!
 
-  const byUser = await UserWechat.findOne({ where: { userId: user.id } })
+  const byUser = await UserWechat.findOne({ where: { userId: account.id } })
   if (byUser) return ['该账号已绑定其他微信，请联系管理员', null]
 
   const openid = await consumeBindTicket(bindTicket || '')
   if (!openid) return ['绑定凭证无效或已过期，请重新进入小程序', null]
 
   try {
-    await UserWechat.create({ userId: user.id, openid, unionid: '' })
+    await UserWechat.create({ userId: account.id, openid, unionid: '' })
   } catch (e: unknown) {
     console.error(e)
     const again = await UserWechat.findOne({ where: { openid } })
-    if (again && again.userId === user.id) return [null, user]
+    if (again && again.userId === account.id) return [null, account]
     return ['该账号已绑定其他微信，请联系管理员', null]
   }
-  return [null, user]
+  return [null, account]
 }
 
 /** 注册 */
@@ -162,7 +167,7 @@ const register = async (
   username: string,
   password: string,
   nickName: string
-): Promise<[string | null, { id: string; username: string; nickName: string } | null]> => {
+): Promise<[string | null, RegisterResult | null]> => {
   try {
     const keys = await Encryption.findAll({ attributes: ['privateKey'], limit: 1 })
     if (!keys.length || !keys[0]?.privateKey) {
@@ -218,12 +223,12 @@ const wxRegister = async ({
   password,
   nickName
 }: {
-  bindTicket?: string | null
-  username?: string | null
-  password?: string | null
-  nickName?: string | null
+  bindTicket: string
+  username: string
+  password: string
+  nickName: string
 }): Promise<
-  | { status: 'ok'; user: Row }
+  | { status: 'ok'; user: UserRecord }
   | { status: 'error'; message: string }
   | { status: 'createdNeedBind'; message: string; username: string }
 > => {
@@ -263,22 +268,30 @@ const wxRegister = async ({
     console.error(e)
     const again = await UserWechat.findOne({ where: { openid } })
     if (again && again.userId === user.id) {
-      return { status: 'ok', user: user as Row }
+      return { status: 'ok', user }
     }
     return { status: 'createdNeedBind', message: needBindMsg, username: created.username }
   }
-  return { status: 'ok', user: user as Row }
+  return { status: 'ok', user }
 }
 
 
 
-/** 将用户行转为客户端 JSON，并把 avatar objectKey 换成签名 URL */
-const toClientUser = (user: Row | null | undefined, origin?: ViewOrigin | null) => {
+/** 将登录用户转为客户端对象，头像换成可访问地址，不含口令 */
+function toClientUser(user: UserRecord, origin?: ViewOrigin | null): ClientUser
+function toClientUser(user: UserRecord | null | undefined, origin?: ViewOrigin | null): ClientUser | null
+function toClientUser(user: UserRecord | null | undefined, origin?: ViewOrigin | null): ClientUser | null {
   if (!user) return null
-  const plain = typeof (user as any).toJSON === 'function' ? (user as any).toJSON() : { ...(user as any) }
+  const plain = typeof user.toJSON === 'function' ? user.toJSON() : { ...user }
   const id = String(plain.id || '')
-  plain.avatarUrl = resolveAvatarUrl(plain.avatarUrl, id, origin)
-  return plain
+  const avatarUrl = resolveAvatarUrl(plain.avatarUrl, id, origin)
+  return {
+    id: plain.id,
+    nickName: plain.nickName,
+    avatarUrl,
+    incomes: plain.incomes,
+    expenses: plain.expenses
+  }
 }
 
 const decryptPasswordCipher = async (cipherText: string) => {
@@ -300,10 +313,10 @@ const assertPasswordStrength = (plain: string) => {
 
 /** 修改密码：校验旧密码，哈希新密码 */
 const changePassword = async (
-  userId: string | null | undefined,
+  userId: string,
   oldPasswordCipher: string,
   newPasswordCipher: string
-): Promise<[string | null, { requireRelogin: true } | null]> => {
+): Promise<[string | null, ChangePasswordResult | null]> => {
   if (!userId) return ['请先登录', null]
   try {
     const oldPlain = await decryptPasswordCipher(oldPasswordCipher)
@@ -332,26 +345,26 @@ const changePassword = async (
 
 /** 上传头像并返回富化用户信息 */
 const updateAvatar = async (
-  userId: string | null | undefined,
-  file: { filepath?: string; size?: number } | null | undefined,
+  userId: string,
+  file: UploadFile,
   origin?: ViewOrigin | null
-): Promise<[string | null, Row | null]> => {
+): Promise<[string | null, ClientUser | null]> => {
   if (!userId) return ['请先登录', null]
   const [err] = await saveAvatarToOss({ file, userId })
   if (err) return [err, null]
   const user = await User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
   if (!user) return ['用户不存在', null]
-  return [null, toClientUser(user as Row, origin) as Row]
+  return [null, toClientUser(user, origin)]
 }
 
 const NICK_REG = /^[\u4E00-\u9FA5A-Za-z0-9_]{1,20}$/
 
 /** 更新当前用户昵称，并同步各账本成员显示名 */
 const updateProfile = async (
-  userId: string | null | undefined,
+  userId: string,
   nickNameRaw: string,
   origin?: ViewOrigin | null
-) => {
+): Promise<[string | null, ClientUser | null]> => {
   if (!userId) return ['请先登录', null]
   const nickName = xssData(String(nickNameRaw || '').trim())
   if (!nickName || !NICK_REG.test(nickName)) {
@@ -372,7 +385,7 @@ const updateProfile = async (
     }
     const user = await User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
     if (!user) return ['用户不存在', null]
-    return [null, toClientUser(user as Row, origin)]
+    return [null, toClientUser(user, origin)]
   } catch (err: unknown) {
     console.error(err)
     return [(err instanceof Error ? err.message : '') || '更新失败', null]

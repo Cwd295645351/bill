@@ -1,4 +1,6 @@
 import type { ViewOrigin } from '../../http/view-origin'
+import type { UploadFile } from '../../types/domain'
+import type { AvatarFileInput, AvatarFileResult } from './types'
 import fs from 'fs'
 import crypto from 'crypto'
 import OSS from 'ali-oss'
@@ -114,8 +116,8 @@ const uploadAvatar = async ({
   file,
   userId
 }: {
-  file?: { filepath?: string; size?: number } | null
-  userId?: string | null
+  file: UploadFile
+  userId: string
 }): Promise<[string | null, string | null]> => {
   if (!userId) return ['请先登录', null]
   if (!file || !file.filepath) return ['头像没有保存成功', null]
@@ -185,14 +187,10 @@ const getAvatarFile = async ({
   userId,
   exp,
   sig
-}: {
-  userId?: string | string[]
-  exp?: string | string[]
-  sig?: string | string[]
-}): Promise<[string | null, { contentType?: string; buffer: Buffer } | null]> => {
-  const userIdText = Array.isArray(userId) ? userId[0] || '' : userId || ''
-  const expText = Array.isArray(exp) ? exp[0] || '' : exp || ''
-  const sigText = Array.isArray(sig) ? sig[0] || '' : sig || ''
+}: AvatarFileInput): Promise<[string | null, AvatarFileResult | null]> => {
+  const userIdText = userId || ''
+  const expText = exp || ''
+  const sigText = sig || ''
   const now = Math.floor(Date.now() / 1000)
   const expNum = Number(expText)
   if (!Number.isFinite(expNum) || expNum < now) return ['无权查看', null]

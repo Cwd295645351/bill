@@ -1,9 +1,11 @@
 import { Op, type Transaction } from 'sequelize'
-import type { Row, WhereBag } from '../../types/domain'
+import type { WhereBag } from '../../types/domain'
+import type { MemberRecord } from '../../types/entities'
 import { Asset, Member } from '../../database/index'
+import type { AddMemberInput, DeleteMemberInput, EditMemberInput, MemberListInput, MemberResult } from './types'
 
 /** 返回给页面的资产成员。不带账本账号编号 */
-const toClient = (row: Row) => ({
+const toClient = (row: MemberRecord): MemberResult => ({
   id: row.id,
   name: row.name,
   billId: row.billId,
@@ -26,45 +28,45 @@ const nameTaken = async (billId: string, name: string, excludeId?: string) => {
   return Boolean(found)
 }
 
-export const getMemberList = async ({ billId }: Row) => {
+export const getMemberList = async ({ billId }: MemberListInput): Promise<[string | null, null] | [null, MemberResult[]]> => {
   if (!billId) return ['账本id不能为空', null]
   const res = await Member.findAll({ where: { billId, isDel: false } })
-  return [null, (res as Row[]).map(toClient)]
+  return [null, (res as MemberRecord[]).map(toClient)]
 }
 
-export const addMember = async ({ name, billId }: Row) => {
+export const addMember = async ({ name, billId }: AddMemberInput): Promise<[string | null, null] | [null, MemberResult]> => {
   const [nameErr, text] = readName(name)
   if (nameErr || !text) return [nameErr, null]
   if (!billId) return ['账本id不能为空', null]
   if (await nameTaken(String(billId), text)) return ['与当前名单里的成员同名，不能再添加', null]
   const res = await Member.create({ name: text, billId, userId: null })
-  if (res) return [null, toClient(res as Row)]
+  if (res) return [null, toClient(res as MemberRecord)]
   return ['创建成员失败', null]
 }
 
-export const editMember = async ({ id, name }: Row) => {
+export const editMember = async ({ id, name }: EditMemberInput): Promise<[string | null, null] | [null, MemberResult]> => {
   const [nameErr, text] = readName(name)
   if (nameErr || !text) return [nameErr, null]
   if (!id) return ['成员id不能为空', null]
   const current = await Member.findOne({ where: { id, isDel: false } })
   if (!current) return ['编辑成员失败，成员可能已被删除', null]
-  if ((current as Row).userId) return ['名字随昵称变化，不能在这里修改', null]
-  if (await nameTaken(String((current as Row).billId), text, String(id))) {
+  if ((current as MemberRecord).userId) return ['名字随昵称变化，不能在这里修改', null]
+  if (await nameTaken(String((current as MemberRecord).billId), text, String(id))) {
     return ['与当前名单里的成员同名，不能再添加', null]
   }
-  if (String((current as Row).name || '') !== text) {
+  if (String((current as MemberRecord).name || '') !== text) {
     await Member.update({ name: text }, { where: { id, isDel: false } })
   }
   const res = await Member.findByPk(id)
-  if (res) return [null, toClient(res as Row)]
+  if (res) return [null, toClient(res as MemberRecord)]
   return ['编辑成员失败，成员可能已被删除', null]
 }
 
-export const delMember = async ({ id }: Row) => {
+export const delMember = async ({ id }: DeleteMemberInput) => {
   if (!id) return ['成员id不能为空', null]
   const current = await Member.findOne({ where: { id, isDel: false } })
   if (!current) return ['删除成员失败，成员可能已被删除', null]
-  if ((current as Row).userId) return ['账本成员不能在资产页隐藏，请使用退出账本', null]
+  if ((current as MemberRecord).userId) return ['账本成员不能在资产页隐藏，请使用退出账本', null]
   const holding = await Asset.count({ where: { memberId: id, isDel: false } })
   if (holding) return ['该成员名下还有资产，不能删除', null]
   const [affected] = await Member.update({ isDel: true }, { where: { id, isDel: false } })
@@ -85,7 +87,7 @@ export const ensureLedgerMember = async (
   const text = name.trim().slice(0, 64)
   const linked = await Member.findOne({ where: { billId, userId }, transaction })
   if (linked) {
-    const row = linked as Row
+    const row = linked as MemberRecord
     if (row.isDel || String(row.name || '') !== text) {
       await Member.update({ isDel: false, name: text }, { where: { id: row.id }, transaction })
     }
@@ -96,7 +98,7 @@ export const ensureLedgerMember = async (
     transaction
   })
   if (sameName.length === 1) {
-    await Member.update({ userId }, { where: { id: (sameName[0] as Row).id }, transaction })
+    await Member.update({ userId }, { where: { id: (sameName[0] as MemberRecord).id }, transaction })
     return
   }
   await Member.create({ billId, userId, name: text, isDel: false }, { transaction })
@@ -126,7 +128,7 @@ export const applyActiveMemberScope = async (
     attributes: ['id'],
     raw: true
   })
-  const ids = (rows as Row[]).map((row) => String(row.id || '')).filter(Boolean)
+  const ids = (rows as MemberRecord[]).map((row) => String(row.id || '')).filter(Boolean)
   query.memberId = { [Op.in]: ids.length ? ids : [''] }
   return null
 }

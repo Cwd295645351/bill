@@ -73,7 +73,7 @@ export const delMember = async ({ id }: DeleteMemberInput) => {
     .where(and(eq(assets.memberId, id), eq(assets.isDel, false)))
   if (Number(holding?.total)) return ['该成员名下还有资产，不能删除', null]
   const updated = await db.update(members).set({ isDel: true }).where(and(eq(members.id, id), eq(members.isDel, false)))
-  if (updated[0]?.affectedRows) return [null, true]
+  if (updated.rowCount) return [null, true]
   return ['删除成员失败，成员可能已被删除', null]
 }
 

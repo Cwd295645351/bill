@@ -1,21 +1,29 @@
-import type { BuildColumns } from 'drizzle-orm/column-builder'
-import { mysqlTable, type MySqlColumnBuilderBase, type MySqlTableExtraConfigValue } from 'drizzle-orm/mysql-core'
+import type { BuildColumns, BuildExtraConfigColumns } from 'drizzle-orm/column-builder'
+import {
+  pgTable,
+  type PgColumnBuilderBase,
+  type PgTableExtraConfigValue,
+  type PgTableWithColumns
+} from 'drizzle-orm/pg-core'
 
 /**
- * 声明一张 MySQL 表，并记下中文表注释。
- * 当前 drizzle-orm 的 mysqlTable 不会把注释写进建表语句，生成 SQL 后由迁移目录补上。
+ * 声明一张 PostgreSQL 表，并记下中文表注释。
+ * 建表语句不写注释，启动时按这里的说明执行 COMMENT ON TABLE。
  */
-export function defineTable<
-  TName extends string,
-  TColumns extends Record<string, MySqlColumnBuilderBase>
->(
+export function defineTable<TName extends string, TColumns extends Record<string, PgColumnBuilderBase>>(
   name: TName,
   comment: string,
   columns: TColumns,
-  extra?: (self: BuildColumns<TName, TColumns, 'mysql'>) => MySqlTableExtraConfigValue[]
-) {
+  extra?: (self: BuildExtraConfigColumns<TName, TColumns, 'pg'>) => PgTableExtraConfigValue[]
+): PgTableWithColumns<{
+  name: TName
+  schema: undefined
+  columns: BuildColumns<TName, TColumns, 'pg'>
+  dialect: 'pg'
+}> {
   tableComments[name] = comment
-  return extra ? mysqlTable(name, columns, extra) : mysqlTable(name, columns)
+  if (extra) return pgTable(name, columns, extra)
+  return pgTable(name, columns)
 }
 
 /** 表名到中文描述。必须与数据模型中的描述一致 */

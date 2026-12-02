@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
-import type { Pool } from 'mysql2/promise'
+import type { Pool } from 'pg'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 
 /** 回滚后暂不自动重做的摘要。操作者设置 MIGRATE_FORWARD=1 再启动才会继续向前 */
@@ -28,7 +28,7 @@ export const migrationHash = (sqlText: string) => crypto.createHash('sha256').up
 /** 保证迁移记录表存在 */
 export const ensureMigrationTable = async (pool: Pool) => {
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS \`__drizzle_migrations\` (
+    CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (
       id serial primary key,
       hash text not null,
       created_at bigint
@@ -36,17 +36,18 @@ export const ensureMigrationTable = async (pool: Pool) => {
   `)
 }
 
+type MigrationRow = { id: number; hash: string; created_at: number | string }
+
 /** 最近一条已应用的迁移。没有记录表或没有行时为空 */
 export const latestMigration = async (pool: Pool) => {
-  const [tables] = await pool.query(
-    `SELECT 1 AS ok FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '__drizzle_migrations' LIMIT 1`
+  const tables = await pool.query(
+    `SELECT 1 AS ok FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = '__drizzle_migrations' LIMIT 1`
   )
-  if (!Array.isArray(tables) || !tables.length) return null
-  const [rows] = await pool.query(
-    'SELECT id, hash, created_at FROM `__drizzle_migrations` ORDER BY created_at DESC, id DESC LIMIT 1'
+  if (!tables.rows.length) return null
+  const rows = await pool.query<MigrationRow>(
+    'SELECT id, hash, created_at FROM "__drizzle_migrations" ORDER BY created_at DESC, id DESC LIMIT 1'
   )
-  const list = rows as Array<{ id: number; hash: string; created_at: number | string }>
-  return list[0] || null
+  return rows.rows[0] || null
 }
 
 /**
@@ -68,23 +69,9 @@ export const runMigrations = async (pool: Pool, folder: string) => {
       if (!statement.trim()) continue
       await pool.query(statement)
     }
-    await pool.query('INSERT INTO `__drizzle_migrations` (`hash`, `created_at`) VALUES (?, ?)', [
+    await pool.query('INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES ($1, $2)', [
       migration.hash,
       migration.folderMillis
     ])
   }
-}
-
-/** 只把基线记为已应用，不执行建表语句 */
-export const stampBaseline = async (pool: Pool, folder: string) => {
-  await ensureMigrationTable(pool)
-  const migrations = readMigrationFiles({ migrationsFolder: folder })
-  const baseline = migrations[0]
-  if (!baseline) throw new Error('没有基线迁移')
-  const last = await latestMigration(pool)
-  if (last && Number(last.created_at) >= baseline.folderMillis) return
-  await pool.query('INSERT INTO `__drizzle_migrations` (`hash`, `created_at`) VALUES (?, ?)', [
-    baseline.hash,
-    baseline.folderMillis
-  ])
 }

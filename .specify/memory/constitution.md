@@ -1,13 +1,13 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 3.7.0 → 3.8.0
-Bump rationale: MINOR。原则 III 增加唯一例外：账本创建者可以修改、删除记账人已经不在该账本的流水。
-  仍在账本中的其他成员所记流水，创建者不得改、不得删。判断只看记账人，不看归属人。
-  原则 I、II、IV、V 原文未改。
+Version change: 3.8.0 → 3.9.0
+Bump rationale: MINOR。原则 II 的后端运行时从 MySQL 改为 PostgreSQL。原则 V 的数据库账号改为 PG_USER、PG_PASSWORD，配置文件路径改为 server/config/db.ts。
+  原则 I、III、IV 原文未改。Redis 不变。
 
 Principles amended:
-  III. 账本隔离与记账权限（创建者清理已离开成员的流水）
+  II. 多端边界不可混用（后端账本库）
+  V. 密钥与部署约束（数据库账号与配置文件路径）
 
 Added sections: 无
 Removed sections: 无
@@ -45,7 +45,7 @@ Follow-up TODOs: 无
 | PC | `frontend/` | Vue 3 + Vite + TypeScript，功能完整（含注册）；生产部署 `/pc/` |
 | 移动端 H5 | `mobile-h5/` | Vue 3，能力对齐小程序日常记账、当年预算、计划、收支概览查看，以及家庭资产（不含资产组成）；账号密码登录与注册；部署 `/mobile/` |
 | 微信小程序 | `miniapp/` | 原生 + TypeScript + Vant Weapp；记账主路径、当年预算、计划、收支概览查看，以及家庭资产（不含资产组成）；支持注册即绑定与绑定已有账号 |
-| 后端 | `server/` | TypeScript 源码，运行时 Node.js + Koa 2 + MySQL + Redis，公开 API |
+| 后端 | `server/` | TypeScript 源码，运行时 Node.js + Koa 2 + PostgreSQL + Redis，公开 API |
 
 - PC 前端按页面模块组织：每个页面自带 `api.ts` / `router.ts`，框架自动收集路由。新增页面必须遵循这一约定。
 - 小程序页面落在 `miniapp/miniprogram/pages/`（及既有业务分包），用微信开发者工具打开 `miniapp/`，执行「工具 -> 构建 npm」后编译。不要把小程序做成另一套浏览器网页，也不要用小程序去实现 PC 专属能力。
@@ -89,7 +89,7 @@ Follow-up TODOs: 无
 
 密钥不得进入源码或 Git。部署约定以 `deploy/` 为准。
 
-- `AI_API_KEY`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV`、`MYSQL_USER`、`MYSQL_PASSWORD` 只放 `server/.env` 或进程环境变量；`server/.env` 已被 Git 忽略。`server/config/db.js` 只读取这些变量，可以提交。
+- `AI_API_KEY`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV`、`PG_USER`、`PG_PASSWORD` 只放 `server/.env` 或进程环境变量；`server/.env` 已被 Git 忽略。`server/config/db.ts` 只读取这些变量，可以提交。
 - 本地联调：Web 使用 `env.local.js`；小程序体验版/正式版地址写在 `miniapp/.env` 的 `MINIAPP_BASE_URL`，执行 `npm run sync-env` 生成 `env.local.ts`。`.env` 与 `env.local.ts` 均不提交。
 - 小程序 `project.config.json` 的正式 `appid` 可按发布环境修改，但不要把密钥或生产接口地址写入可提交源码。
 - 生产启动与 Nginx 配置遵循 `deploy/README.md`、`deploy/linux.md`、`deploy/windows.md`；小程序发布步骤见 `deploy/README.md`「微信小程序」。
@@ -130,4 +130,4 @@ Follow-up TODOs: 无
 - 计划阶段若违反原则，必须在 Constitution Check 中写明理由；无理由则不得进入实现。
 - 复杂度必须被规格中的用户价值证明；禁止「顺便重构」。
 
-**Version**: 3.8.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-11-30
+**Version**: 3.9.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-02

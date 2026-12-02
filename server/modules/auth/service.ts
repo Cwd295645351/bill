@@ -14,14 +14,14 @@ import { createBindTicket, peekBindTicket, consumeBindTicket } from '../../utils
 import { genPassword } from '../../utils/cryp'
 import { resolveAvatarUrl, uploadAvatar as saveAvatarToOss } from './avatar-service'
 
-/** 沿错误本身或 cause 识别 MySQL 重复键 */
+/** 沿错误本身或 cause 识别 PostgreSQL 唯一约束冲突 23505 */
 const isDuplicateKey = (err: unknown) => {
   const seen = new Set<unknown>()
   let current: unknown = err
   while (current && typeof current === 'object' && !seen.has(current)) {
     seen.add(current)
-    const errno = (current as { errno?: unknown }).errno
-    if (errno === 1062 || errno === '1062') return true
+    const code = (current as { code?: unknown }).code
+    if (code === '23505') return true
     current = (current as { cause?: unknown }).cause
   }
   return false
@@ -169,7 +169,7 @@ const wxLogin = async (
   return [null, { needBind: false, user }]
 }
 
-/** 写入微信绑定。重复键（errno 1062）与其他失败都沿用原来的说明 */
+/** 写入微信绑定。重复键（23505）与其他失败都沿用原来的说明 */
 const bindWechat = async (userId: string, openid: string) => {
   await db.insert(userWechats).values({
     id: randomUUID(),

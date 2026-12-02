@@ -1,4 +1,4 @@
-import { primaryKey, varchar } from 'drizzle-orm/mysql-core'
+import { primaryKey, varchar } from 'drizzle-orm/pg-core'
 import { flag } from './columns'
 import { defineTable } from './define-table'
 

@@ -190,11 +190,11 @@ export const editBill = async ({ id, name, userId }: RenameBillInput) => {
     .where(and(eq(bills.name, name), eq(bills.creator, role.bill.creator), eq(bills.isDel, false)))
     .limit(1)
   if (named[0] && String(named[0].id) !== String(role.bill.id)) return ['该名称的账本已存在', null]
-  const [header] = await db
+  const header = await db
     .update(bills)
     .set({ name })
     .where(and(eq(bills.id, role.bill.id), eq(bills.isDel, false)))
-  if (!header.affectedRows) return ['编辑失败', null]
+  if (!header.rowCount) return ['编辑失败', null]
   return [null, true]
 }
 
@@ -203,8 +203,8 @@ export const delBill = async ({ userId, id }: DeleteBillInput) => {
   const role = await readBillRole(userId, id)
   const denied = creatorOnlyDenial(role, '只有账本创建者才能删除账本')
   if (denied) return [denied, null]
-  const [header] = await db.update(bills).set({ isDel: true }).where(and(eq(bills.id, id), eq(bills.isDel, false)))
-  if (!header.affectedRows) return ['找不到账本', null]
+  const header = await db.update(bills).set({ isDel: true }).where(and(eq(bills.id, id), eq(bills.isDel, false)))
+  if (!header.rowCount) return ['找不到账本', null]
   return [null, true]
 }
 
@@ -308,10 +308,10 @@ export const quitBill = async ({ operatorId, id }: QuitBillInput) => {
         .update(members)
         .set({ isDel: true })
         .where(and(eq(members.billId, id), eq(members.userId, operatorId), eq(members.isDel, false)))
-      const [removed] = await tx
+      const removed = await tx
         .delete(billUsers)
         .where(and(eq(billUsers.billId, id), eq(billUsers.userId, operatorId)))
-      if (!removed.affectedRows) throw new Error('您并未加入该账本')
+      if (!removed.rowCount) throw new Error('您并未加入该账本')
     })
     return [null, true]
   } catch (err: unknown) {

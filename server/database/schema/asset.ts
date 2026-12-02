@@ -1,4 +1,4 @@
-import { bigint, char, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { bigint, char, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 import { flag, money, moneyNullable } from './columns'
 import { defineTable } from './define-table'
 

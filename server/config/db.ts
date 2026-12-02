@@ -8,13 +8,13 @@ const required = (name: string) => {
   return value
 }
 
-const MYSQL_CONF = {
-  host: process.env.MYSQL_HOST || '127.0.0.1',
-  port: Number(process.env.MYSQL_PORT || 3306),
-  username: required('MYSQL_USER'),
-  password: required('MYSQL_PASSWORD'),
-  database: process.env.MYSQL_DATABASE || 'bill',
-  dialect: 'mysql' as const,
+const PG_CONF = {
+  host: process.env.PG_HOST || '127.0.0.1',
+  port: Number(process.env.PG_PORT || 5432),
+  username: required('PG_USER'),
+  password: required('PG_PASSWORD'),
+  database: process.env.PG_DATABASE || 'bill',
+  dialect: 'postgresql' as const,
   logging: false,
   pool: {
     max: 10,
@@ -29,4 +29,4 @@ const REDIS_CONF = {
   port: Number(process.env.REDIS_PORT || 6379)
 }
 
-export { MYSQL_CONF, REDIS_CONF }
+export { PG_CONF, REDIS_CONF }

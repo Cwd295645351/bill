@@ -271,7 +271,7 @@ const attachImages = async ({
     await tx.execute(sql`
       UPDATE ${transactionImages}
       SET ${transactionImages.transactionId} = ${transactionId},
-          ${transactionImages.viewable} = 1,
+          ${transactionImages.viewable} = true,
           ${transactionImages.sort} = CASE ${transactionImages.id} ${whens} END
       WHERE ${transactionImages.id} IN (${idList})
     `)

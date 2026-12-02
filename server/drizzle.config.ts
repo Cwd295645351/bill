@@ -7,12 +7,13 @@ import { defineConfig } from 'drizzle-kit'
 export default defineConfig({
   schema: './database/schema/index.ts',
   out: './database/migrations',
-  dialect: 'mysql',
+  dialect: 'postgresql',
   dbCredentials: {
-    host: process.env.MYSQL_HOST || '127.0.0.1',
-    port: Number(process.env.MYSQL_PORT || 3306),
-    user: process.env.MYSQL_USER || '',
-    password: process.env.MYSQL_PASSWORD || '',
-    database: process.env.MYSQL_DATABASE || 'bill'
+    host: process.env.PG_HOST || '127.0.0.1',
+    port: Number(process.env.PG_PORT || 5432),
+    user: process.env.PG_USER || '',
+    password: process.env.PG_PASSWORD || '',
+    database: process.env.PG_DATABASE || 'bill',
+    ssl: false
   }
 })

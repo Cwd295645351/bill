@@ -1,23 +1,25 @@
 import fs from 'fs'
 import path from 'path'
-import mysql from 'mysql2/promise'
+import pg from 'pg'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
-import { MYSQL_CONF } from '../config/db'
+import { PG_CONF } from '../config/db'
 import { resolveServerRoot } from '../config/serverRoot'
 import { holdHash, latestMigration } from './migrate'
 
 /**
  * 撤销最近一次已应用的迁移，包括基线。
  * 不由 connectDB 调用。回滚后写入 hold.json，下次启动不会自动再执行，除非 MIGRATE_FORWARD=1。
+ * 基线反向只删除空表，不得把创建时间改回日历时间。有账本之后不得靠删表恢复。
  */
 export const rollbackLatest = async () => {
   const folder = path.join(resolveServerRoot(__dirname), 'database', 'migrations')
-  const pool = mysql.createPool({
-    host: MYSQL_CONF.host,
-    port: MYSQL_CONF.port,
-    user: MYSQL_CONF.username,
-    password: MYSQL_CONF.password,
-    database: MYSQL_CONF.database
+  const pool = new pg.Pool({
+    host: PG_CONF.host,
+    port: PG_CONF.port,
+    user: PG_CONF.username,
+    password: PG_CONF.password,
+    database: PG_CONF.database,
+    options: '-c timezone=Asia/Shanghai'
   })
   try {
     const last = await latestMigration(pool)
@@ -36,7 +38,7 @@ export const rollbackLatest = async () => {
       if (!statement.trim()) continue
       await pool.query(statement)
     }
-    await pool.query('DELETE FROM `__drizzle_migrations` WHERE id = ?', [last.id])
+    await pool.query('DELETE FROM "__drizzle_migrations" WHERE id = $1', [last.id])
     holdHash(folder, String(last.hash))
     console.log(`已回滚 ${tag}`)
   } finally {

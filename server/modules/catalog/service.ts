@@ -45,14 +45,14 @@ const RULE_TYPE_QUANTITY = 'quantity'
 /** 指定支出类型扣减 */
 const RULE_TYPE_COST_TYPE = 'cost_type'
 
-/** 沿错误和 cause 查找 MySQL 重复键 1062 */
+/** 沿错误和 cause 查找 PostgreSQL 唯一约束冲突 23505 */
 const isDuplicateKey = (err: unknown): boolean => {
   const seen = new Set<unknown>()
   let current: unknown = err
   while (current && typeof current === 'object' && !seen.has(current)) {
     seen.add(current)
-    const row = current as { errno?: unknown; cause?: unknown }
-    if (row.errno === 1062) return true
+    const row = current as { code?: unknown; cause?: unknown }
+    if (row.code === '23505') return true
     current = row.cause
   }
   return false
@@ -202,9 +202,9 @@ const creatorDenial = async (
 /** 更新影响行数。没有改到行时为 0 */
 const affectedRows = (result: unknown) => {
   const header = Array.isArray(result) ? result[0] : result
-  if (header && typeof header === 'object' && 'affectedRows' in header) {
-    return Number((header as { affectedRows?: number }).affectedRows || 0)
-  }
+  if (!header || typeof header !== 'object') return 0
+  if ('rowCount' in header && header.rowCount != null) return Number(header.rowCount)
+  if ('affectedRows' in header) return Number(header.affectedRows || 0)
   return 0
 }
 

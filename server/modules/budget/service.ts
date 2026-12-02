@@ -9,14 +9,14 @@ import type { AddBudgetInput, BudgetListInput, BudgetListResult, DeleteBudgetInp
 
 const round2 = (value: number) => Number(value.toFixed(2))
 
-/** 沿错误和 cause 查找 MySQL 重复键 1062 */
+/** 沿错误和 cause 查找 PostgreSQL 唯一约束冲突 23505 */
 const isDuplicateKey = (err: unknown): boolean => {
   const seen = new Set<unknown>()
   let current: unknown = err
   while (current && typeof current === 'object' && !seen.has(current)) {
     seen.add(current)
-    const row = current as { errno?: unknown; cause?: unknown }
-    if (row.errno === 1062) return true
+    const row = current as { code?: unknown; cause?: unknown }
+    if (row.code === '23505') return true
     current = row.cause
   }
   return false

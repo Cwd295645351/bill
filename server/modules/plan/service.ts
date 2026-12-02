@@ -66,15 +66,15 @@ export const add = async ({ billId, userId, context, priority, title }: AddPlanI
   }
 }
 
-/** 编辑账本计划。内容未变化时 MySQL 的影响行数是 0，再确认这条计划还在 */
+/** 编辑账本计划。没有改到行时再确认这条计划是否还在 */
 export const edit = async ({ billId, id, userId, context, priority, title }: EditPlanInput) => {
   if ((await readBillRole(userId, billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   try {
-    const [header] = await db
+    const header = await db
       .update(billPlanBuys)
       .set({ title, context, priority: toPriority(priority) })
       .where(and(eq(billPlanBuys.id, id), eq(billPlanBuys.billId, billId), eq(billPlanBuys.isDel, false)))
-    if (!header.affectedRows) {
+    if (!header.rowCount) {
       const exists = await db
         .select({ id: billPlanBuys.id })
         .from(billPlanBuys)
@@ -93,11 +93,11 @@ export const edit = async ({ billId, id, userId, context, priority, title }: Edi
 const removePlan = async ({ id, billId, userId }: DeletePlanInput) => {
   if ((await readBillRole(userId, billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   try {
-    const [header] = await db
+    const header = await db
       .update(billPlanBuys)
       .set({ isDel: true })
       .where(and(eq(billPlanBuys.id, id), eq(billPlanBuys.billId, billId), eq(billPlanBuys.isDel, false)))
-    if (!header.affectedRows) return ['不存在该计划', null]
+    if (!header.rowCount) return ['不存在该计划', null]
     return [null, true]
   } catch (e: unknown) {
     console.error(e)

@@ -99,7 +99,7 @@ const placeRecordDate = async (
 
 /**
  * 按未删除盘点的日期从新到旧，重算当前金额和最近更新日期。
- * 金额和日期与主表相同时，MySQL 会返回 0 行，这只表示没有变化，资产仍在。
+ * 金额和日期与主表相同时仍视为资产还在，不把「没有变化」当成删除。
  * @param assetId 资产 id
  * @param transaction 调用方事务
  */

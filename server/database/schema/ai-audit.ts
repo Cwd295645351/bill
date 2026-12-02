@@ -1,4 +1,4 @@
-import { char, index, int, varchar } from 'drizzle-orm/mysql-core'
+import { char, index, integer, varchar } from 'drizzle-orm/pg-core'
 import { createdAtMs, flag } from './columns'
 import { defineTable } from './define-table'
 
@@ -14,11 +14,11 @@ export const aiCallAudits = defineTable(
     upstreamRequested: flag('upstream_requested'),
     outcome: varchar('outcome', { length: 16 }).notNull(),
     errorCategory: varchar('error_category', { length: 64 }).notNull(),
-    durationMs: int('duration_ms').notNull(),
-    promptTokens: int('prompt_tokens'),
-    completionTokens: int('completion_tokens'),
-    totalTokens: int('total_tokens'),
-    dailyCount: int('daily_count'),
+    durationMs: integer('duration_ms').notNull(),
+    promptTokens: integer('prompt_tokens'),
+    completionTokens: integer('completion_tokens'),
+    totalTokens: integer('total_tokens'),
+    dailyCount: integer('daily_count'),
     createdAt: createdAtMs()
   },
   (table) => [

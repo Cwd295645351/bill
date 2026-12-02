@@ -289,7 +289,7 @@ export const editAsset = async ({ id, name, memberId, type, fourMoneyType, lates
           date,
           isDel: false
         })
-        if (!inserted[0]?.affectedRows) throw new TxStop('创建资产记录失败')
+        if (!inserted.rowCount) throw new TxStop('创建资产记录失败')
         const latest = await recomputeLatestAmount(String(id), tx)
         if (latest == null) throw new TxStop('资产主表更新失败，资产可能已被删除')
       }
@@ -464,7 +464,7 @@ export const delAsset = async ({ id }: DeleteAssetInput) => {
   try {
     await db.transaction(async (tx) => {
       const updated = await tx.update(assets).set({ isDel: true }).where(and(eq(assets.id, id), eq(assets.isDel, false)))
-      if (!updated[0]?.affectedRows) throw new TxStop('删除资产失败，资产可能已被删除')
+      if (!updated.rowCount) throw new TxStop('删除资产失败，资产可能已被删除')
       await tx.update(assetRecords).set({ isDel: true }).where(and(eq(assetRecords.assetId, id), eq(assetRecords.isDel, false)))
     })
     return [null, true]

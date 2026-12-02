@@ -1,4 +1,4 @@
-import { bigint, char, index, int, varchar } from 'drizzle-orm/mysql-core'
+import { bigint, char, index, integer, varchar } from 'drizzle-orm/pg-core'
 import { createdAtMs, flag, money } from './columns'
 import { defineTable } from './define-table'
 
@@ -11,12 +11,12 @@ export const transactions = defineTable(
     billId: varchar('bill_id', { length: 36 }).notNull(),
     userId: varchar('user_id', { length: 36 }).notNull(),
     date: bigint('date', { mode: 'number' }).notNull(),
-    type: int('type').notNull().default(1),
+    type: integer('type').notNull().default(1),
     costTypeId: varchar('cost_type_id', { length: 32 }),
     costTypeName: varchar('cost_type_name', { length: 64 }),
     payMethodId: varchar('pay_method_id', { length: 32 }),
     payMethodName: varchar('pay_method_name', { length: 64 }),
-    reimbursement: int('reimbursement'),
+    reimbursement: integer('reimbursement'),
     incomesTypeId: varchar('incomes_type_id', { length: 32 }),
     incomesTypeName: varchar('incomes_type_name', { length: 64 }),
     belongUserId: varchar('belong_user_id', { length: 1024 }),
@@ -38,8 +38,8 @@ export const transactionImages = defineTable(
     transactionId: char('transaction_id', { length: 36 }),
     userId: char('user_id', { length: 36 }).notNull(),
     objectKey: varchar('object_key', { length: 512 }).notNull(),
-    sort: int('sort').notNull().default(0),
-    size: int('size').notNull(),
+    sort: integer('sort').notNull().default(0),
+    size: integer('size').notNull(),
     contentType: varchar('content_type', { length: 64 }).notNull(),
     viewable: flag('viewable', true),
     createdAt: createdAtMs()

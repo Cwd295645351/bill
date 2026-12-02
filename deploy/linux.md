@@ -1,6 +1,6 @@
 # 记账管理系统部署文档
 
-**Vue 3（电脑端）+ Koa 2 + MySQL + Redis**，通过 Nginx 托管静态资源并反向代理 API。微信小程序不经 Nginx 托管。
+**Vue 3（电脑端）+ Koa 2 + PostgreSQL + Redis**，通过 Nginx 托管静态资源并反向代理 API。微信小程序不经 Nginx 托管。
 
 适用于 **Ubuntu 22.04 LTS**（腾讯云等）。其他发行版请将 `apt` 换成对应包管理器。
 
@@ -11,7 +11,7 @@
 1. [架构与目录](#1-架构与目录)
 2. [系统准备](#2-系统准备)
 3. [安装 Node.js 与 pnpm](#3-安装-nodejs-与-pnpm)
-4. [安装 MySQL](#4-安装-mysql)
+4. [安装 PostgreSQL](#4-安装-postgresql)
 5. [安装 Redis](#5-安装-redis)
 6. [安装 Nginx](#6-安装-nginx)
 7. [上传代码](#7-上传代码)
@@ -47,7 +47,7 @@
 服务器
 ├── /home/ubuntu/bill/        # 即 ~/bill
 │   ├── server/               # 后端源码
-│   ├── backup/               # mysqldump
+│   ├── backup/               # pg_dump
 │   └── nginx-linux.conf      # 从本地 deploy/ 上传
 ├── /var/www/bill/
 │   └── pc/                   # 本地 frontend/dist
@@ -63,7 +63,7 @@
 
 运行时依赖：
 
-- **MySQL**：业务数据（库名默认 `bill`。启动时若库不存在则创建；空库按迁移建表，已有账本不重建）
+- **PostgreSQL**：业务数据（库名默认 `bill`，端口 5432。启动时若库不存在则创建，编码 UTF8；再按迁移记录建尚未应用的表）
 - **Redis**：Session 存储（源码 `~/bill/server/app.ts` 通过 `koa-redis` 连接；运行的是编译结果）
 
 Node 版本：**18 及以上**，包管理器：**pnpm**。
@@ -101,40 +101,32 @@ npm install -g pnpm
 pnpm -v
 ```
 
-## 4. 安装 MySQL
+## 4. 安装 PostgreSQL
 
 ```bash
-sudo apt install -y mysql-server
-sudo systemctl start mysql
-sudo systemctl enable mysql
-sudo mysql_secure_installation
+sudo apt install -y postgresql
+sudo systemctl start postgresql
+sudo systemctl enable postgresql
 ```
 
-按提示操作：
+单独建一个能登录、能建库的业务账号。应用通过本机 TCP（`127.0.0.1:5432`）连接，并会先连维护库 `postgres` 再建 `bill`，所以这个账号需要 `LOGIN` 和 `CREATEDB`。口令写进口令认证，不要用 peer 把系统用户当成数据库账号。
 
-- 设置 root 密码（**记好**）
-- 移除匿名用户 → `Y`
-- 禁止 root 远程登录 → `Y`
-- 移除测试数据库 → `Y`
-- 刷新权限 → `Y`
-
-建议单独建一个业务账号（不要用 root 跑应用）：
+```bash
+sudo -u postgres psql
+```
 
 ```sql
-sudo mysql -u root -p
-CREATE USER 'bill'@'localhost' IDENTIFIED BY '你的强密码';
-GRANT ALL PRIVILEGES ON bill.* TO 'bill'@'localhost';
-FLUSH PRIVILEGES;
-EXIT;
+CREATE ROLE bill LOGIN PASSWORD '你的强密码' CREATEDB;
+\q
 ```
 
-库名 `bill` 可在首次启动后端时自动创建，也可手动执行：
+Ubuntu 22.04 默认的 `pg_hba.conf` 对 `127.0.0.1` 使用 `scram-sha-256`，本机口令登录即可，不必改监听地址。库名 `bill` 可在首次启动后端时自动创建（编码 UTF8），也可手动执行：
 
 ```sql
-CREATE DATABASE IF NOT EXISTS bill CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE bill ENCODING 'UTF8';
 ```
 
-> 若需要远程连 MySQL（不推荐），再改 `bind-address` 并放行安全组。
+> 不要把 5432 暴露到公网。
 
 ## 5. 安装 Redis
 
@@ -188,26 +180,26 @@ pnpm install
 
 ## 8. 配置数据库连接
 
-数据库账号和密钥都写在 **`~/bill/server/.env`**。`MYSQL_USER`、`MYSQL_PASSWORD` 必填。`JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV` 也必填（后两项各 16 字节）。主机、端口、库名不填时分别为 `127.0.0.1`、`3306`、`bill`：
+数据库账号和密钥都写在 **`~/bill/server/.env`**。`PG_USER`、`PG_PASSWORD` 必填。`JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV` 也必填（后两项各 16 字节）。主机、端口、库名不填时分别为 `127.0.0.1`、`5432`、`bill`：
 
 ```dotenv
-MYSQL_HOST=127.0.0.1
-MYSQL_PORT=3306
-MYSQL_USER=bill
-MYSQL_PASSWORD=你的强密码
-MYSQL_DATABASE=bill
+PG_HOST=127.0.0.1
+PG_PORT=5432
+PG_USER=bill
+PG_PASSWORD=你的强密码
+PG_DATABASE=bill
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 ```
 
 首次启动时，编译产物会执行源码 `~/bill/server/database/index.ts` 里的 `connectDB()`：
 
-1. 库不存在则创建，字符集 `utf8mb4`，排序 `utf8mb4_unicode_ci`
-2. 没有业务表时执行 `server/database/migrations` 里尚未应用的迁移，基线会建齐表
-3. 已有账本且还没有迁移记录时，只做一次对齐并记下基线，不执行基线里的 `CREATE TABLE`
+1. 先连维护库 `postgres`。目标库不存在则创建，编码 `UTF8`
+2. 只按迁移记录执行 `server/database/migrations` 里尚未应用的迁移。不根据 `users` 表是否存在另走一条路径
+3. 按表定义写上中文表注释
 4. 登录密钥或默认分类为空才补上，并按未删除流水重算累计
 
-若 MySQL 连不上，或预算年份、重复行、总额与明细对不上，进程会直接退出，不改这些预算行。
+若 PostgreSQL 连不上，进程会直接退出。先核对账号口令，以及 `systemctl status postgresql`。
 
 改表结构在开发机进行：改 `server/database/schema` 后，在 `server` 目录执行 `pnpm db:generate`，审过生成的 SQL 再发布。服务器上不要用它改线上库。不想启动服务、只想把库准备好时，先 `pnpm build`，再 `pnpm db:init`。日常发布后执行 `pnpm run prd` 即可，启动时会自己跑尚未应用的迁移。
 
@@ -254,7 +246,7 @@ cd ~/bill/server
 pnpm install
 pnpm run build        # 编译失败就不要启动
 
-# 可选：先手动跑一次确认能连上 MySQL / Redis
+# 可选：先手动跑一次确认能连上 PostgreSQL / Redis
 pnpm start            # 等价于 node dist/bin/www.js，默认端口 3000
 # 正常后 Ctrl+C 停止
 
@@ -349,7 +341,7 @@ ssl_certificate_key /etc/letsencrypt/live/your_domain.com/privkey.pem;
    - `npx pm2 status`（在 `~/bill/server` 下）进程是否 online
    - `npx pm2 logs bill-manage`
    - 安全组是否放行 80/443
-   - `~/bill/server/.env` 中的 `MYSQL_USER` / `MYSQL_PASSWORD`、Redis 是否可达
+   - `~/bill/server/.env` 中的 `PG_USER` / `PG_PASSWORD`、PostgreSQL 与 Redis 是否可达
 
 ## 14. 后续维护
 
@@ -383,10 +375,10 @@ df -h
 
 ```bash
 mkdir -p ~/bill/backup
-mysqldump -u bill -p --no-tablespaces bill > ~/bill/backup/bill-$(date +%F).sql
+pg_dump -h 127.0.0.1 -p 5432 -U bill -d bill --clean --if-exists --no-owner --no-privileges -f ~/bill/backup/bill-$(date +%F).sql
 ```
 
-`-p` 会提示输入 `bill` 账号密码。`--no-tablespaces` 避免 MySQL 8 因缺少全局 `PROCESS` 权限报错（`bill` 只有 `bill.*` 库权限时很常见）。建议把 `.sql` 再拷到本机，不要只留在云服务器上。
+命令会提示输入 `bill` 账号密码。`--clean` 让恢复时先删再建，避免和已有表撞名。建议把 `.sql` 再拷到本机，不要只留在云服务器上。
 
 `>` 会立刻创建目标文件，即使 dump 失败目录里也会有一个文件。备份成功后应能看到 `CREATE TABLE`，且文件不是几十字节的空壳：
 
@@ -402,7 +394,7 @@ cd ~/bill/server
 npx pm2 stop bill-manage
 
 # 将 bill-2026-08-26.sql 换成实际文件名
-mysql -u bill -p bill < ~/bill/backup/bill-2026-08-26.sql
+psql -h 127.0.0.1 -p 5432 -U bill -d bill -f ~/bill/backup/bill-2026-08-26.sql
 
 npx pm2 start bill-manage
 ```
@@ -410,10 +402,10 @@ npx pm2 start bill-manage
 库不存在时，可先让后端启动一次自动建库，或手动执行：
 
 ```sql
-CREATE DATABASE IF NOT EXISTS bill CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE bill ENCODING 'UTF8';
 ```
 
-再跑上面的 `mysql < ...sql`。
+再跑上面的 `psql -f ...sql`。
 
 ### 优化建议
 
@@ -432,7 +424,7 @@ CREATE DATABASE IF NOT EXISTS bill CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode
 | 前端空白 / 静态资源 404 | `dist` 未同步到 `/var/www/bill/pc` | 确认有 `index.html`，且 Nginx 可读（目录属主为 ubuntu 即可） |
 | API 502 Bad Gateway | 后端未启动或端口不是 3000 | `npx pm2 status`、看 `~/bill/server/logs` |
 | API 404 且路径少了 `/api` | `proxy_pass` 写成了 `http://localhost:3000/`（带尾斜杠） | 使用仓库模板：`proxy_pass http://bill_api;` |
-| MySQL connect failed，进程退出 | `.env` 中 `MYSQL_USER` / `MYSQL_PASSWORD` 错误或 MySQL 未启动 | 修正后重启，`systemctl status mysql` |
+| PostgreSQL connect failed，进程退出 | `.env` 中 `PG_USER` / `PG_PASSWORD` 错误或 PostgreSQL 未启动 | 修正后重启，`systemctl status postgresql` |
 | Redis 相关报错 / 登录态异常 | Redis 未启动 | `redis-cli ping`，`sudo systemctl start redis-server` |
 | 登录页拉滑块失败 / 提示请重新登录 | Redis 不可用，或 `/common/captcha` 未免鉴权 | `redis-cli ping`；确认后端 JWT unless 含 captcha；重启 `bill-manage` |
 | HTTPS 证书错误 | 仍使用模板里的 localhost 证书路径 | 换成 Let's Encrypt 或自有证书 |

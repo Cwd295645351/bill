@@ -59,7 +59,7 @@ const totalsAt = async (assets: AssetRecord[], rates: { hkdRate: number; usdRate
 /** 有记账的年份 */
 const ledgerYears = async (billId: string) => {
   const rows = await db
-    .selectDistinct({ year: sql<string>`FROM_UNIXTIME(${transactions.date} / 1000, '%Y')`.as('year') })
+    .selectDistinct({ year: sql<string>`to_char(to_timestamp(${transactions.date} / 1000.0), 'YYYY')`.as('year') })
     .from(transactions)
     .where(and(eq(transactions.billId, billId), eq(transactions.isDel, false)))
     .orderBy(sql`year`)

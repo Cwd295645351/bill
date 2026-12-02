@@ -1,4 +1,4 @@
-import { char, int, text, varchar } from 'drizzle-orm/mysql-core'
+import { char, integer, text, varchar } from 'drizzle-orm/pg-core'
 import { flag } from './columns'
 import { defineTable } from './define-table'
 
@@ -11,7 +11,7 @@ export const billPlanBuys = defineTable(
     billId: char('bill_id', { length: 36 }).notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     context: text('context').notNull(),
-    priority: int('priority').notNull(),
+    priority: integer('priority').notNull(),
     isBuy: flag('is_buy'),
     isDel: flag('is_del')
   }

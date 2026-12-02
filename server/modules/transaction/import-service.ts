@@ -132,7 +132,7 @@ export const getExcelObjs = async (
           isDel: false
         }))
         const res = await tx.insert(transactions).values(rows)
-        if (!res[0]?.affectedRows) throw new TxStop('导入失败')
+        if (!res.rowCount) throw new TxStop('导入失败')
         const expenses = new Map<string, number>()
         insertData.forEach((row) => {
           const key = String(row.userId || '')

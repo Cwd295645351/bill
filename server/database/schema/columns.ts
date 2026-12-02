@@ -1,4 +1,4 @@
-import { bigint, boolean, decimal } from 'drizzle-orm/mysql-core'
+import { bigint, boolean, decimal } from 'drizzle-orm/pg-core'
 
 /** 金额：精度 14、小数 2，读出是元 */
 export const money = (name: string) =>
@@ -11,6 +11,6 @@ export const moneyNullable = (name: string) =>
 /** 非空毫秒时间戳 */
 export const createdAtMs = () => bigint('created_at', { mode: 'number' }).notNull()
 
-/** 是否留档等布尔列，库内为 tinyint */
+/** 是否留档等布尔列，库内为 boolean */
 export const flag = (name: string, defaultValue = false) =>
   boolean(name).notNull().default(defaultValue)

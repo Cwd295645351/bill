@@ -68,7 +68,7 @@ export const addAssetRecord = async ({ assetId, amount, date }: AddAssetRecordIn
         date: placed,
         isDel: false
       })
-      if (!inserted[0]?.affectedRows) throw new TxStop('盘点记录创建失败')
+      if (!inserted.rowCount) throw new TxStop('盘点记录创建失败')
       const latest = await recomputeLatestAmount(String(assetId), tx)
       if (latest == null) throw new TxStop('资产主表更新失败，资产可能已被删除')
       return [null, record]
@@ -175,7 +175,7 @@ export const delAssetRecord = async ({ id }: DeleteAssetRecordInput) => {
         .update(assetRecords)
         .set({ isDel: true })
         .where(and(eq(assetRecords.id, id), eq(assetRecords.assetId, assetId), eq(assetRecords.isDel, false)))
-      if (!updated[0]?.affectedRows) throw new TxStop('删除资产记录失败，资产记录可能已被删除')
+      if (!updated.rowCount) throw new TxStop('删除资产记录失败，资产记录可能已被删除')
       const latest = await recomputeLatestAmount(assetId, tx)
       if (latest == null) throw new TxStop('资产主表更新失败，资产可能已被删除')
       return [null, true] as [null, true]

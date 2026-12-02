@@ -221,7 +221,7 @@ export const addTransaction = async (data: AddTransactionInput) => {
       if (!locked) throw new Error('未找到账本')
       const created = toInsertValues(params)
       const inserted = await tx.insert(transactions).values(created)
-      if (!inserted[0]?.affectedRows) throw new Error('新增失败')
+      if (!inserted.rowCount) throw new Error('新增失败')
 
       // 挂上新照片，被换下的对象键先记下，提交成功后再删
       if (wantImages) {
@@ -323,14 +323,14 @@ export const batchAddTransaction = async (list: BatchTransactionItem[]) => {
       if (!locked) throw new Error('未找到账本')
       const rows = insertList.map((row) => toInsertValues(row))
       const res = await tx.insert(transactions).values(rows)
-      if (!res[0]?.affectedRows) throw new Error('批量新增失败')
+      if (!res.rowCount) throw new Error('批量新增失败')
       // 用户累计逐笔记入；预算按年份和「年份 + 分类」汇总后一次更新
       const userDeltas = new Map<string, UserDelta>()
       insertList.forEach((row) => bookUserEffect(userDeltas, row, 1))
       const { yearDeltas, typeDeltas } = collectBudgetDeltas(insertList, 1)
       await applyBudgetBatchDeltas(billId, yearDeltas, typeDeltas, budgetTx(tx))
       await flushUsers(userDeltas, tx)
-      return res[0].affectedRows
+      return res.rowCount ?? 0
     })
     return [null, { total: list.length, success: inserted }]
   } catch (e: unknown) {

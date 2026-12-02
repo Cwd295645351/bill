@@ -89,7 +89,7 @@ const resolveBelongUsers = (
 }
 
 /**
- * 按归属人筛选的条件。成员 id 用 FIND_IN_SET 匹配，单人和多人都能命中；'' 表示归属「全部」的记账。
+ * 按归属人筛选的条件。成员 id 按逗号整段匹配，单人和多人都能命中；'' 表示归属「全部」的记账。
  * @param {string[]|undefined} belongUserIds 空或缺省表示不限归属人
  * @returns 不限归属人时返回空
  */
@@ -103,7 +103,7 @@ const buildBelongWhere = (belongUserIds: string[] | null | undefined): SQL | und
       if (empty) conditions.push(empty)
       return
     }
-    conditions.push(sql`FIND_IN_SET(${String(id)}, ${transactions.belongUserId}) > 0`)
+    conditions.push(sql`${String(id)} = ANY(string_to_array(${transactions.belongUserId}, ','))`)
   })
   if (!conditions.length) return undefined
   return or(...conditions)

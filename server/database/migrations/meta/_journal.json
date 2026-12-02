@@ -1,12 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1796184857107,
-      "tag": "0000_steep_vermin",
+      "version": "7",
+      "when": 1796201117344,
+      "tag": "0000_sour_hellion",
       "breakpoints": true
     }
   ]

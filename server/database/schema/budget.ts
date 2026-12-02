@@ -1,4 +1,4 @@
-import { char, int, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { char, integer, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 import { money } from './columns'
 import { defineTable } from './define-table'
 
@@ -9,7 +9,7 @@ export const billBudgets = defineTable(
   {
     id: char('id', { length: 36 }).primaryKey(),
     billId: char('bill_id', { length: 36 }).notNull(),
-    date: int('date').notNull(),
+    date: integer('date').notNull(),
     totalBudget: money('total_budget'),
     currCost: money('curr_cost')
   },

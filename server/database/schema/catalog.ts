@@ -1,4 +1,4 @@
-import { char, index, int, primaryKey, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { char, index, integer, primaryKey, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 import { flag, money, moneyNullable } from './columns'
 import { defineTable } from './define-table'
 
@@ -56,7 +56,7 @@ export const billOverviewRules = defineTable(
     unitName: varchar('unit_name', { length: 32 }),
     unitPrice: moneyNullable('unit_price').default(0),
     costTypeId: varchar('cost_type_id', { length: 32 }),
-    sort: int('sort').notNull().default(0),
+    sort: integer('sort').notNull().default(0),
     isBuiltin: flag('is_builtin'),
     builtinKey: varchar('builtin_key', { length: 64 })
   }
@@ -70,7 +70,7 @@ export const billOverviewRuleYears = defineTable(
     id: char('id', { length: 36 }).primaryKey(),
     billId: char('bill_id', { length: 36 }).notNull(),
     ruleId: char('rule_id', { length: 36 }).notNull(),
-    year: int('year').notNull(),
+    year: integer('year').notNull(),
     quantity: money('quantity'),
     belongUserId: char('belong_user_id', { length: 36 })
   },

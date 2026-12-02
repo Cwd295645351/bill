@@ -1,17 +1,6 @@
-import { Op } from 'sequelize'
-import { AiCallAudit, Bill, BillUser, User, UserWechat } from '../../database/index'
+import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { aiCallAudits, billUsers, bills, db, userWechats, users } from '../../database/index'
 import type { UserDetailRecentAi, UserDetailResult, UserListInput, UserListItem, UserListResult } from './types'
-
-/** 用户列表和详情读到的账号列 */
-interface UserAccountColumns {
-  id: string
-  username: string
-  nickName: string
-  incomes: number
-  expenses: number
-  isDel: boolean
-  createdAt?: Date | string | null
-}
 
 const pageParams = (page?: number, pageSize?: number) => {
   const p = Math.max(1, Number(page) || 1)
@@ -19,115 +8,114 @@ const pageParams = (page?: number, pageSize?: number) => {
   return { page: p, pageSize: size, offset: (p - 1) * size }
 }
 
+const userColumns = {
+  id: users.id,
+  username: users.username,
+  nickName: users.nickName,
+  incomes: users.incomes,
+  expenses: users.expenses,
+  isDel: users.isDel,
+  createdAt: users.createdAt
+}
+
 /** 用户列表 */
 const listUsers = async (opts: UserListInput): Promise<UserListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
-  const where: Record<string, unknown> = {}
-  if (!opts.includeDeleted) where.isDel = false
+  const filters = []
+  if (!opts.includeDeleted) filters.push(eq(users.isDel, false))
   if (opts.keyword && opts.keyword.trim()) {
     const kw = `%${opts.keyword.trim()}%`
-    Object.assign(where, {
-      [Op.or]: [{ username: { [Op.like]: kw } }, { nickName: { [Op.like]: kw } }]
-    })
+    filters.push(or(like(users.username, kw), like(users.nickName, kw)))
   }
+  const where = and(...filters)
 
-  const { rows, count } = await User.findAndCountAll({
-    where: where as never,
-    attributes: ['id', 'username', 'nickName', 'incomes', 'expenses', 'isDel', 'createdAt'],
-    order: [['createdAt', 'DESC']],
-    limit: pageSize,
-    offset
-  })
+  const [counted] = await db.select({ total: count() }).from(users).where(where)
+  const rows = await db
+    .select(userColumns)
+    .from(users)
+    .where(where)
+    .orderBy(desc(users.createdAt))
+    .limit(pageSize)
+    .offset(offset)
 
-  const ids = rows.map((r: { id: string }) => String(r.id))
-  const [wechatRows, billCounts] = await Promise.all([
-    UserWechat.findAll({ where: { userId: { [Op.in]: ids } }, attributes: ['userId'], raw: true }) as Promise<
-      Array<{ userId: string }>
-    >,
-    BillUser.findAll({
-      where: { userId: { [Op.in]: ids } },
-      attributes: ['userId'],
-      raw: true
-    }) as Promise<Array<{ userId: string }>>
-  ])
-  const wechatSet = new Set(wechatRows.map((w) => w.userId))
+  const ids = rows.map((row) => String(row.id))
+  const [wechatRows, memberships] = ids.length
+    ? await Promise.all([
+        db.select({ userId: userWechats.userId }).from(userWechats).where(inArray(userWechats.userId, ids)),
+        db.select({ userId: billUsers.userId }).from(billUsers).where(inArray(billUsers.userId, ids))
+      ])
+    : [[], []]
+  const wechatSet = new Set(wechatRows.map((row) => row.userId))
   const billCountMap = new Map<string, number>()
-  for (const row of billCounts) {
+  for (const row of memberships) {
     billCountMap.set(row.userId, (billCountMap.get(row.userId) || 0) + 1)
   }
 
-  const list: UserListItem[] = rows.map((r: { get?: (o: { plain: boolean }) => UserAccountColumns }) => {
-    const plain = r.get ? r.get({ plain: true }) : (r as UserAccountColumns)
-    return {
-      id: plain.id,
-      username: plain.username,
-      nickName: plain.nickName,
-      wechatBound: wechatSet.has(String(plain.id)),
-      createdAt: plain.createdAt || null,
-      billCount: billCountMap.get(String(plain.id)) || 0,
-      incomes: Number(plain.incomes) || 0,
-      expenses: Number(plain.expenses) || 0,
-      isDel: !!plain.isDel
-    }
-  })
+  const list: UserListItem[] = rows.map((plain) => ({
+    id: plain.id,
+    username: plain.username,
+    nickName: plain.nickName,
+    wechatBound: wechatSet.has(String(plain.id)),
+    createdAt: plain.createdAt,
+    billCount: billCountMap.get(String(plain.id)) || 0,
+    incomes: Number(plain.incomes) || 0,
+    expenses: Number(plain.expenses) || 0,
+    isDel: !!plain.isDel
+  }))
 
-  return { list, total: count, page, pageSize }
+  return { list, total: Number(counted?.total) || 0, page, pageSize }
 }
 
 /** 用户详情 */
 const getUserDetail = async (id: string): Promise<UserDetailResult | null> => {
-  const user = await User.findByPk(id, {
-    attributes: ['id', 'username', 'nickName', 'incomes', 'expenses', 'isDel', 'createdAt']
-  })
+  const [user] = await db.select(userColumns).from(users).where(eq(users.id, id)).limit(1)
   if (!user) return null
-  const plain = user.get({ plain: true }) as UserAccountColumns
   const [wechat, memberships, recentAi] = await Promise.all([
-    UserWechat.findOne({ where: { userId: id } }),
-    BillUser.findAll({ where: { userId: id }, raw: true }) as Promise<Array<{ billId: string }>>,
-    AiCallAudit.findAll({
-      where: { userId: id },
-      order: [['createdAt', 'DESC']],
-      limit: 20,
-      raw: true
-    })
+    db.select({ id: userWechats.id }).from(userWechats).where(eq(userWechats.userId, id)).limit(1),
+    db.select({ billId: billUsers.billId }).from(billUsers).where(eq(billUsers.userId, id)),
+    db
+      .select()
+      .from(aiCallAudits)
+      .where(eq(aiCallAudits.userId, id))
+      .orderBy(desc(aiCallAudits.createdAt))
+      .limit(20)
   ])
-  const billIds = memberships.map((m) => m.billId)
-  const bills = billIds.length
-    ? ((await Bill.findAll({
-        where: { id: { [Op.in]: billIds } },
-        attributes: ['id', 'name', 'creator'],
-        raw: true
-      })) as Array<{ id: string; name: string; creator: string }>)
+  const billIds = memberships.map((item) => item.billId)
+  const billRows = billIds.length
+    ? await db
+        .select({ id: bills.id, name: bills.name, creator: bills.creator })
+        .from(bills)
+        .where(inArray(bills.id, billIds))
     : []
 
   return {
-    id: plain.id,
-    username: plain.username,
-    nickName: plain.nickName,
-    wechatBound: !!wechat,
-    createdAt: plain.createdAt || null,
-    billCount: bills.length,
-    incomes: Number(plain.incomes) || 0,
-    expenses: Number(plain.expenses) || 0,
-    isDel: !!plain.isDel,
-    bills: bills.map((b) => ({
-      id: b.id,
-      name: b.name,
-      isCreator: String(b.creator) === String(id)
+    id: user.id,
+    username: user.username,
+    nickName: user.nickName,
+    wechatBound: wechat.length > 0,
+    createdAt: user.createdAt,
+    billCount: billRows.length,
+    incomes: Number(user.incomes) || 0,
+    expenses: Number(user.expenses) || 0,
+    isDel: !!user.isDel,
+    bills: billRows.map((bill) => ({
+      id: bill.id,
+      name: bill.name,
+      isCreator: String(bill.creator) === String(id)
     })),
-    recentAi: (recentAi as UserDetailRecentAi[]).map((a) => ({
-      id: a.id,
-      createdAt: a.createdAt,
-      billId: a.billId,
-      capability: a.capability,
-      outcome: a.outcome,
-      errorCategory: a.errorCategory,
-      durationMs: a.durationMs,
-      promptTokens: a.promptTokens,
-      completionTokens: a.completionTokens,
-      totalTokens: a.totalTokens,
-      dailyCount: a.dailyCount,
-      upstreamRequested: a.upstreamRequested
+    recentAi: recentAi.map((item): UserDetailRecentAi => ({
+      id: item.id,
+      createdAt: item.createdAt,
+      billId: item.billId,
+      capability: item.capability,
+      outcome: item.outcome,
+      errorCategory: item.errorCategory,
+      durationMs: item.durationMs,
+      promptTokens: item.promptTokens,
+      completionTokens: item.completionTokens,
+      totalTokens: item.totalTokens,
+      dailyCount: item.dailyCount,
+      upstreamRequested: item.upstreamRequested
     }))
   }
 }

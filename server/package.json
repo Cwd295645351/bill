@@ -9,13 +9,15 @@
     "start": "node dist/bin/www.js",
     "prd": "cross-env NODE_ENV=production pm2 start pm2.conf.json",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "db:init": "node -e \"require('./dist/database/index').connectDB().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})\""
+    "db:init": "node -e \"require('./dist/database/index').connectDB().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})\"",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "ali-oss": "^6.23.0",
     "dayjs": "^1.11.5",
     "debug": "^4.1.1",
     "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.45.4",
     "jsonwebtoken": "^8.5.1",
     "jsrsasign": "^10.8.6",
     "koa": "^2.7.0",
@@ -33,12 +35,13 @@
     "mysql2": "^3.11.0",
     "node-xlsx": "^0.21.0",
     "pm2": "^4.5.1",
-    "sequelize": "^6.37.3",
     "uuid": "^9.0.1",
     "xss": "^1.0.14"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   },
   "devDependencies": {
     "@types/debug": "^4.1.13",
@@ -47,6 +50,7 @@
     "@types/koa-router": "^7.4.9",
     "@types/node": "^26.6.5",
     "cross-env": "^7.0.3",
+    "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "5"
   }

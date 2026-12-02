@@ -1,29 +1,7 @@
-import type { Sequelize } from 'sequelize'
-import type { AnyModel } from '../types/model'
+import { eq } from 'drizzle-orm'
+import { billBudgetDetails, billBudgets, db, transactions, users } from './index'
 import { yearFromTimestamp } from '../utils/dateUtil'
 import { countsAsExpense } from '../modules/budget/spend'
-
-type MoneyRow = {
-  id?: string | null
-  userId?: string | null
-  billId?: string | null
-  type?: number | string | null
-  money?: number | string | null
-  date?: number | string | null
-  costTypeId?: string | null
-  reimbursement?: number | string | null
-}
-
-type BudgetRow = { id?: string; billId?: string; date?: number | string | null }
-type DetailRow = { id?: string; budgetId?: string; costTypeId?: string | null }
-
-type TotalModels = {
-  sequelize: Sequelize
-  User: AnyModel
-  Transaction: AnyModel
-  BillBudget: AnyModel
-  BillBudgetDetail: AnyModel
-}
 
 const round2 = (value: number) => Number(value.toFixed(2))
 
@@ -32,15 +10,23 @@ const add = (bag: Map<string, number>, key: string, money: number) => {
 }
 
 /**
- * 按现行规则重算用户累计和预算已用。
- * 只统计未删除流水：收入进累计收入，未报销支出进累计支出、年度已用和分类已用。
+ * 每次启动按未删除流水重算累计收入、累计支出和预算已用。
+ * 不改预算总额，不增删预算行。口径与「是否计入支出」一致。
  */
-export async function rebuildLedgerTotals(models: TotalModels) {
-  const rows = (await models.Transaction.findAll({
-    where: { isDel: false },
-    attributes: ['userId', 'billId', 'type', 'money', 'date', 'costTypeId', 'reimbursement'],
-    raw: true
-  })) as MoneyRow[]
+export async function rebuildLedgerTotals() {
+  const rows = await db
+    .select({
+      userId: transactions.userId,
+      billId: transactions.billId,
+      type: transactions.type,
+      money: transactions.money,
+      date: transactions.date,
+      costTypeId: transactions.costTypeId,
+      reimbursement: transactions.reimbursement
+    })
+    .from(transactions)
+    .where(eq(transactions.isDel, false))
+
   const expenses = new Map<string, number>()
   const incomes = new Map<string, number>()
   const yearCost = new Map<string, number>()
@@ -56,7 +42,7 @@ export async function rebuildLedgerTotals(models: TotalModels) {
     if (!countsAsExpense(row.type, row.reimbursement)) continue
     if (userId) add(expenses, userId, money)
     const billId = String(row.billId || '')
-    const year = yearFromTimestamp(row.date as number)
+    const year = yearFromTimestamp(row.date)
     if (!billId || !Number.isFinite(year)) continue
     const yearKey = `${billId}:${year}`
     add(yearCost, yearKey, money)
@@ -64,41 +50,29 @@ export async function rebuildLedgerTotals(models: TotalModels) {
     if (costTypeId) add(typeCost, `${yearKey}:${costTypeId}`, money)
   }
 
-  const tx = await models.sequelize.transaction()
-  try {
-    const users = (await models.User.findAll({ attributes: ['id'], raw: true, transaction: tx })) as MoneyRow[]
-    for (const user of users) {
-      const id = String(user.id || '')
-      if (!id) continue
-      await models.User.update(
-        { expenses: round2(expenses.get(id) || 0), incomes: round2(incomes.get(id) || 0) },
-        { where: { id }, transaction: tx }
-      )
+  await db.transaction(async (tx) => {
+    const userRows = await tx.select({ id: users.id }).from(users)
+    for (const user of userRows) {
+      await tx
+        .update(users)
+        .set({ expenses: round2(expenses.get(user.id) || 0), incomes: round2(incomes.get(user.id) || 0) })
+        .where(eq(users.id, user.id))
     }
-    const budgets = (await models.BillBudget.findAll({ transaction: tx, raw: true })) as BudgetRow[]
+    const budgets = await tx.select().from(billBudgets)
     for (const budget of budgets) {
-      const id = String(budget.id || '')
-      const yearKey = `${String(budget.billId || '')}:${Number(budget.date)}`
-      await models.BillBudget.update(
-        { currCost: round2(yearCost.get(yearKey) || 0) },
-        { where: { id }, transaction: tx }
-      )
-      const details = (await models.BillBudgetDetail.findAll({
-        where: { budgetId: id },
-        transaction: tx,
-        raw: true
-      })) as DetailRow[]
+      const yearKey = `${budget.billId}:${Number(budget.date)}`
+      await tx
+        .update(billBudgets)
+        .set({ currCost: round2(yearCost.get(yearKey) || 0) })
+        .where(eq(billBudgets.id, budget.id))
+      const details = await tx
+        .select()
+        .from(billBudgetDetails)
+        .where(eq(billBudgetDetails.budgetId, budget.id))
       for (const detail of details) {
         const cost = typeCost.get(`${yearKey}:${String(detail.costTypeId || '')}`) || 0
-        await models.BillBudgetDetail.update(
-          { cost: round2(cost) },
-          { where: { id: detail.id }, transaction: tx }
-        )
+        await tx.update(billBudgetDetails).set({ cost: round2(cost) }).where(eq(billBudgetDetails.id, detail.id))
       }
     }
-    await tx.commit()
-  } catch (error) {
-    await tx.rollback()
-    throw error
-  }
+  })
 }

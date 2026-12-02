@@ -1,4 +1,3 @@
-import type { WhereBag } from '../../types/domain'
 import type { TransactionBelongWrite } from './types'
 /**
  * 记账归属人名单的存取、校验与筛选。
@@ -6,13 +5,12 @@ import type { TransactionBelongWrite } from './types'
  * 「全部」存 '' / '全部'，单人存 id / 名字，多人存按 bill_users.id 升序的逗号拼接 id 和「、」拼接名字。
  * 接口上统一用 belongUserIds: string[]。
  */
-import { Op } from 'sequelize'
-
+import { asc, eq, or, sql, type SQL } from 'drizzle-orm'
 import { createRequire } from 'module'
 
 /** 延迟加载数据库模块：纯计算的 overviewSettlement 也引用本文件，不能因此连库 */
 const loadDatabase = createRequire(__filename)
-const db = () => loadDatabase('../../database')
+const database = () => loadDatabase('../../database') as typeof import('../../database')
 
 const BELONG_ID_SEPARATOR = ','
 const BELONG_NAME_SEPARATOR = '、'
@@ -48,8 +46,14 @@ const splitBelongIds = (belongUserId: string | null | undefined) => (isPublicBel
  * @returns {Promise<Array<{userId: string, userName: string}>>}
  */
 const loadOrderedMembers = async (billId: string | null | undefined): Promise<BillMember[]> => {
-  const rows = await db().BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] })
-  return rows.map((row: BillMember) => ({ userId: row.userId, userName: row.userName }))
+  if (!billId) return []
+  const { db, billUsers } = database()
+  const rows = await db
+    .select({ userId: billUsers.userId, userName: billUsers.userName })
+    .from(billUsers)
+    .where(eq(billUsers.billId, billId))
+    .orderBy(asc(billUsers.id))
+  return rows.map((row) => ({ userId: row.userId, userName: row.userName }))
 }
 
 /**
@@ -87,20 +91,22 @@ const resolveBelongUsers = (
 /**
  * 按归属人筛选的条件。成员 id 用 FIND_IN_SET 匹配，单人和多人都能命中；'' 表示归属「全部」的记账。
  * @param {string[]|undefined} belongUserIds 空或缺省表示不限归属人
- * @returns {object|null} 不限归属人时返回 null
+ * @returns 不限归属人时返回空
  */
-const buildBelongWhere = (belongUserIds: string[] | null | undefined) => {
-  if (!Array.isArray(belongUserIds) || !belongUserIds.length) return null
-  const { sequelize } = db()
-  const conditions: WhereBag[] = []
+const buildBelongWhere = (belongUserIds: string[] | null | undefined): SQL | undefined => {
+  if (!Array.isArray(belongUserIds) || !belongUserIds.length) return undefined
+  const { transactions } = database()
+  const conditions: SQL[] = []
   belongUserIds.forEach((id) => {
     if (id === '' || id == null) {
-      conditions.push({ belongUserId: '' })
-    } else {
-      conditions.push(sequelize.where(sequelize.fn('FIND_IN_SET', String(id), sequelize.col('belong_user_id')), Op.gt, 0))
+      const empty = eq(transactions.belongUserId, '')
+      if (empty) conditions.push(empty)
+      return
     }
+    conditions.push(sql`FIND_IN_SET(${String(id)}, ${transactions.belongUserId}) > 0`)
   })
-  return { [Op.or]: conditions }
+  if (!conditions.length) return undefined
+  return or(...conditions)
 }
 
 /**

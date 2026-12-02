@@ -1,15 +1,6 @@
-import { Op } from 'sequelize'
-import { Bill, BillUser, Transaction, User, sequelize } from '../../database/index'
+import { and, count, desc, eq, inArray, like, sql } from 'drizzle-orm'
+import { billUsers, bills, db, transactions, users } from '../../database/index'
 import type { BillDetailResult, BillListInput, BillListItem, BillListResult } from './types'
-
-/** 账本列表和详情读到的账本列 */
-interface BillAccountColumns {
-  id: string
-  name: string
-  creator: string
-  isDel: boolean
-  createdAt?: Date | string | null
-}
 
 const pageParams = (page?: number, pageSize?: number) => {
   const p = Math.max(1, Number(page) || 1)
@@ -17,68 +8,86 @@ const pageParams = (page?: number, pageSize?: number) => {
   return { page: p, pageSize: size, offset: (p - 1) * size }
 }
 
+const billColumns = {
+  id: bills.id,
+  name: bills.name,
+  creator: bills.creator,
+  isDel: bills.isDel,
+  createdAt: bills.createdAt
+}
+
+/** 按账本和收支方向汇总未删除流水 */
+const summarizeTransactions = (
+  rows: Array<{ billId?: string; type: number; cnt: unknown; sum: unknown }>
+) => {
+  const moneyMap = new Map<string, { transactionCount: number; expenseSum: number; incomeSum: number }>()
+  for (const row of rows) {
+    const key = row.billId || ''
+    const cur = moneyMap.get(key) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
+    const cnt = Number(row.cnt) || 0
+    const sum = Number(row.sum) || 0
+    cur.transactionCount += cnt
+    if (Number(row.type) === 1) cur.expenseSum += sum
+    else cur.incomeSum += sum
+    moneyMap.set(key, cur)
+  }
+  return moneyMap
+}
+
 /** 账本列表 */
 const listBills = async (opts: BillListInput): Promise<BillListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
-  const where: Record<string, unknown> = {}
-  if (!opts.includeDeleted) where.isDel = false
+  const filters = []
+  if (!opts.includeDeleted) filters.push(eq(bills.isDel, false))
   if (opts.keyword && opts.keyword.trim()) {
-    where.name = { [Op.like]: `%${opts.keyword.trim()}%` }
+    filters.push(like(bills.name, `%${opts.keyword.trim()}%`))
   }
+  const where = and(...filters)
 
-  const { rows, count } = await Bill.findAndCountAll({
-    where,
-    attributes: ['id', 'name', 'creator', 'isDel', 'createdAt'],
-    order: [['createdAt', 'DESC']],
-    limit: pageSize,
-    offset
-  })
+  const [counted] = await db.select({ total: count() }).from(bills).where(where)
+  const rows = await db
+    .select(billColumns)
+    .from(bills)
+    .where(where)
+    .orderBy(desc(bills.createdAt))
+    .limit(pageSize)
+    .offset(offset)
 
-  const billIds = rows.map((r: { id: string }) => String(r.id))
-  const creatorIds = [...new Set(rows.map((r: { creator: string }) => String(r.creator)))]
+  const billIds = rows.map((row) => String(row.id))
+  const creatorIds = [...new Set(rows.map((row) => String(row.creator)))]
 
   const [memberRows, txRows, creators] = await Promise.all([
-    BillUser.findAll({
-      where: { billId: { [Op.in]: billIds } },
-      attributes: ['billId'],
-      raw: true
-    }) as Promise<Array<{ billId: string }>>,
-    Transaction.findAll({
-      where: { billId: { [Op.in]: billIds }, isDel: false },
-      attributes: [
-        'billId',
-        'type',
-        [sequelize.fn('COUNT', sequelize.col('id')), 'cnt'],
-        [sequelize.fn('SUM', sequelize.col('money')), 'sum']
-      ],
-      group: ['billId', 'type'],
-      raw: true
-    }) as Promise<Array<{ billId: string; type: number; cnt: string | number; sum: string | number }>>,
-    User.findAll({
-      where: { id: { [Op.in]: creatorIds } },
-      attributes: ['id', 'username', 'nickName'],
-      raw: true
-    }) as Promise<Array<{ id: string; username: string; nickName: string }>>
+    billIds.length
+      ? db.select({ billId: billUsers.billId }).from(billUsers).where(inArray(billUsers.billId, billIds))
+      : Promise.resolve([]),
+    billIds.length
+      ? db
+          .select({
+            billId: transactions.billId,
+            type: transactions.type,
+            cnt: count(),
+            sum: sql<string | number | null>`SUM(${transactions.money})`
+          })
+          .from(transactions)
+          .where(and(inArray(transactions.billId, billIds), eq(transactions.isDel, false)))
+          .groupBy(transactions.billId, transactions.type)
+      : Promise.resolve([]),
+    creatorIds.length
+      ? db
+          .select({ id: users.id, username: users.username, nickName: users.nickName })
+          .from(users)
+          .where(inArray(users.id, creatorIds))
+      : Promise.resolve([])
   ])
 
   const memberCountMap = new Map<string, number>()
   for (const row of memberRows) {
     memberCountMap.set(row.billId, (memberCountMap.get(row.billId) || 0) + 1)
   }
-  const moneyMap = new Map<string, { transactionCount: number; expenseSum: number; incomeSum: number }>()
-  for (const row of txRows) {
-    const cur = moneyMap.get(row.billId) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
-    const cnt = Number(row.cnt) || 0
-    const sum = Number(row.sum) || 0
-    cur.transactionCount += cnt
-    if (Number(row.type) === 1) cur.expenseSum += sum
-    else cur.incomeSum += sum
-    moneyMap.set(row.billId, cur)
-  }
-  const creatorMap = new Map(creators.map((c) => [c.id, c]))
+  const moneyMap = summarizeTransactions(txRows)
+  const creatorMap = new Map(creators.map((creator) => [creator.id, creator]))
 
-  const list: BillListItem[] = rows.map((r: { get?: (o: { plain: boolean }) => BillAccountColumns }) => {
-    const plain = r.get ? r.get({ plain: true }) : (r as BillAccountColumns)
+  const list: BillListItem[] = rows.map((plain) => {
     const creator = creatorMap.get(String(plain.creator))
     const money = moneyMap.get(String(plain.id)) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
     return {
@@ -90,67 +99,55 @@ const listBills = async (opts: BillListInput): Promise<BillListResult> => {
       transactionCount: money.transactionCount,
       expenseSum: money.expenseSum,
       incomeSum: money.incomeSum,
-      createdAt: plain.createdAt || null,
+      createdAt: plain.createdAt,
       isDel: !!plain.isDel
     }
   })
 
-  return { list, total: count, page, pageSize }
+  return { list, total: Number(counted?.total) || 0, page, pageSize }
 }
 
 /** 账本详情 */
 const getBillDetail = async (id: string): Promise<BillDetailResult | null> => {
-  const bill = await Bill.findByPk(id, {
-    attributes: ['id', 'name', 'creator', 'isDel', 'createdAt']
-  })
+  const [bill] = await db.select(billColumns).from(bills).where(eq(bills.id, id)).limit(1)
   if (!bill) return null
-  const plain = bill.get({ plain: true }) as BillAccountColumns
-  const [members, creator, txAgg] = await Promise.all([
-    BillUser.findAll({
-      where: { billId: id },
-      attributes: ['userId', 'userName'],
-      raw: true
-    }) as Promise<Array<{ userId: string; userName: string }>>,
-    User.findByPk(String(plain.creator), { attributes: ['id', 'username', 'nickName'], raw: true }) as Promise<{
-      id: string
-      username: string
-      nickName: string
-    } | null>,
-    Transaction.findAll({
-      where: { billId: id, isDel: false },
-      attributes: [
-        'type',
-        [sequelize.fn('COUNT', sequelize.col('id')), 'cnt'],
-        [sequelize.fn('SUM', sequelize.col('money')), 'sum']
-      ],
-      group: ['type'],
-      raw: true
-    }) as Promise<Array<{ type: number; cnt: string | number; sum: string | number }>>
+  const [members, creatorRows, txAgg] = await Promise.all([
+    db
+      .select({ userId: billUsers.userId, userName: billUsers.userName })
+      .from(billUsers)
+      .where(eq(billUsers.billId, id)),
+    db
+      .select({ id: users.id, username: users.username, nickName: users.nickName })
+      .from(users)
+      .where(eq(users.id, String(bill.creator)))
+      .limit(1),
+    db
+      .select({
+        type: transactions.type,
+        cnt: count(),
+        sum: sql<string | number | null>`SUM(${transactions.money})`
+      })
+      .from(transactions)
+      .where(and(eq(transactions.billId, id), eq(transactions.isDel, false)))
+      .groupBy(transactions.type)
   ])
 
-  let transactionCount = 0
-  let expenseSum = 0
-  let incomeSum = 0
-  for (const row of txAgg) {
-    const cnt = Number(row.cnt) || 0
-    const sum = Number(row.sum) || 0
-    transactionCount += cnt
-    if (Number(row.type) === 1) expenseSum += sum
-    else incomeSum += sum
-  }
+  const moneyMap = summarizeTransactions(txAgg.map((row) => ({ ...row, billId: id })))
+  const money = moneyMap.get(id) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
+  const creator = creatorRows[0]
 
   return {
-    id: plain.id,
-    name: plain.name,
-    creatorId: plain.creator,
+    id: bill.id,
+    name: bill.name,
+    creatorId: bill.creator,
     creatorName: creator?.nickName || creator?.username || '',
     memberCount: members.length,
-    transactionCount,
-    expenseSum,
-    incomeSum,
-    createdAt: plain.createdAt || null,
-    isDel: !!plain.isDel,
-    members: members.map((m) => ({ userId: m.userId, userName: m.userName }))
+    transactionCount: money.transactionCount,
+    expenseSum: money.expenseSum,
+    incomeSum: money.incomeSum,
+    createdAt: bill.createdAt,
+    isDel: !!bill.isDel,
+    members: members.map((member) => ({ userId: member.userId, userName: member.userName }))
   }
 }
 

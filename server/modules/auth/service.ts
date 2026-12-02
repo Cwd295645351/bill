@@ -1,23 +1,55 @@
+import { randomUUID } from 'crypto'
+import { and, eq } from 'drizzle-orm'
 import type { UploadFile } from '../../types/domain'
 import type { UserRecord } from '../../types/entities'
 import type { ViewOrigin } from '../../http/view-origin'
 import type { ChangePasswordResult, ClientUser, LoginConfigResult, RegisterResult } from './types'
 import { KEYUTIL, KJUR, b64tohex } from 'jsrsasign'
 import { xssData } from '../../utils/xss'
-import { BillUser, Encryption, Member, User, UserWechat, sequelize } from '../../database/index'
-import { generateRsaKeyPair, ensureEncryptionKey, type EncryptionStore } from '../../database/ensureEncryption'
+import { billUsers, db, encryptions, members, userWechats, users } from '../../database/index'
+import { generateRsaKeyPair, ensureEncryptionKey } from '../../database/ensureEncryption'
 import { code2session } from '../../utils/wechat'
 import { createBindTicket, peekBindTicket, consumeBindTicket } from '../../utils/redis'
 
 import { genPassword } from '../../utils/cryp'
 import { resolveAvatarUrl, uploadAvatar as saveAvatarToOss } from './avatar-service'
 
-const USER_ATTRS = ['id', 'nickName', 'avatarUrl', 'incomes', 'expenses']
+/** 沿错误本身或 cause 识别 MySQL 重复键 */
+const isDuplicateKey = (err: unknown) => {
+  const seen = new Set<unknown>()
+  let current: unknown = err
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current)
+    const errno = (current as { errno?: unknown }).errno
+    if (errno === 1062 || errno === '1062') return true
+    current = (current as { cause?: unknown }).cause
+  }
+  return false
+}
+
+const readPrivateKey = async () => {
+  const rows = await db.select({ privateKey: encryptions.privateKey }).from(encryptions).limit(1)
+  return rows[0]?.privateKey || ''
+}
+
+const readUsername = async (userId: string) => {
+  const rows = await db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1)
+  return rows[0]?.username
+}
+
+const findWechatByOpenid = async (openid: string) => {
+  const rows = await db
+    .select({ userId: userWechats.userId })
+    .from(userWechats)
+    .where(eq(userWechats.openid, openid))
+    .limit(1)
+  return rows[0] ?? null
+}
 
 // 获取登录配置（表为空时自动生成密钥，避免全新部署无法登录）
 const getLoginConfig = async (): Promise<[string | null, LoginConfigResult | null]> => {
   try {
-    const res = await ensureEncryptionKey(Encryption as unknown as EncryptionStore)
+    const res = await ensureEncryptionKey()
     return [null, res as LoginConfigResult | null]
   } catch (err: unknown) {
     console.error(err)
@@ -30,8 +62,8 @@ const checkAdminAccess = async (userId: string | null | undefined) => {
   const adminUsername = process.env.ADMIN_USERNAME
   if (!adminUsername) return '未配置管理员'
   if (!userId) return '请先登录'
-  const user = await User.findByPk(userId, { attributes: ['username'] })
-  if (!user || user.username !== adminUsername) return '非管理员没有权限'
+  const username = await readUsername(userId)
+  if (!username || username !== adminUsername) return '非管理员没有权限'
   return null
 }
 
@@ -46,8 +78,8 @@ const assertAdmin = async (userId: string | null | undefined) => {
   const adminUsername = process.env.ADMIN_USERNAME
   if (!adminUsername) return '未配置管理员，拒绝更新密钥'
   if (!userId) return '请先登录'
-  const user = await User.findByPk(userId, { attributes: ['username'] })
-  if (!user || user.username !== adminUsername) return '非管理员没有权限生成密钥'
+  const username = await readUsername(userId)
+  if (!username || username !== adminUsername) return '非管理员没有权限生成密钥'
   return null
 }
 
@@ -55,11 +87,12 @@ const assertAdmin = async (userId: string | null | undefined) => {
 const updateEncryptionKey = async () => {
   const { publicKey, privateKey } = generateRsaKeyPair()
   try {
-    const exist = await Encryption.findOne()
+    const rows = await db.select({ id: encryptions.id }).from(encryptions).limit(1)
+    const exist = rows[0]
     if (exist) {
-      await Encryption.update({ publicKey, privateKey }, { where: { id: exist.id } })
+      await db.update(encryptions).set({ publicKey, privateKey }).where(eq(encryptions.id, exist.id))
     } else {
-      await Encryption.create({ publicKey, privateKey })
+      await db.insert(encryptions).values({ id: randomUUID(), publicKey, privateKey })
     }
     return [null, true]
   } catch (err: unknown) {
@@ -71,20 +104,28 @@ const updateEncryptionKey = async () => {
 /** RSA 解密登录密码并校验账号，供密码登录与微信绑定共用 */
 const verifyPassword = async (username: string, password: string): Promise<[string | null, UserRecord | null]> => {
   try {
-    const keys = await Encryption.findAll({ attributes: ['privateKey'], limit: 1 })
-    if (!keys.length || !keys[0]?.privateKey) {
+    const privateKeyPem = await readPrivateKey()
+    if (!privateKeyPem) {
       return ['登录密钥未初始化，请联系管理员', null]
     }
     // Node.js 22+ 已禁用 crypto.privateDecrypt 的 RSA_PKCS1_PADDING，改用 jsrsasign 与前端保持一致
-    const privateKey = KEYUTIL.getKey(keys[0].privateKey)
+    const privateKey = KEYUTIL.getKey(privateKeyPem)
     const decryptoPassword = KJUR.crypto.Cipher.decrypt(b64tohex(String(password)), privateKey, 'RSA')
     username = xssData(username)
     const hashedPassword = xssData(genPassword(decryptoPassword))
-    const res = await User.findOne({
-      where: { username, password: hashedPassword },
-      attributes: USER_ATTRS
-    })
-    if (res) return [null, res]
+    const rows = await db
+      .select({
+        id: users.id,
+        nickName: users.nickName,
+        avatarUrl: users.avatarUrl,
+        incomes: users.incomes,
+        expenses: users.expenses
+      })
+      .from(users)
+      .where(and(eq(users.username, username), eq(users.password, hashedPassword)))
+      .limit(1)
+    const res = rows[0]
+    if (res) return [null, res as UserRecord]
     return ['账号密码不匹配', null]
   } catch (err: unknown) {
     console.error(err)
@@ -96,7 +137,20 @@ const login = async (username: string, password: string): Promise<[string | null
   verifyPassword(username, password)
 
 const findUserById = async (userId: string | null | undefined): Promise<UserRecord | null> => {
-  return User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
+  if (!userId) return null
+  const rows = await db
+    .select({
+      id: users.id,
+      nickName: users.nickName,
+      avatarUrl: users.avatarUrl,
+      incomes: users.incomes,
+      expenses: users.expenses
+    })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.isDel, false)))
+    .limit(1)
+  const row = rows[0]
+  return row ? (row as UserRecord) : null
 }
 
 /** 小程序静默登录：已绑定直接返回用户，未绑定返回一次性 bindTicket */
@@ -105,7 +159,7 @@ const wxLogin = async (
 ): Promise<[string | null, { needBind: true; bindTicket: string } | { needBind: false; user: UserRecord } | null]> => {
   const [err, session] = await code2session(code)
   if (err || !session) return [err || '微信登录失败', null]
-  const bind = await UserWechat.findOne({ where: { openid: session.openid } })
+  const bind = await findWechatByOpenid(session.openid)
   if (!bind) {
     const bindTicket = await createBindTicket(session.openid)
     return [null, { needBind: true, bindTicket }]
@@ -113,6 +167,22 @@ const wxLogin = async (
   const user = await findUserById(bind.userId)
   if (!user) return ['绑定的账号不存在', null]
   return [null, { needBind: false, user }]
+}
+
+/** 写入微信绑定。重复键（errno 1062）与其他失败都沿用原来的说明 */
+const bindWechat = async (userId: string, openid: string) => {
+  await db.insert(userWechats).values({
+    id: randomUUID(),
+    userId,
+    openid,
+    unionid: '',
+    createdAt: Date.now()
+  })
+}
+
+const recoverWechatBind = async (openid: string, userId: string) => {
+  const again = await findWechatByOpenid(openid)
+  return Boolean(again && again.userId === userId)
 }
 
 /**
@@ -131,7 +201,7 @@ const wxBind = async ({
   const pendingOpenid = await peekBindTicket(bindTicket || '')
   if (!pendingOpenid) return ['绑定凭证无效或已过期，请重新进入小程序', null]
 
-  const existed = await UserWechat.findOne({ where: { openid: pendingOpenid } })
+  const existed = await findWechatByOpenid(pendingOpenid)
   if (existed) {
     const boundUser = await findUserById(existed.userId)
     if (!boundUser) return ['绑定的账号不存在', null]
@@ -145,18 +215,22 @@ const wxBind = async ({
   // 校验失败已返回；成功时第二条一定是用户
   const account = user!
 
-  const byUser = await UserWechat.findOne({ where: { userId: account.id } })
-  if (byUser) return ['该账号已绑定其他微信，请联系管理员', null]
+  const byUser = await db
+    .select({ userId: userWechats.userId })
+    .from(userWechats)
+    .where(eq(userWechats.userId, account.id))
+    .limit(1)
+  if (byUser[0]) return ['该账号已绑定其他微信，请联系管理员', null]
 
   const openid = await consumeBindTicket(bindTicket || '')
   if (!openid) return ['绑定凭证无效或已过期，请重新进入小程序', null]
 
   try {
-    await UserWechat.create({ userId: account.id, openid, unionid: '' })
+    await bindWechat(account.id, openid)
   } catch (e: unknown) {
     console.error(e)
-    const again = await UserWechat.findOne({ where: { openid } })
-    if (again && again.userId === account.id) return [null, account]
+    if (await recoverWechatBind(openid, account.id)) return [null, account]
+    if (isDuplicateKey(e)) return ['该账号已绑定其他微信，请联系管理员', null]
     return ['该账号已绑定其他微信，请联系管理员', null]
   }
   return [null, account]
@@ -169,11 +243,11 @@ const register = async (
   nickName: string
 ): Promise<[string | null, RegisterResult | null]> => {
   try {
-    const keys = await Encryption.findAll({ attributes: ['privateKey'], limit: 1 })
-    if (!keys.length || !keys[0]?.privateKey) {
+    const privateKeyPem = await readPrivateKey()
+    if (!privateKeyPem) {
       return ['登录密钥未初始化，请联系管理员', null]
     }
-    const privateKey = KEYUTIL.getKey(keys[0].privateKey)
+    const privateKey = KEYUTIL.getKey(privateKeyPem)
     const decryptoPassword = KJUR.crypto.Cipher.decrypt(b64tohex(String(password)), privateKey, 'RSA')
 
     username = xssData(username)
@@ -194,19 +268,21 @@ const register = async (
     }
 
     // 检查用户名是否已存在
-    const exist = await User.findOne({ where: { username } })
-    if (exist) {
+    const existed = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1)
+    if (existed[0]) {
       return ['用户名已存在', null]
     }
 
     const hashedPassword = xssData(genPassword(decryptoPassword))
-    const res = await User.create({
+    const id = randomUUID()
+    await db.insert(users).values({
+      id,
       username,
       password: hashedPassword,
       nickName,
-      createdAt: new Date()
+      createdAt: Date.now()
     })
-    return [null, { id: res.id, username: res.username, nickName: res.nickName }]
+    return [null, { id, username, nickName }]
   } catch (err: unknown) {
     console.error(err)
     return [(err instanceof Error ? err.message : '') || '注册失败', null]
@@ -237,7 +313,7 @@ const wxRegister = async ({
     return { status: 'error', message: '绑定凭证无效或已过期，请重新进入小程序' }
   }
 
-  const existed = await UserWechat.findOne({ where: { openid: pendingOpenid } })
+  const existed = await findWechatByOpenid(pendingOpenid)
   if (existed) {
     return { status: 'error', message: '当前微信已绑定账号，请直接进入或重新打开小程序' }
   }
@@ -263,43 +339,42 @@ const wxRegister = async ({
   }
 
   try {
-    await UserWechat.create({ userId: user.id, openid, unionid: '' })
+    await bindWechat(user.id, openid)
   } catch (e: unknown) {
     console.error(e)
-    const again = await UserWechat.findOne({ where: { openid } })
-    if (again && again.userId === user.id) {
+    if (await recoverWechatBind(openid, user.id)) {
       return { status: 'ok', user }
+    }
+    if (isDuplicateKey(e)) {
+      return { status: 'createdNeedBind', message: needBindMsg, username: created.username }
     }
     return { status: 'createdNeedBind', message: needBindMsg, username: created.username }
   }
   return { status: 'ok', user }
 }
 
-
-
 /** 将登录用户转为客户端对象，头像换成可访问地址，不含口令 */
 function toClientUser(user: UserRecord, origin?: ViewOrigin | null): ClientUser
 function toClientUser(user: UserRecord | null | undefined, origin?: ViewOrigin | null): ClientUser | null
 function toClientUser(user: UserRecord | null | undefined, origin?: ViewOrigin | null): ClientUser | null {
   if (!user) return null
-  const plain = typeof user.toJSON === 'function' ? user.toJSON() : { ...user }
-  const id = String(plain.id || '')
-  const avatarUrl = resolveAvatarUrl(plain.avatarUrl, id, origin)
+  const id = String(user.id || '')
+  const avatarUrl = resolveAvatarUrl(user.avatarUrl, id, origin)
   return {
-    id: plain.id,
-    nickName: plain.nickName,
+    id: user.id,
+    nickName: user.nickName,
     avatarUrl,
-    incomes: plain.incomes,
-    expenses: plain.expenses
+    incomes: user.incomes,
+    expenses: user.expenses
   }
 }
 
 const decryptPasswordCipher = async (cipherText: string) => {
-  const keys = await Encryption.findAll({ attributes: ['privateKey'], limit: 1 })
-  if (!keys.length || !keys[0]?.privateKey) {
+  const privateKeyPem = await readPrivateKey()
+  if (!privateKeyPem) {
     throw new Error('登录密钥未初始化，请联系管理员')
   }
-  const privateKey = KEYUTIL.getKey(keys[0].privateKey)
+  const privateKey = KEYUTIL.getKey(privateKeyPem)
   return KJUR.crypto.Cipher.decrypt(b64tohex(String(cipherText)), privateKey, 'RSA')
 }
 
@@ -325,17 +400,19 @@ const changePassword = async (
     if (strengthErr) return [strengthErr, null]
     if (oldPlain === newPlain) return ['新密码不能与旧密码相同', null]
 
-    const user = await User.findOne({
-      where: { id: userId, isDel: false },
-      attributes: ['id', 'password']
-    })
+    const rows = await db
+      .select({ id: users.id, password: users.password })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.isDel, false)))
+      .limit(1)
+    const user = rows[0]
     if (!user) return ['用户不存在', null]
 
     const oldHash = xssData(genPassword(oldPlain))
     if (String(user.password) !== oldHash) return ['旧密码不正确', null]
 
     const newHash = xssData(genPassword(newPlain))
-    await User.update({ password: newHash }, { where: { id: userId, isDel: false } })
+    await db.update(users).set({ password: newHash }).where(and(eq(users.id, userId), eq(users.isDel, false)))
     return [null, { requireRelogin: true }]
   } catch (err: unknown) {
     console.error(err)
@@ -352,7 +429,7 @@ const updateAvatar = async (
   if (!userId) return ['请先登录', null]
   const [err] = await saveAvatarToOss({ file, userId })
   if (err) return [err, null]
-  const user = await User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
+  const user = await findUserById(userId)
   if (!user) return ['用户不存在', null]
   return [null, toClientUser(user, origin)]
 }
@@ -371,19 +448,18 @@ const updateProfile = async (
     return ['昵称须为 1～20 位中文、英文、数字或下划线', null]
   }
   try {
-    const existing = await User.findOne({ where: { id: userId, isDel: false }, attributes: ['id'] })
-    if (!existing) return ['用户不存在', null]
-    const tx = await sequelize.transaction()
-    try {
-      await User.update({ nickName }, { where: { id: userId, isDel: false }, transaction: tx })
-      await BillUser.update({ userName: nickName }, { where: { userId }, transaction: tx })
-      await Member.update({ name: nickName }, { where: { userId }, transaction: tx })
-      await tx.commit()
-    } catch (err: unknown) {
-      await tx.rollback()
-      throw err
-    }
-    const user = await User.findOne({ where: { id: userId, isDel: false }, attributes: USER_ATTRS })
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.isDel, false)))
+      .limit(1)
+    if (!existing[0]) return ['用户不存在', null]
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ nickName }).where(and(eq(users.id, userId), eq(users.isDel, false)))
+      await tx.update(billUsers).set({ userName: nickName }).where(eq(billUsers.userId, userId))
+      await tx.update(members).set({ name: nickName }).where(eq(members.userId, userId))
+    })
+    const user = await findUserById(userId)
     if (!user) return ['用户不存在', null]
     return [null, toClientUser(user, origin)]
   } catch (err: unknown) {
@@ -409,4 +485,3 @@ export {
   updateAvatar,
   toClientUser
 }
-

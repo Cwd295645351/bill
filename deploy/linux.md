@@ -63,7 +63,7 @@
 
 运行时依赖：
 
-- **MySQL**：业务数据（库名默认 `bill`，启动时会自动建库并 `sync` 表结构）
+- **MySQL**：业务数据（库名默认 `bill`。启动时若库不存在则创建；空库按迁移建表，已有账本不重建）
 - **Redis**：Session 存储（源码 `~/bill/server/app.ts` 通过 `koa-redis` 连接；运行的是编译结果）
 
 Node 版本：**18 及以上**，包管理器：**pnpm**。
@@ -200,13 +200,16 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 ```
 
-首次启动时，编译产物会执行源码 `~/bill/server/database/index.ts` 里的连接逻辑：
+首次启动时，编译产物会执行源码 `~/bill/server/database/index.ts` 里的 `connectDB()`：
 
-1. `CREATE DATABASE IF NOT EXISTS bill`
-2. `sequelize.authenticate()`
-3. `sequelize.sync()` 建表
+1. 库不存在则创建，字符集 `utf8mb4`，排序 `utf8mb4_unicode_ci`
+2. 没有业务表时执行 `server/database/migrations` 里尚未应用的迁移，基线会建齐表
+3. 已有账本且还没有迁移记录时，只做一次对齐并记下基线，不执行基线里的 `CREATE TABLE`
+4. 登录密钥或默认分类为空才补上，并按未删除流水重算累计
 
-若 MySQL 连不上，进程会直接退出。
+若 MySQL 连不上，或预算年份、重复行、总额与明细对不上，进程会直接退出，不改这些预算行。
+
+改表结构在开发机进行：改 `server/database/schema` 后，在 `server` 目录执行 `pnpm db:generate`，审过生成的 SQL 再发布。服务器上不要用它改线上库。不想启动服务、只想把库准备好时，先 `pnpm build`，再 `pnpm db:init`。日常发布后执行 `pnpm run prd` 即可，启动时会自己跑尚未应用的迁移。
 
 ## 9. 本地构建并推送前端
 

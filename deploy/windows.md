@@ -68,6 +68,10 @@ pnpm run prd
 
 `pnpm run build` 编译失败时不要执行 `pnpm run prd`。进程名：`bill-manage`（见 `server/pm2.conf.json`，入口 `dist/server.js`）。
 
+`pnpm run prd` 启动时会自己建库、执行尚未应用的迁移，并为已有账本做一次性对齐。空库按迁移建表，已有账本不重建。不想把服务留在运行中、只想先把库准备好时，在 `build` 之后执行 `pnpm db:init`。
+
+改表结构时，在开发机的 `server` 目录执行 `pnpm db:generate`。它只生成 `database/migrations` 里的 SQL，不连接数据库。生成后先看 SQL，再随版本发布。服务器上不要用它改正在使用的库。
+
 **5. 启动 / 重载 Nginx**
 
 在 nginx 安装目录打开终端：

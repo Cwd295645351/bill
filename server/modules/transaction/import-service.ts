@@ -1,6 +1,7 @@
 import type { TransactionRecord } from '../../types/entities'
 import type { TransactionImportResult } from './types'
-import { Transaction, User, sequelize } from '../../database/index'
+import { eq, sql } from 'drizzle-orm'
+import { db, transactions, users, type DbTransaction } from '../../database'
 import { listMembers } from '../bill'
 import { loadTypeLists } from '../catalog'
 import { lockBill, readBillRole } from '../access'
@@ -9,6 +10,19 @@ import { countsAsExpense, readBookDate, readPositiveMoney } from '../budget/spen
 import { yearFromTimestamp } from '../../utils/dateUtil'
 import xlsx from 'node-xlsx'
 import fs from 'fs'
+import { randomUUID } from 'crypto'
+
+/** 预算函数的事务参数类型。与当前事务不是同一个声明时，只在调用处对齐 */
+type BudgetTx = Parameters<typeof applyBudgetBatchDeltas>[3]
+const budgetTx = (tx: DbTransaction) => tx as unknown as BudgetTx
+
+/** 主动回滚，原文案由外层返回，不记成导入失败 */
+class TxStop extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TxStop'
+  }
+}
 
 const cellText = (value: string | number | null | undefined) => (value == null ? '' : String(value).trim())
 
@@ -26,7 +40,7 @@ const removeUpload = (filePath: string) => {
   }
 }
 
-/** 新建流水时编号由数据库生成，其余列与流水记录一致 */
+/** 新建流水时编号在插入前生成，其余列与流水记录一致 */
 type TransactionInsert = Omit<TransactionRecord, 'id'>
 
 /** 把导入的未报销支出聚合成年份与「年份 + 分类」差额 */
@@ -58,7 +72,7 @@ export const getExcelObjs = async (
     const member = await readBillRole(userId, billId)
     if (member.kind === 'not_member') return ['不是该账本成员', null]
     if (member.kind !== 'member') return ['未找到账本', null]
-    const [types, users] = await Promise.all([loadTypeLists(billId), listMembers(billId)])
+    const [types, usersOfBill] = await Promise.all([loadTypeLists(billId), listMembers(billId)])
     const workbook = xlsx.parse(filePath)
     const sheet = workbook[0]
     if (!sheet) return ['导入失败', null]
@@ -90,41 +104,50 @@ export const getExcelObjs = async (
         remark: cellText(cells[4]),
         isDel: false
       }
-      const memberNames = users as ImportMemberName[]
+      const memberNames = usersOfBill as ImportMemberName[]
       const belongUser = memberNames.find((ite) => ite.name === obj.belongUserName)
       if (belongUser) obj.belongUserId = belongUser.id
-      const user = memberNames.find((ite) => ite.name === cellText(cells[5]))
-      if (user) obj.userId = user.id as string
+      const recorder = memberNames.find((ite) => ite.name === cellText(cells[5]))
+      if (recorder) obj.userId = recorder.id as string
       insertData.push(obj)
     }
     if (!insertData.length) return ['没有可导入的数据', null]
-    const tx = await sequelize.transaction()
     try {
-      const locked = await lockBill(billId, tx)
-      if (!locked) {
-        await tx.rollback()
-        return ['未找到账本', null]
-      }
-      const res = await Transaction.bulkCreate(insertData, { transaction: tx })
-      if (!res) {
-        await tx.rollback()
-        return ['导入失败', null]
-      }
-      const expenses = new Map<string, number>()
-      insertData.forEach((row) => {
-        const key = String(row.userId || '')
-        if (!key) return
-        expenses.set(key, (expenses.get(key) || 0) + Number(row.money))
+      await db.transaction(async (tx) => {
+        const locked = await lockBill(billId, tx)
+        if (!locked) throw new TxStop('未找到账本')
+        const rows = insertData.map((row) => ({
+          id: randomUUID(),
+          billId: row.billId,
+          userId: row.userId,
+          date: Number(row.date),
+          type: row.type,
+          costTypeId: row.costTypeId,
+          costTypeName: row.costTypeName,
+          reimbursement: row.reimbursement,
+          belongUserId: row.belongUserId,
+          belongUserName: row.belongUserName,
+          money: row.money,
+          remark: row.remark,
+          isDel: false
+        }))
+        const res = await tx.insert(transactions).values(rows)
+        if (!res[0]?.affectedRows) throw new TxStop('导入失败')
+        const expenses = new Map<string, number>()
+        insertData.forEach((row) => {
+          const key = String(row.userId || '')
+          if (!key) return
+          expenses.set(key, (expenses.get(key) || 0) + Number(row.money))
+        })
+        const { yearDeltas, typeDeltas } = collectImportBudgetDeltas(insertData)
+        await applyBudgetBatchDeltas(billId, yearDeltas, typeDeltas, budgetTx(tx))
+        for (const [id, amount] of expenses) {
+          await tx.update(users).set({ expenses: sql`${users.expenses} + ${amount}` }).where(eq(users.id, id))
+        }
       })
-      const { yearDeltas, typeDeltas } = collectImportBudgetDeltas(insertData)
-      await applyBudgetBatchDeltas(billId, yearDeltas, typeDeltas, tx)
-      for (const [id, amount] of expenses) {
-        await User.increment({ expenses: amount }, { where: { id }, transaction: tx })
-      }
-      await tx.commit()
       return [null, '导入成功']
     } catch (err: unknown) {
-      await tx.rollback()
+      if (err instanceof TxStop) return [err.message, null]
       console.error(err)
       return ['导入失败', null]
     }

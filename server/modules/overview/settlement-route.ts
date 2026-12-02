@@ -1,8 +1,8 @@
 import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord, UserRecord } from '../../types/entities'
 import type { SettlementInput, SettlementResult, ThreeYearCostResult } from './types'
-import { BillUser, BillOverviewRule, BillOverviewRuleYear, Transaction, User } from '../../database'
+import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
+import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions, users } from '../../database'
 import dayjs from 'dayjs'
-import { Op } from 'sequelize'
 import { buildSettlement, mergeSettlementResults, withoutParties } from './settlement'
 import { readBillRole } from '../access'
 import { fixMoney } from '../../utils/money'
@@ -157,15 +157,17 @@ export const getSettlement = async (
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
 
-  const billUsers = (await BillUser.findAll({
-    where: { billId: data.billId },
-    order: [['id', 'ASC']]
-  })) as BillUserRecord[]
-  const enabledRules = (await BillOverviewRule.findAll({
-    where: { billId: data.billId, enabled: true }
-  })) as OverviewRuleRecord[]
+  const billUserRows = (await db
+    .select()
+    .from(billUsers)
+    .where(eq(billUsers.billId, data.billId))
+    .orderBy(asc(billUsers.id))) as BillUserRecord[]
+  const enabledRules = (await db
+    .select()
+    .from(billOverviewRules)
+    .where(and(eq(billOverviewRules.billId, data.billId), eq(billOverviewRules.enabled, true)))) as OverviewRuleRecord[]
   const memberIds = new Set<string>()
-  for (const item of billUsers) {
+  for (const item of billUserRows) {
     if (typeof item.userId === 'string' && item.userId) memberIds.add(item.userId)
   }
 
@@ -184,9 +186,12 @@ export const getSettlement = async (
     ? [{ year: dayjs(beginTs).year(), begin: incomeBeginDate, end: incomeEndDate }]
     : yearSegments(beginTs, endTs)
   const years = [...new Set(segments.map((segment) => segment.year))]
-  const savedYears = (await BillOverviewRuleYear.findAll({
-    where: { billId: data.billId, year: { [Op.in]: years } }
-  })) as OverviewRuleYearRecord[]
+  const savedYears = (years.length
+    ? await db
+        .select()
+        .from(billOverviewRuleYears)
+        .where(and(eq(billOverviewRuleYears.billId, data.billId), inArray(billOverviewRuleYears.year, years)))
+    : []) as OverviewRuleYearRecord[]
   const savedByYear = new Map<number, Map<string, { quantity: number; belongUserId: string }>>()
   savedYears.forEach((item) => {
     const year = Number(item.year)
@@ -200,28 +205,41 @@ export const getSettlement = async (
 
   const queryBegin = rangesDiffer ? incomeBeginDate : beginTs
   const queryEnd = rangesDiffer ? incomeEndDate : endTs
-  const rows = (await Transaction.findAll({
-    where: {
-      billId: data.billId,
-      date: { [Op.between]: [queryBegin, queryEnd] },
-      isDel: false
-    },
-    attributes: ['id', 'type', 'money', 'date', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'remark', 'reimbursement']
-  })) as TransactionRecord[]
+  const rows = (await db
+    .select({
+      id: transactions.id,
+      billId: transactions.billId,
+      userId: transactions.userId,
+      date: transactions.date,
+      type: transactions.type,
+      money: transactions.money,
+      isDel: transactions.isDel,
+      belongUserId: transactions.belongUserId,
+      costTypeId: transactions.costTypeId,
+      costTypeName: transactions.costTypeName,
+      belongUserName: transactions.belongUserName,
+      remark: transactions.remark,
+      reimbursement: transactions.reimbursement
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.billId, data.billId),
+      gte(transactions.date, queryBegin),
+      lte(transactions.date, queryEnd),
+      eq(transactions.isDel, false)
+    ))) as TransactionRecord[]
 
   const outsiderIds = [
     ...new Set(
       rows.map((row) => row.userId).filter((id): id is string => !!id && !memberIds.has(id))
     )
   ]
-  const outsiderUsers = (
-    outsiderIds.length
-      ? await User.findAll({ where: { id: { [Op.in]: outsiderIds } }, attributes: ['id', 'nickName'] })
-      : []
-  ) as UserRecord[]
+  const outsiderUsers = (outsiderIds.length
+    ? await db.select({ id: users.id, nickName: users.nickName }).from(users).where(inArray(users.id, outsiderIds))
+    : []) as UserRecord[]
   const outsiderNames = new Map<string, string>(outsiderUsers.map((item) => [item.id || '', item.nickName || '']))
-  const memberNames = new Map<string, string>(billUsers.map((item) => [item.userId || '', item.userName || '']))
-  const members = billUsers.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') }))
+  const memberNames = new Map<string, string>(billUserRows.map((item) => [item.userId || '', item.userName || '']))
+  const members = billUserRows.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') }))
   const rules = enabledRules.map(
     (item): SettlementRuleInput => ({
       id: String(item.id || ''),

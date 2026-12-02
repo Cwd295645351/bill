@@ -90,7 +90,7 @@ router.post('/login', async (ctx: HttpContext, next: Next) => {
 const writeLoginResult = async (ctx: HttpContext, user: UserRecord): Promise<LoginResult> => {
   const userId = user.id
   const clientUser = toClientUser(user, viewOriginOf(ctx))
-  const userInfo = clientUser || (typeof user.toJSON === 'function' ? user.toJSON() : user)
+  const userInfo = clientUser || user
   const { accessToken, refreshToken, EXPIRES_TIME } = createJwt({ userId })
   ctx.session!.bill_userId = userId
   ctx.session!.bill_refreshToken = refreshToken

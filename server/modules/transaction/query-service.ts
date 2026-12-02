@@ -1,4 +1,3 @@
-import { toPlain, type WhereBag } from '../../types/domain'
 import type { TransactionRecord } from '../../types/entities'
 import type { ViewOrigin } from '../../http/view-origin'
 import type {
@@ -9,95 +8,87 @@ import type {
   TransactionListResult,
   TransactionMonthSummary
 } from './types'
-import { Transaction } from '../../database/index'
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, lte, or, type SQL } from 'drizzle-orm'
+import { db, transactions } from '../../database'
 import { listMembers } from '../bill'
 import { readBillRole } from '../access'
 import { attachImagesToList } from './image-service'
 import { buildBelongWhere, toBelongResponse } from './belong-users'
-import { Op } from 'sequelize'
 import dayjs from 'dayjs'
 import { toTimestamp, formatDate } from '../../utils/dateUtil'
 import { createXlsx } from '../../utils/xlsx'
 import { fixMoney } from '../../utils/money'
 
-/** 将单个 id 或 id 数组统一为数组，避免 Op.in 收到字符串时按字符拆分 */
+/** 将单个 id 或 id 数组统一为数组 */
 const toIdList = (value: unknown) => {
   if (value == null || value === '') return null
   return Array.isArray(value) ? value : [value]
 }
 
-const ORDER_DESC: [string, string][] = [
-  ['date', 'DESC'],
-  ['id', 'DESC']
-]
-const ORDER_ASC: [string, string][] = [
-  ['date', 'ASC'],
-  ['id', 'ASC']
-]
+const orderDesc = [desc(transactions.date), desc(transactions.id)]
+const orderAsc = [asc(transactions.date), asc(transactions.id)]
 
-/** 组装明细筛选条件。日期范围单独放入 andList，便于再叠加游标条件 */
-const buildFilter = (data: TransactionFilterInput) => {
-  const where: WhereBag = {
-    billId: data.billId,
-    type: data.type,
-    isDel: false,
-    money: {}
-  }
-  const moneyOpMap: Record<string, symbol> = { gt: Op.gt, gte: Op.gte, lt: Op.lt, lte: Op.lte, eq: Op.eq }
-  const condition = typeof data.condition === 'string' ? data.condition : ''
-  const moneyOp = moneyOpMap[condition] || Op.gte
-  where.money = { [moneyOp]: data.rangeMoney }
+const addCondition = (parts: SQL[], condition: SQL | undefined) => {
+  if (condition) parts.push(condition)
+}
 
-  const andList: WhereBag[] = []
+/** 金额比较。未识别的比较符按大于等于处理 */
+const moneyCondition = (condition: string | undefined, amount: number) => {
+  if (condition === 'gt') return gt(transactions.money, amount)
+  if (condition === 'lt') return lt(transactions.money, amount)
+  if (condition === 'lte') return lte(transactions.money, amount)
+  if (condition === 'eq') return eq(transactions.money, amount)
+  return gte(transactions.money, amount)
+}
+
+/** 组装明细筛选条件。日期、金额、备注、归属人放进同一组 AND */
+const buildConditions = (data: TransactionFilterInput, extra?: SQL) => {
+  const parts: SQL[] = []
+  if (data.billId) addCondition(parts, eq(transactions.billId, data.billId))
+  if (data.type != null && data.type !== '') addCondition(parts, eq(transactions.type, Number(data.type)))
+  addCondition(parts, eq(transactions.isDel, false))
+
+  const amount = Number(data.rangeMoney ?? 0)
+  if (Number.isFinite(amount)) addCondition(parts, moneyCondition(data.condition, amount))
+
   const beginTs = toTimestamp(data.beginDate)
   const endTs = toTimestamp(data.endDate)
   if (beginTs != null && endTs != null) {
-    andList.push({ date: { [Op.between]: [beginTs, endTs] } })
+    addCondition(parts, gte(transactions.date, beginTs))
+    addCondition(parts, lte(transactions.date, endTs))
   } else if (beginTs != null) {
-    andList.push({ date: { [Op.gte]: beginTs } })
+    addCondition(parts, gte(transactions.date, beginTs))
   } else if (endTs != null) {
-    andList.push({ date: { [Op.lte]: endTs } })
+    addCondition(parts, lte(transactions.date, endTs))
   }
 
-  if (data.remark) where.remark = { [Op.like]: `%${data.remark}%` }
-  if (data.costTypeId) where.costTypeId = data.costTypeId
-  if (data.payMethodId) where.payMethodId = data.payMethodId
-  if (data.incomesTypeId) where.incomesTypeId = data.incomesTypeId
+  if (data.remark) addCondition(parts, like(transactions.remark, `%${data.remark}%`))
+  if (data.costTypeId) addCondition(parts, eq(transactions.costTypeId, data.costTypeId))
+  if (data.payMethodId) addCondition(parts, eq(transactions.payMethodId, data.payMethodId))
+  if (data.incomesTypeId) addCondition(parts, eq(transactions.incomesTypeId, data.incomesTypeId))
   const userIds = toIdList(data.userId)
-  if (userIds) where.userId = { [Op.in]: userIds }
-  const belongWhere = buildBelongWhere(data.belongUserIds)
-  if (belongWhere) andList.push(belongWhere)
-
-  return { where, andList }
-}
-
-/** 把日期范围与游标条件一并并入 where */
-const withAnd = (where: WhereBag, andList: WhereBag[], extra?: WhereBag) => {
-  const list = extra ? [...andList, extra] : [...andList]
-  if (!list.length) return where
-  return { ...where, [Op.and]: list }
+  if (userIds?.length) addCondition(parts, inArray(transactions.userId, userIds.map((id) => String(id))))
+  addCondition(parts, buildBelongWhere(data.belongUserIds))
+  addCondition(parts, extra)
+  return and(...parts)
 }
 
 /** 比游标更早：日期更小，或同一天且 id 更小（与 date DESC, id DESC 一致） */
-const olderThanCursor = (cursorDate: number | null | undefined, cursorId: string | null | undefined) => {
-  if (!cursorId) return { date: { [Op.lt]: cursorDate } }
-  return {
-    [Op.or]: [
-      { date: { [Op.lt]: cursorDate } },
-      { [Op.and]: [{ date: cursorDate }, { id: { [Op.lt]: cursorId } }] }
-    ]
-  }
+const olderThanCursor = (cursorDate: number, cursorId: string | null | undefined) => {
+  if (!cursorId) return lt(transactions.date, cursorDate)
+  return or(
+    lt(transactions.date, cursorDate),
+    and(eq(transactions.date, cursorDate), lt(transactions.id, cursorId))
+  )
 }
 
 /** 比游标更新：日期更大，或同一天且 id 更大 */
-const newerThanCursor = (cursorDate: number | null | undefined, cursorId: string | null | undefined) => {
-  if (!cursorId) return { date: { [Op.gt]: cursorDate } }
-  return {
-    [Op.or]: [
-      { date: { [Op.gt]: cursorDate } },
-      { [Op.and]: [{ date: cursorDate }, { id: { [Op.gt]: cursorId } }] }
-    ]
-  }
+const newerThanCursor = (cursorDate: number, cursorId: string | null | undefined) => {
+  if (!cursorId) return gt(transactions.date, cursorDate)
+  return or(
+    gt(transactions.date, cursorDate),
+    and(eq(transactions.date, cursorDate), gt(transactions.id, cursorId))
+  )
 }
 
 /** 导出表头。不是流水列 */
@@ -107,28 +98,26 @@ interface ExportHeader {
 }
 
 /** 多取 1 条判断是否还有下一页，返回给前端的数据不含这 1 条 */
-const queryPage = async (where: WhereBag, order: [string, string][], pageSize: number | string | undefined) => {
+const queryPage = async (where: SQL | undefined, order: SQL[], pageSize: number | string | undefined) => {
   const size = Number(pageSize)
-  const found = await Transaction.findAll({
-    where,
-    order,
-    limit: Number.isFinite(size) ? size + 1 : undefined
-  })
-  const rows = (found as TransactionRecord[]).map((row) => toPlain(row))
-  const hasMore = Number.isFinite(size) && rows.length > size
+  const limited = Number.isFinite(size)
+  const base = db.select().from(transactions).where(where).orderBy(...order)
+  const found = limited ? await base.limit(size + 1) : await base
+  const rows = found as TransactionRecord[]
+  const hasMore = limited && rows.length > size
   return { rows: hasMore ? rows.slice(0, size) : rows, hasMore }
 }
 
+const countRows = async (where: SQL | undefined) => {
+  const [row] = await db.select({ total: count() }).from(transactions).where(where)
+  return Number(row?.total ?? 0)
+}
+
 /** 按筛选条件聚合各月笔数与金额，归月使用 dayjs，避免数据库时区与前端不一致 */
-const loadMonthSummaries = async (where: WhereBag): Promise<TransactionMonthSummary[]> => {
-  const rows = await Transaction.findAll({
-    where,
-    attributes: ['date', 'money'],
-    raw: true
-  })
+const loadMonthSummaries = async (where: SQL | undefined): Promise<TransactionMonthSummary[]> => {
+  const rows = await db.select({ date: transactions.date, money: transactions.money }).from(transactions).where(where)
   const map = new Map<string, { month: string; count: number; money: number }>()
-  ;(rows as TransactionRecord[]).forEach((entry) => {
-    const row = toPlain(entry)
+  rows.forEach((row) => {
     const month = dayjs(Number(row.date)).format('YYYY-MM')
     let item = map.get(month)
     if (!item) {
@@ -143,7 +132,6 @@ const loadMonthSummaries = async (where: WhereBag): Promise<TransactionMonthSumm
     .sort((a, b) => (a.month < b.month ? 1 : -1))
 }
 
-
 // 查询列表
 export const getList = async (
   data: TransactionFilterInput,
@@ -153,23 +141,21 @@ export const getList = async (
   if (member.kind !== 'member') return ['不是该账本成员', null]
   const pageIndex = data.pageIndex
   const pageSize = data.pageSize
-  const { where, andList } = buildFilter(data)
-  const filterWhere = withAnd(where, andList)
+  const filterWhere = buildConditions(data)
   const direction = data.direction
   const anchorTs = toTimestamp(data.anchorDate)
   const useCursor = direction === 'latest' || direction === 'older' || direction === 'newer' || anchorTs != null
   // 未传游标参数时保持原来的页码分页，供总览、移动端继续使用
   if (!useCursor) {
-    const found = await Transaction.findAll({
-      where: filterWhere,
-      order: [['date', 'DESC']],
-      offset: Number(pageIndex) * Number(pageSize),
-      limit: Number.isFinite(Number(pageSize)) ? Number(pageSize) : undefined
-    })
-    const length = await Transaction.count({ where: filterWhere })
+    const size = Number(pageSize)
+    const offset = Number(pageIndex) * size
+    const base = db.select().from(transactions).where(filterWhere).orderBy(desc(transactions.date))
+    const found = Number.isFinite(size)
+      ? await base.limit(size).offset(Number.isFinite(offset) ? offset : 0)
+      : await base
+    const length = await countRows(filterWhere)
     if (found) {
-      const res = (found as TransactionRecord[]).map((row) => toPlain(row))
-      const datas = (await attachImagesToList(res, origin)).map(toBelongResponse)
+      const datas = (await attachImagesToList(found as TransactionRecord[], origin)).map(toBelongResponse)
       return [null, { total: length, datas }]
     }
     return ['查询失败', null]
@@ -182,10 +168,10 @@ export const getList = async (
   if (anchorTs != null && direction !== 'older' && direction !== 'newer') {
     // 定位：该日及更早一页 + 该日之后一页
     const anchorEnd = dayjs(anchorTs).endOf('day').valueOf()
-    const olderWhere = withAnd(where, andList, { date: { [Op.lte]: anchorEnd } })
-    const newerWhere = withAnd(where, andList, { date: { [Op.gt]: anchorEnd } })
-    const older = await queryPage(olderWhere, ORDER_DESC, pageSize)
-    const newer = await queryPage(newerWhere, ORDER_ASC, pageSize)
+    const olderWhere = buildConditions(data, lte(transactions.date, anchorEnd))
+    const newerWhere = buildConditions(data, gt(transactions.date, anchorEnd))
+    const older = await queryPage(olderWhere, orderDesc, pageSize)
+    const newer = await queryPage(newerWhere, orderAsc, pageSize)
     pageRows = [...newer.rows].reverse().concat(older.rows)
     hasOlder = older.hasMore
     hasNewer = newer.hasMore
@@ -193,21 +179,21 @@ export const getList = async (
     const cursorDate = toTimestamp(data.cursorDate)
     if (cursorDate == null) return ['游标日期不能为空', null]
     const page = await queryPage(
-      withAnd(where, andList, direction === 'older' ? olderThanCursor(cursorDate, data.cursorId) : newerThanCursor(cursorDate, data.cursorId)),
-      direction === 'older' ? ORDER_DESC : ORDER_ASC,
+      buildConditions(data, direction === 'older' ? olderThanCursor(cursorDate, data.cursorId) : newerThanCursor(cursorDate, data.cursorId)),
+      direction === 'older' ? orderDesc : orderAsc,
       pageSize
     )
     pageRows = direction === 'older' ? page.rows : [...page.rows].reverse()
     hasOlder = direction === 'older' ? page.hasMore : true
     hasNewer = direction === 'newer' ? page.hasMore : true
   } else {
-    const page = await queryPage(filterWhere, ORDER_DESC, pageSize)
+    const page = await queryPage(filterWhere, orderDesc, pageSize)
     pageRows = page.rows
     hasOlder = page.hasMore
     hasNewer = false
   }
 
-  const total = await Transaction.count({ where: filterWhere })
+  const total = await countRows(filterWhere)
   const datas = (await attachImagesToList(pageRows, origin)).map(toBelongResponse)
   const retData: TransactionListResult = { total, datas, hasOlder, hasNewer }
   if (data.withMonthSummary) {
@@ -225,24 +211,31 @@ export const getCurrentMonthCost = async (
   if (member.kind !== 'member') return ['不是该账本成员', null]
   const beginTs = toTimestamp(data.beginDate)
   const endTs = toTimestamp(data.endDate)
-  const params: WhereBag = {
-    billId: data.billId,
-    type: 1,
-    isDel: false,
-    [Op.or]: [{ reimbursement: 0 }, { reimbursement: null }]
-  }
+  const parts: SQL[] = []
+  addCondition(parts, eq(transactions.billId, data.billId))
+  addCondition(parts, eq(transactions.type, 1))
+  addCondition(parts, eq(transactions.isDel, false))
+  addCondition(parts, or(eq(transactions.reimbursement, 0), isNull(transactions.reimbursement)))
   if (beginTs != null && endTs != null) {
-    params.date = { [Op.between]: [beginTs, endTs] }
+    addCondition(parts, gte(transactions.date, beginTs))
+    addCondition(parts, lte(transactions.date, endTs))
   }
-  const res = await Transaction.findAll({
-    where: params,
-    attributes: ['type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId']
-  })
+  const res = await db
+    .select({
+      type: transactions.type,
+      money: transactions.money,
+      belongUserId: transactions.belongUserId,
+      costTypeId: transactions.costTypeId,
+      costTypeName: transactions.costTypeName,
+      belongUserName: transactions.belongUserName,
+      userId: transactions.userId
+    })
+    .from(transactions)
+    .where(and(...parts))
   let totalCost = 0,
     belongUserCosts: { belongUserId?: string | null; belongUserName?: string | null; userId?: string | null; money: number }[] = [],
     costTypeCost: { type?: string | number | null; name?: string | null; money: number }[] = []
-  ;(res as TransactionRecord[]).forEach((item) => {
-    const row = toPlain(item)
+  res.forEach((row) => {
     const money = Number(row.money) || 0
     totalCost += money
     // 统计各个归属人支出的金额
@@ -289,23 +282,26 @@ export const exportData = async (data: TransactionFilterInput) => {
     if (item.id) users[item.id] = item.name
   })
 
-  const { where, andList } = buildFilter(data)
-  const res = await Transaction.findAll({
-    where: withAnd(where, andList),
-    attributes: ['date', 'costTypeName', 'userId', 'belongUserName', 'money', 'remark'],
-    order: [['date', 'DESC']]
-  })
-  const excelSrcData = (res as TransactionRecord[]).map((item) => {
-    const row = toPlain(item)
-    return {
-      date: formatDate(row.date),
-      costTypeName: row.costTypeName,
-      belongUserName: row.belongUserName,
-      money: row.money,
-      remark: row.remark,
-      userName: users[row.userId || '']
-    }
-  })
+  const res = await db
+    .select({
+      date: transactions.date,
+      costTypeName: transactions.costTypeName,
+      userId: transactions.userId,
+      belongUserName: transactions.belongUserName,
+      money: transactions.money,
+      remark: transactions.remark
+    })
+    .from(transactions)
+    .where(buildConditions(data))
+    .orderBy(desc(transactions.date))
+  const excelSrcData = res.map((row) => ({
+    date: formatDate(row.date),
+    costTypeName: row.costTypeName,
+    belongUserName: row.belongUserName,
+    money: row.money,
+    remark: row.remark,
+    userName: users[row.userId || '']
+  }))
   const headerMaps: ExportHeader[] = [
     { key: 'date', name: '日期' },
     { key: 'costTypeName', name: '类型' },

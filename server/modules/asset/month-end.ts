@@ -1,8 +1,7 @@
-import type { AssetSnapshotRecord } from '../../types/entities'
 import type { MonthEndAsset, MonthEndSnap } from './types'
 import dayjs from 'dayjs'
-import { Op } from 'sequelize'
-import { AssetRecord } from '../../database'
+import { and, asc, eq, inArray, lte } from 'drizzle-orm'
+import { assetRecords, db } from '../../database'
 import { getLatestSnapshotsBefore } from './record-service'
 import { toCny, type Rates } from './fx'
 
@@ -67,17 +66,16 @@ export const loadSnapshotPool = async (
 ): Promise<Map<string, MonthEndSnap[]>> => {
   const pool = new Map<string, MonthEndSnap[]>()
   if (!assetIds.length) return pool
-  const rows = await AssetRecord.findAll({
-    where: {
-      assetId: { [Op.in]: assetIds },
-      isDel: false,
-      date: { [Op.lte]: maxTimestamp }
-    },
-    attributes: ['assetId', 'amount', 'date'],
-    order: [['date', 'ASC']],
-    raw: true
-  })
-  for (const row of rows as AssetSnapshotRecord[]) {
+  const rows = await db
+    .select({
+      assetId: assetRecords.assetId,
+      amount: assetRecords.amount,
+      date: assetRecords.date
+    })
+    .from(assetRecords)
+    .where(and(inArray(assetRecords.assetId, assetIds), eq(assetRecords.isDel, false), lte(assetRecords.date, maxTimestamp)))
+    .orderBy(asc(assetRecords.date))
+  for (const row of rows) {
     const id = String(row.assetId || '')
     if (!id) continue
     const list = pool.get(id) || []

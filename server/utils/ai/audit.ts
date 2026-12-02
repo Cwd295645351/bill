@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import type { AiErrorCategory } from './errors'
 
 /** 单次 AI 调用审计字段（禁止含密钥 / 完整 prompt / 响应正文） */
@@ -30,8 +31,18 @@ const extractTokenCounts = (usage: unknown) => {
   }
 }
 
+/** 日志里打出数据库原文，不把带 SQL 的外层说明再包一层 */
+const errorText = (err: unknown) => {
+  if (err && typeof err === 'object' && 'cause' in err) {
+    const cause = (err as { cause?: unknown }).cause
+    if (cause instanceof Error && cause.message) return cause.message
+  }
+  return err instanceof Error ? err.message : err
+}
+
 /**
  * 写入可检索的结构化审计日志，并在有账本时入库。
+ * 只写解析审计，未确认的解析结果不会在这里记成一笔账。
  * 运维检索前缀：`[ai-audit]`
  */
 const writeAiAudit = (entry: AiAuditEntry) => {
@@ -56,8 +67,9 @@ const writeAiAudit = (entry: AiAuditEntry) => {
   const tokens = extractTokenCounts(entry.usage)
   // 延迟加载避免与 database 循环依赖；入库失败不影响业务响应
   void import('../../database/index')
-    .then(({ AiCallAudit }) =>
-      AiCallAudit.create({
+    .then(({ db, aiCallAudits }) =>
+      db.insert(aiCallAudits).values({
+        id: randomUUID(),
         userId,
         billId,
         capability: entry.capability,
@@ -69,11 +81,11 @@ const writeAiAudit = (entry: AiAuditEntry) => {
         completionTokens: tokens.completionTokens,
         totalTokens: tokens.totalTokens,
         dailyCount: entry.dailyCount ?? null,
-        createdAt: new Date()
+        createdAt: Date.now()
       })
     )
     .catch((err: unknown) => {
-      console.error('AI 审计入库失败：', err instanceof Error ? err.message : err)
+      console.error('AI 审计入库失败：', errorText(err))
     })
 }
 

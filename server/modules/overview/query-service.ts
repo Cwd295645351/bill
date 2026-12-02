@@ -1,9 +1,8 @@
-import type { WhereBag } from '../../types/domain'
 import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord } from '../../types/entities'
 import type { BalanceBelongCost, BalanceRangeInput, BalanceRangeResult, ThreeYearCostInput, ThreeYearCostResult } from './types'
-import { Transaction, BillUser, BillOverviewRule, BillOverviewRuleYear } from '../../database/index'
+import { and, asc, eq, gte, lte } from 'drizzle-orm'
+import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions } from '../../database'
 import dayjs from 'dayjs'
-import { Op } from 'sequelize'
 import { buildSettlement } from './settlement'
 import { readBillRole } from '../access'
 import { toBelongResponse } from '../transaction'
@@ -30,15 +29,24 @@ export const getBlance = async (
 ): Promise<[string, null] | [null, BalanceRangeResult]> => {
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
-  const params: WhereBag = {
-    billId: data.billId,
-    date: { [Op.between]: [data.beginDate, data.endDate] },
-    isDel: false
-  }
-  const res = (await Transaction.findAll({
-    where: params,
-    attributes: ['type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'reimbursement']
-  })) as TransactionRecord[]
+  const res = await db
+    .select({
+      type: transactions.type,
+      money: transactions.money,
+      belongUserId: transactions.belongUserId,
+      costTypeId: transactions.costTypeId,
+      costTypeName: transactions.costTypeName,
+      belongUserName: transactions.belongUserName,
+      userId: transactions.userId,
+      reimbursement: transactions.reimbursement
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.billId, data.billId),
+      gte(transactions.date, data.beginDate),
+      lte(transactions.date, data.endDate),
+      eq(transactions.isDel, false)
+    ))
   let totalCost = 0,
     totalIncomes = 0,
     investCost = 0,
@@ -149,14 +157,16 @@ export const getCosts = async (
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
 
-  const billUsers = (await BillUser.findAll({
-    where: { billId },
-    order: [['id', 'ASC']]
-  })) as BillUserRecord[]
-  const enabledRules = (await BillOverviewRule.findAll({
-    where: { billId, enabled: true }
-  })) as OverviewRuleRecord[]
-  const memberList = billUsers.map((u) => ({
+  const billUserRows = (await db
+    .select()
+    .from(billUsers)
+    .where(eq(billUsers.billId, billId))
+    .orderBy(asc(billUsers.id))) as BillUserRecord[]
+  const enabledRules = (await db
+    .select()
+    .from(billOverviewRules)
+    .where(and(eq(billOverviewRules.billId, billId), eq(billOverviewRules.enabled, true)))) as OverviewRuleRecord[]
+  const memberList = billUserRows.map((u) => ({
     userId: String(u.userId || ''),
     name: String(u.userName || '')
   }))
@@ -174,14 +184,28 @@ export const getCosts = async (
     const beginDate = dayjs().year(yearNum).startOf('year').valueOf()
     const endDate = dayjs().year(yearNum).endOf('year').valueOf()
 
-    const txRows = (await Transaction.findAll({
-      where: {
-        billId,
-        date: { [Op.between]: [beginDate, endDate] },
-        isDel: false
-      },
-      attributes: ['id', 'type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'reimbursement']
-    })) as TransactionRecord[]
+    const txRows = (await db
+      .select({
+        id: transactions.id,
+        billId: transactions.billId,
+        userId: transactions.userId,
+        date: transactions.date,
+        type: transactions.type,
+        money: transactions.money,
+        isDel: transactions.isDel,
+        belongUserId: transactions.belongUserId,
+        costTypeId: transactions.costTypeId,
+        costTypeName: transactions.costTypeName,
+        belongUserName: transactions.belongUserName,
+        reimbursement: transactions.reimbursement
+      })
+      .from(transactions)
+      .where(and(
+        eq(transactions.billId, billId),
+        gte(transactions.date, beginDate),
+        lte(transactions.date, endDate),
+        eq(transactions.isDel, false)
+      ))) as TransactionRecord[]
 
     const expenseRows = txRows.filter((r) => countsAsExpense(r.type, r.reimbursement))
     const totalIncome = fixMoney(
@@ -191,9 +215,10 @@ export const getCosts = async (
     )
 
     // 查询该年保存的数量型规则
-    const savedYears = (await BillOverviewRuleYear.findAll({
-      where: { billId, year: yearNum }
-    })) as OverviewRuleYearRecord[]
+    const savedYears = (await db
+      .select()
+      .from(billOverviewRuleYears)
+      .where(and(eq(billOverviewRuleYears.billId, billId), eq(billOverviewRuleYears.year, yearNum)))) as OverviewRuleYearRecord[]
     const savedMap = new Map<string, { quantity: number; belongUserId: string }>()
     savedYears.forEach((item) => {
       savedMap.set(String(item.ruleId), {

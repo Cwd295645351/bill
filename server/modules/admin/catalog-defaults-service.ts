@@ -1,5 +1,5 @@
-import { Op } from 'sequelize'
-import { CatalogDefault } from '../../database/index'
+import { and, asc, count, eq, ne } from 'drizzle-orm'
+import { catalogDefaults, db } from '../../database/index'
 import type { CatalogDefaultListInput, CatalogDefaultListResult, CreateCatalogDefaultResult } from './types'
 
 type CatalogKind = 'cost' | 'income' | 'pay_method'
@@ -10,39 +10,36 @@ const isKind = (v: string): v is CatalogKind => KINDS.includes(v as CatalogKind)
 
 /** 新建账本用：未删除模板 */
 const listActiveCatalogDefaults = async () => {
-  const rows = (await CatalogDefault.findAll({
-    where: { isDel: false },
-    order: [['id', 'ASC']],
-    raw: true
-  })) as Array<{ kind: string; id: string; name: string }>
+  const rows = await db
+    .select({ kind: catalogDefaults.kind, id: catalogDefaults.id, name: catalogDefaults.name })
+    .from(catalogDefaults)
+    .where(eq(catalogDefaults.isDel, false))
+    .orderBy(asc(catalogDefaults.id))
   return {
-    cost: rows.filter((r) => r.kind === 'cost').map((r) => ({ id: r.id, name: r.name })),
-    income: rows.filter((r) => r.kind === 'income').map((r) => ({ id: r.id, name: r.name })),
-    pay_method: rows.filter((r) => r.kind === 'pay_method').map((r) => ({ id: r.id, name: r.name }))
+    cost: rows.filter((row) => row.kind === 'cost').map((row) => ({ id: row.id, name: row.name })),
+    income: rows.filter((row) => row.kind === 'income').map((row) => ({ id: row.id, name: row.name })),
+    pay_method: rows.filter((row) => row.kind === 'pay_method').map((row) => ({ id: row.id, name: row.name }))
   }
 }
 
 const listCatalogDefaults = async (opts: CatalogDefaultListInput): Promise<CatalogDefaultListResult> => {
-  const where: Record<string, unknown> = {}
-  if (opts.kind && isKind(opts.kind)) where.kind = opts.kind
-  if (!opts.includeDeleted) where.isDel = false
-  const rows = await CatalogDefault.findAll({
-    where,
-    order: [
-      ['kind', 'ASC'],
-      ['id', 'ASC']
-    ],
-    raw: true
-  })
-  return rows
+  const filters = []
+  if (opts.kind && isKind(opts.kind)) filters.push(eq(catalogDefaults.kind, opts.kind))
+  if (!opts.includeDeleted) filters.push(eq(catalogDefaults.isDel, false))
+  return db
+    .select({
+      kind: catalogDefaults.kind,
+      id: catalogDefaults.id,
+      name: catalogDefaults.name,
+      isDel: catalogDefaults.isDel
+    })
+    .from(catalogDefaults)
+    .where(and(...filters))
+    .orderBy(asc(catalogDefaults.kind), asc(catalogDefaults.id))
 }
 
 const nextIdForKind = async (kind: CatalogKind) => {
-  const rows = (await CatalogDefault.findAll({
-    where: { kind },
-    attributes: ['id'],
-    raw: true
-  })) as Array<{ id: string }>
+  const rows = await db.select({ id: catalogDefaults.id }).from(catalogDefaults).where(eq(catalogDefaults.kind, kind))
   let max = kind === 'cost' ? 1000 : kind === 'income' ? 2000 : 3000
   for (const row of rows) {
     const n = Number.parseInt(String(row.id), 10)
@@ -56,10 +53,14 @@ const createCatalogDefault = async (kind: string, name: string) => {
   const trimmed = String(name || '').trim()
   if (!trimmed) return ['名称不能为空', null] as const
   if (trimmed.length > 64) return ['名称不能超过 64 个字符', null] as const
-  const dup = await CatalogDefault.findOne({ where: { kind, name: trimmed, isDel: false } })
+  const [dup] = await db
+    .select({ id: catalogDefaults.id })
+    .from(catalogDefaults)
+    .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.name, trimmed), eq(catalogDefaults.isDel, false)))
+    .limit(1)
   if (dup) return ['同类未删除项中名称已存在', null] as const
   const id = await nextIdForKind(kind)
-  await CatalogDefault.create({ kind, id, name: trimmed, isDel: false })
+  await db.insert(catalogDefaults).values({ kind, id, name: trimmed, isDel: false })
   const created = { kind, id, name: trimmed, isDel: false } satisfies CreateCatalogDefaultResult
   return [null, created] as const
 }
@@ -69,25 +70,51 @@ const renameCatalogDefault = async (kind: string, id: string, name: string) => {
   const trimmed = String(name || '').trim()
   if (!trimmed) return ['名称不能为空', null] as const
   if (trimmed.length > 64) return ['名称不能超过 64 个字符', null] as const
-  const row = await CatalogDefault.findOne({ where: { kind, id } })
+  const [row] = await db
+    .select({ isDel: catalogDefaults.isDel })
+    .from(catalogDefaults)
+    .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
+    .limit(1)
   if (!row) return ['找不到该项', null] as const
   if (row.isDel) return ['已删除项不可改名', null] as const
-  const dup = await CatalogDefault.findOne({
-    where: { kind, name: trimmed, isDel: false, id: { [Op.ne]: id } }
-  })
+  const [dup] = await db
+    .select({ id: catalogDefaults.id })
+    .from(catalogDefaults)
+    .where(
+      and(
+        eq(catalogDefaults.kind, kind),
+        eq(catalogDefaults.name, trimmed),
+        eq(catalogDefaults.isDel, false),
+        ne(catalogDefaults.id, id)
+      )
+    )
+    .limit(1)
   if (dup) return ['同类未删除项中名称已存在', null] as const
-  await CatalogDefault.update({ name: trimmed }, { where: { kind, id } })
+  await db
+    .update(catalogDefaults)
+    .set({ name: trimmed })
+    .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
   return [null, true] as const
 }
 
 const deleteCatalogDefault = async (kind: string, id: string) => {
   if (!isKind(kind)) return ['类型种类无效', null] as const
-  const row = await CatalogDefault.findOne({ where: { kind, id } })
+  const [row] = await db
+    .select({ isDel: catalogDefaults.isDel })
+    .from(catalogDefaults)
+    .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
+    .limit(1)
   if (!row) return ['找不到该项', null] as const
   if (row.isDel) return [null, true] as const
-  const activeCount = await CatalogDefault.count({ where: { kind, isDel: false } })
-  if (activeCount <= 1) return ['至少保留一项', null] as const
-  await CatalogDefault.update({ isDel: true }, { where: { kind, id } })
+  const [counted] = await db
+    .select({ total: count() })
+    .from(catalogDefaults)
+    .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.isDel, false)))
+  if ((Number(counted?.total) || 0) <= 1) return ['至少保留一项', null] as const
+  await db
+    .update(catalogDefaults)
+    .set({ isDel: true })
+    .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
   return [null, true] as const
 }
 

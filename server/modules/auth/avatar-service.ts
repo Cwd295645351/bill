@@ -5,7 +5,8 @@ import fs from 'fs'
 import crypto from 'crypto'
 import OSS from 'ali-oss'
 import { v4 as uuidv4 } from 'uuid'
-import { User } from '../../database'
+import { and, eq } from 'drizzle-orm'
+import { db, users } from '../../database'
 import VERSION from '../../config/version'
 
 const MAX_IMAGE_SIZE = 10485760
@@ -164,13 +165,18 @@ const uploadAvatar = async ({
   }
 
   try {
-    const user = await User.findOne({ where: { id: userId, isDel: false }, attributes: ['id', 'avatarUrl'] })
+    const found = await db
+      .select({ id: users.id, avatarUrl: users.avatarUrl })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.isDel, false)))
+      .limit(1)
+    const user = found[0]
     if (!user) {
       await tryDeleteObject(objectKey)
       return ['用户不存在', null]
     }
     const oldKey = user.avatarUrl
-    await User.update({ avatarUrl: objectKey }, { where: { id: userId, isDel: false } })
+    await db.update(users).set({ avatarUrl: objectKey }).where(and(eq(users.id, userId), eq(users.isDel, false)))
     if (oldKey && oldKey !== objectKey) await tryDeleteObject(oldKey)
     return [null, objectKey]
   } catch (e: unknown) {
@@ -196,11 +202,12 @@ const getAvatarFile = async ({
   if (!Number.isFinite(expNum) || expNum < now) return ['无权查看', null]
   if (!verifyViewSignature(userIdText, expText, sigText)) return ['无权查看', null]
 
-  const user = await User.findOne({
-    where: { id: userIdText, isDel: false },
-    attributes: ['avatarUrl']
-  })
-  const objectKey = user?.avatarUrl || ''
+  const found = await db
+    .select({ avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(and(eq(users.id, userIdText), eq(users.isDel, false)))
+    .limit(1)
+  const objectKey = found[0]?.avatarUrl || ''
   if (!isAvatarObjectKey(objectKey)) return ['无权查看', null]
 
   const client = createOssClient()

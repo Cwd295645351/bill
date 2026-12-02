@@ -1,5 +1,4 @@
-import { toPlain } from '../../types/domain'
-import type { TransactionImageRecord, TransactionRecord } from '../../types/entities'
+import type { TransactionRecord } from '../../types/entities'
 import type { ViewOrigin } from '../../http/view-origin'
 import type {
   TransactionImageFileQuery,
@@ -12,8 +11,8 @@ import fs from 'fs'
 import crypto from 'crypto'
 import OSS from 'ali-oss'
 import { v4 as uuidv4 } from 'uuid'
-import { Op, type Transaction as DbTransaction } from 'sequelize'
-import { sequelize, TransactionImage, Transaction } from '../../database'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { db, transactionImages, transactions, type DbTransaction } from '../../database'
 import VERSION from '../../config/version'
 
 /** 单张上限 10MB，与入口 koa-body 的 maxFileSize 一致 */
@@ -149,10 +148,10 @@ const uploadImage = async ({ file, billId, userId }: UploadTransactionImageInput
   }
 
   try {
-    const image: TransactionImageRecord = {
+    // 先落未挂接行，保存记账时再写入 transactionId；接口只返回 id。上传时间写毫秒
+    await db.insert(transactionImages).values({
       id,
       billId: billId as string,
-      // 先落未挂接行，保存记账时再写入 transactionId；接口只返回 id
       transactionId: null,
       userId: userId as string,
       objectKey,
@@ -160,9 +159,8 @@ const uploadImage = async ({ file, billId, userId }: UploadTransactionImageInput
       size: buf.length,
       contentType,
       viewable: true,
-      createdAt: new Date()
-    }
-    await TransactionImage.create(image)
+      createdAt: Date.now()
+    })
   } catch (e: unknown) {
     console.error('写入 transaction_images 失败', e)
     try {
@@ -205,13 +203,13 @@ const attachImages = async ({
   billId,
   userId,
   imageIds,
-  sequelizeTx
+  tx
 }: {
   transactionId?: string | null
   billId?: string | null
   userId?: string | null
   imageIds?: unknown
-  sequelizeTx?: DbTransaction | null
+  tx: DbTransaction
 }) => {
   if (!Array.isArray(imageIds)) {
     throw new Error('imageIds 必须是数组')
@@ -229,18 +227,10 @@ const attachImages = async ({
 
   // 一次查出待挂照片，在内存里校验归属
   if (ids.length) {
-    const rows = await TransactionImage.findAll({
-      where: { id: { [Op.in]: ids } },
-      transaction: sequelizeTx
-    })
+    const rows = await tx.select().from(transactionImages).where(inArray(transactionImages.id, ids))
     // 主键不会重复，条数对不上就是有 id 不存在
     if (rows.length !== ids.length) throw new Error('照片列表无效')
-    const imagesById = new Map(
-      (rows as TransactionImageRecord[]).map((row) => {
-        const image = toPlain(row)
-        return [String(image.id), image] as const
-      })
-    )
+    const imagesById = new Map(rows.map((image) => [String(image.id), image] as const))
     for (const id of ids) {
       const row = imagesById.get(id)
       if (!row) throw new Error('照片列表无效')
@@ -255,50 +245,54 @@ const attachImages = async ({
   }
 
   // 这笔账上目前可见的照片；不在本次列表里的就是要换下的
-  const current = await TransactionImage.findAll({
-    where: { transactionId, viewable: true },
-    transaction: sequelizeTx
-  })
-  const currentImages = (current as TransactionImageRecord[]).map((row) => toPlain(row))
+  const currentImages = transactionId
+    ? await tx
+        .select()
+        .from(transactionImages)
+        .where(and(eq(transactionImages.transactionId, transactionId), eq(transactionImages.viewable, true)))
+    : []
   const dropped = currentImages.filter((row) => !unique.has(String(row.id)))
   // 被换下的一次标为不可见；对象删除放在事务提交后，避免回滚后文件已删
-  if (dropped.length) {
-    await TransactionImage.update(
-      { viewable: false },
-      {
-        where: { id: { [Op.in]: dropped.map((row) => row.id) } },
-        transaction: sequelizeTx
-      }
-    )
+  const droppedIds = dropped.map((row) => row.id).filter((id): id is string => !!id)
+  if (droppedIds.length) {
+    await tx.update(transactionImages).set({ viewable: false }).where(inArray(transactionImages.id, droppedIds))
   }
 
   // 顺序就是数组下标。下标是这里生成的整数，可以写进 SQL；id 走参数绑定
   if (ids.length) {
-    const replacements: Record<string, string | number | null | undefined> = { transactionId }
-    const whens = ids.map((id, index) => {
-      replacements[`id${index}`] = id
-      return `WHEN :id${index} THEN ${index}`
-    })
-    await sequelize.query(
-      `UPDATE transaction_images
-       SET transaction_id = :transactionId, viewable = 1, sort = CASE id ${whens.join(' ')} END
-       WHERE id IN (${ids.map((_, index) => `:id${index}`).join(', ')})`,
-      { replacements, transaction: sequelizeTx }
+    const whens = sql.join(
+      ids.map((id, index) => sql`WHEN ${id} THEN ${index}`),
+      sql` `
     )
+    const idList = sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `
+    )
+    await tx.execute(sql`
+      UPDATE ${transactionImages}
+      SET ${transactionImages.transactionId} = ${transactionId},
+          ${transactionImages.viewable} = 1,
+          ${transactionImages.sort} = CASE ${transactionImages.id} ${whens} END
+      WHERE ${transactionImages.id} IN (${idList})
+    `)
   }
 
   return dropped.map((row) => row.objectKey)
 }
 
 /** 整笔记账删除后：标记不可查看并返回待删 objectKey */
-const markImagesUnviewableByTransaction = async (transactionId: string | null | undefined, sequelizeTx?: unknown) => {
-  const rows = await TransactionImage.findAll({
-    where: { transactionId, viewable: true },
-    transaction: sequelizeTx
-  })
+const markImagesUnviewableByTransaction = async (transactionId: string | null | undefined, tx: DbTransaction) => {
+  if (!transactionId) return []
+  const rows = await tx
+    .select()
+    .from(transactionImages)
+    .where(and(eq(transactionImages.transactionId, transactionId), eq(transactionImages.viewable, true)))
   if (!rows.length) return []
-  await TransactionImage.update({ viewable: false }, { where: { transactionId, viewable: true }, transaction: sequelizeTx })
-  return (rows as TransactionImageRecord[]).map((row) => toPlain(row).objectKey)
+  await tx
+    .update(transactionImages)
+    .set({ viewable: false })
+    .where(and(eq(transactionImages.transactionId, transactionId), eq(transactionImages.viewable, true)))
+  return rows.map((row) => row.objectKey)
 }
 
 /** 为列表中的记账附加 images 字段。调用方须已确认查看者是账本成员 */
@@ -307,36 +301,30 @@ const attachImagesToList = async (
   origin: ViewOrigin
 ): Promise<TransactionListedRow[]> => {
   const list = (datas || []).map((row) => {
-    const plain = toPlain(row)
-    const listed: TransactionListedRow = { ...plain, images: [] }
+    const listed: TransactionListedRow = { ...row, images: [] }
     return listed
   })
 
   const ids = list.map((item) => item.id).filter((id): id is string => !!id)
   if (!ids.length) return list
 
-  const images = await TransactionImage.findAll({
-    where: {
-      transactionId: { [Op.in]: ids },
-      viewable: true
-    },
-    order: [
-      ['sort', 'ASC'],
-      ['created_at', 'ASC']
-    ]
-  })
+  // 同一笔里先按 sort，再按上传时间
+  const images = await db
+    .select()
+    .from(transactionImages)
+    .where(and(inArray(transactionImages.transactionId, ids), eq(transactionImages.viewable, true)))
+    .orderBy(asc(transactionImages.sort), asc(transactionImages.createdAt))
 
   const imagesByTransactionId = new Map<string, TransactionListImage[]>()
   for (const image of images) {
-    const plain = toPlain(image as TransactionImageRecord)
-    const transactionId = plain.transactionId || ''
-    const transactionImages = imagesByTransactionId.get(transactionId) || []
-    transactionImages.push({
-      id: plain.id,
-      sort: plain.sort,
-      viewUrl: buildViewUrl(origin, plain.id || '')
+    const transactionId = image.transactionId || ''
+    const listedImages = imagesByTransactionId.get(transactionId) || []
+    listedImages.push({
+      id: image.id,
+      sort: image.sort,
+      viewUrl: buildViewUrl(origin, image.id || '')
     })
-    imagesByTransactionId.set(transactionId, transactionImages)
+    imagesByTransactionId.set(transactionId, listedImages)
   }
 
   for (const item of list) {
@@ -362,14 +350,15 @@ const getImageFile = async ({
   if (!Number.isFinite(expNum) || expNum < now) return ['无权查看', null]
   if (!verifyViewSignature(idText, expText, sigText)) return ['无权查看', null]
 
-  const found = await TransactionImage.findOne({ where: { id: idText } })
-  const row = found ? toPlain(found as TransactionImageRecord) : null
+  const [row] = await db.select().from(transactionImages).where(eq(transactionImages.id, idText)).limit(1)
   // 未挂到记账，或已标不可见的照片，不能靠签名地址打开
   if (!row || !row.viewable || !row.transactionId) return ['无权查看', null]
 
-  const transaction = await Transaction.findOne({
-    where: { id: row.transactionId, isDel: false }
-  })
+  const [transaction] = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.id, row.transactionId), eq(transactions.isDel, false)))
+    .limit(1)
   if (!transaction) return ['无权查看', null]
 
   const client = createOssClient()

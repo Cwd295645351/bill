@@ -31,7 +31,17 @@ pnpm run install_all
 npm run dev
 ```
 
-## 四、AI 批量解析配置
+## 四、数据库脚本
+
+两条命令都在 `server` 目录执行。
+
+`pnpm db:generate` 用在改了 `server/database/schema` 之后。它对照表定义，把差异写成 `server/database/migrations` 里的 SQL。这一步不连接数据库，也不改正在使用的库。生成后先看 SQL，再提交。
+
+`pnpm db:init` 用在不想把服务留在运行中、只想把库准备好的时候，例如新机器第一次装库。先 `pnpm build`，再 `pnpm db:init`。它会建库；空库执行迁移建表；已有账本且还没记过迁移时做一次对齐并记下基线；然后补登录密钥和默认分类，重算累计。做完就退出。
+
+日常改业务、本地调试直接启动服务。`pnpm dev` 和正式启动都会自己走同一套初始化，不必再跑这两个脚本。
+
+## 五、AI 批量解析配置
 
 后端支持 OpenAI Chat Completions 兼容接口，默认使用硅基流动。首次使用时复制示例配置，并填写 API Key：
 
@@ -50,7 +60,7 @@ AI_API_KEY=替换为新密钥
 
 登录 / 注册 / 小程序绑定账号时需完成拼图滑块：服务端提供公开接口 `GET /api/v1/common/captcha`（**无需登录**），答案存 Redis（约 2 分钟、一次性）。`POST /common/login`、`/register`、`/wxBind` 须带 `captchaId` 与 `captchaX`。已绑定用户的静默 `wxLogin` **不**要求滑块。Redis 不可用时无法拉题或登录。
 
-## 五、生产部署
+## 六、生产部署
 
 完整步骤见 [deploy/README.md](deploy/README.md)。摘要如下：
 

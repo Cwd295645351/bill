@@ -1,4 +1,5 @@
-import { BillExchangeRate } from '../../database/index'
+import { eq } from 'drizzle-orm'
+import { billExchangeRates, db } from '../../database'
 import { getBillRates } from './fx'
 import type { ExchangeRateInput, ExchangeRateResult, SaveExchangeRateInput } from './types'
 
@@ -17,11 +18,11 @@ export const saveExchangeRate = async ({ billId, hkdRate, usdRate }: SaveExchang
   if (!Number.isFinite(hkd) || hkd <= 0 || !Number.isFinite(usd) || usd <= 0) {
     return ['汇率必须大于0', null]
   }
-  const current = await BillExchangeRate.findOne({ where: { billId } })
+  const [current] = await db.select({ billId: billExchangeRates.billId }).from(billExchangeRates).where(eq(billExchangeRates.billId, billId)).limit(1)
   if (current) {
-    await BillExchangeRate.update({ hkdRate: hkd, usdRate: usd }, { where: { billId } })
+    await db.update(billExchangeRates).set({ hkdRate: hkd, usdRate: usd }).where(eq(billExchangeRates.billId, billId))
   } else {
-    await BillExchangeRate.create({ billId, hkdRate: hkd, usdRate: usd })
+    await db.insert(billExchangeRates).values({ billId, hkdRate: hkd, usdRate: usd })
   }
   return [null, { hkdRate: hkd, usdRate: usd, saved: true }]
 }

@@ -1,54 +1,59 @@
-import { toPlain, type WhereBag } from '../../types/domain'
-import type { BudgetDetailRecord, BudgetRecord } from '../../types/entities'
-import { BillBudget, BillBudgetDetail, Transaction, sequelize } from '../../database/index'
+import { randomUUID } from 'crypto'
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { billBudgetDetails, billBudgets, db, transactions, type DbTransaction } from '../../database/index'
 import { loadTypeLists } from '../catalog'
 import { lockBill, readBillRole } from '../access'
+import { unreimbursedExpenseFilter } from './spend'
 import dayjs from 'dayjs'
-import { Op, UniqueConstraintError, Transaction as DbTransaction } from 'sequelize'
 import type { AddBudgetInput, BudgetListInput, BudgetListResult, DeleteBudgetInput, EditBudgetInput } from './types'
 
 const round2 = (value: number) => Number(value.toFixed(2))
 
-/** 汇总未报销支出时只取出金额。原始查询可能把小数读成文本 */
-interface CountedExpenseMoney {
-  money?: number | string | null
+/** 沿错误和 cause 查找 MySQL 重复键 1062 */
+const isDuplicateKey = (err: unknown): boolean => {
+  const seen = new Set<unknown>()
+  let current: unknown = err
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current)
+    const row = current as { errno?: unknown; cause?: unknown }
+    if (row.errno === 1062) return true
+    current = row.cause
+  }
+  return false
 }
+
+/** 事务内外共用查询入口 */
+const clientOf = (tx?: DbTransaction | null) => (tx ?? db) as typeof db
 
 /** 把年度行和明细拼成对外返回的结构 */
-const toYearRow = (budget: BudgetRecord, details: BudgetDetailRecord[]): BudgetListResult => {
-  const plain = toPlain(budget)
-  return {
-    id: plain.id,
-    date: plain.date,
-    totalBudget: Number(plain.totalBudget),
-    currCost: Number(plain.currCost),
-    details: details.map((d: BudgetDetailRecord) => {
-      const item = toPlain(d)
-      return {
-        id: item.id,
-        costTypeId: item.costTypeId,
-        costTypeName: item.costTypeName,
-        budget: Number(item.budget),
-        cost: Number(item.cost)
-      }
-    })
-  }
-}
+const toYearRow = (
+  budget: { id: string; date: number; totalBudget: number; currCost: number },
+  details: Array<{ id: string; costTypeId: string; costTypeName: string; budget: number; cost: number }>
+): BudgetListResult => ({
+  id: budget.id,
+  date: budget.date,
+  totalBudget: Number(budget.totalBudget),
+  currCost: Number(budget.currCost),
+  details: details.map((item) => ({
+    id: item.id,
+    costTypeId: item.costTypeId,
+    costTypeName: item.costTypeName,
+    budget: Number(item.budget),
+    cost: Number(item.cost)
+  }))
+})
 
 /** 只读取本账本的预算。账本不存在时返回空数组，是否存在由调用方另查 */
-export async function loadBudgets(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<BudgetListResult[]> {
-  const budgets = await BillBudget.findAll({ where: { billId }, transaction })
-  const budgetIds = budgets.map((b: BudgetRecord) => b.id)
-  let budgetDetails: BudgetDetailRecord[] = []
-  if (budgetIds.length) {
-    budgetDetails = await BillBudgetDetail.findAll({
-      where: { budgetId: { [Op.in]: budgetIds } },
-      transaction
-    })
-  }
-  return budgets.map((b: BudgetRecord) => {
-    const details = budgetDetails.filter((d: BudgetDetailRecord) => d.budgetId === b.id)
-    return toYearRow(b, details)
+export async function loadBudgets(billId: string | null | undefined, tx?: DbTransaction | null): Promise<BudgetListResult[]> {
+  const client = clientOf(tx)
+  const budgets = await client.select().from(billBudgets).where(eq(billBudgets.billId, billId || ''))
+  const budgetIds = budgets.map((item) => item.id)
+  const budgetDetails = budgetIds.length
+    ? await client.select().from(billBudgetDetails).where(inArray(billBudgetDetails.budgetId, budgetIds))
+    : []
+  return budgets.map((budget) => {
+    const details = budgetDetails.filter((item) => item.budgetId === budget.id)
+    return toYearRow(budget, details)
   })
 }
 
@@ -56,11 +61,16 @@ export async function loadBudgets(billId: string | null | undefined, transaction
 const loadYearBudget = async (
   billId: string | null | undefined,
   year: number,
-  transaction?: DbTransaction | null
+  tx?: DbTransaction | null
 ): Promise<BudgetListResult | null> => {
-  const budget = await BillBudget.findOne({ where: { billId, date: year }, transaction })
+  const client = clientOf(tx)
+  const [budget] = await client
+    .select()
+    .from(billBudgets)
+    .where(and(eq(billBudgets.billId, billId || ''), eq(billBudgets.date, year)))
+    .limit(1)
   if (!budget) return null
-  const details = await BillBudgetDetail.findAll({ where: { budgetId: budget.id }, transaction })
+  const details = await client.select().from(billBudgetDetails).where(eq(billBudgetDetails.budgetId, budget.id))
   return toYearRow(budget, details)
 }
 
@@ -69,41 +79,38 @@ export const sumCountedExpense = async (
   billId: string | null | undefined,
   year: number,
   costTypeId: unknown,
-  transaction: DbTransaction
+  tx: DbTransaction
 ) => {
   const begin = dayjs(`${year}-01-01`).startOf('day').valueOf()
   const end = dayjs(`${year}-12-31`).endOf('day').valueOf()
-  const where: WhereBag = {
-    billId,
-    type: 1,
-    isDel: false,
-    date: { [Op.between]: [begin, end] },
-    [Op.or]: [{ reimbursement: 0 }, { reimbursement: null }]
-  }
-  if (costTypeId != null && costTypeId !== '') where.costTypeId = costTypeId
-  const rows = await Transaction.findAll({
-    where,
-    attributes: ['money'],
-    raw: true,
-    transaction
-  })
-  return round2(rows.reduce((sum: number, row: CountedExpenseMoney) => sum + (Number(row.money) || 0), 0))
+  const rows = await tx
+    .select({ money: transactions.money })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.billId, billId || ''),
+        eq(transactions.isDel, false),
+        gte(transactions.date, begin),
+        lte(transactions.date, end),
+        unreimbursedExpenseFilter,
+        costTypeId != null && costTypeId !== '' ? eq(transactions.costTypeId, String(costTypeId)) : undefined
+      )
+    )
+  return round2(rows.reduce((sum, row) => sum + (Number(row.money) || 0), 0))
 }
 
 /** 给已有年度行的已用金额做增量。没有该年则返回 false */
-const bumpExistingYearCost = async (
-  billId: string,
-  year: number,
-  delta: number,
-  transaction: DbTransaction
-) => {
-  const yearRow = await BillBudget.findOne({
-    where: { billId, date: year },
-    transaction,
-    attributes: ['id']
-  })
+const bumpExistingYearCost = async (billId: string, year: number, delta: number, tx: DbTransaction) => {
+  const [yearRow] = await tx
+    .select({ id: billBudgets.id })
+    .from(billBudgets)
+    .where(and(eq(billBudgets.billId, billId), eq(billBudgets.date, year)))
+    .limit(1)
   if (!yearRow) return false
-  await BillBudget.increment({ currCost: delta }, { where: { id: yearRow.id }, transaction })
+  await tx
+    .update(billBudgets)
+    .set({ currCost: sql`${billBudgets.currCost} + ${delta}` })
+    .where(eq(billBudgets.id, yearRow.id))
   return true
 }
 
@@ -113,58 +120,58 @@ const bumpExistingDetailCost = async (
   year: number,
   costTypeId: unknown,
   delta: number,
-  transaction: DbTransaction
+  tx: DbTransaction
 ) => {
   if (costTypeId == null || costTypeId === '') return
-  const yearRow = await BillBudget.findOne({
-    where: { billId, date: year },
-    transaction,
-    attributes: ['id']
-  })
+  const [yearRow] = await tx
+    .select({ id: billBudgets.id })
+    .from(billBudgets)
+    .where(and(eq(billBudgets.billId, billId), eq(billBudgets.date, year)))
+    .limit(1)
   if (!yearRow) return
-  await BillBudgetDetail.increment(
-    { cost: delta },
-    { where: { budgetId: yearRow.id, costTypeId: String(costTypeId) }, transaction }
-  )
+  await tx
+    .update(billBudgetDetails)
+    .set({ cost: sql`${billBudgetDetails.cost} + ${delta}` })
+    .where(and(eq(billBudgetDetails.budgetId, yearRow.id), eq(billBudgetDetails.costTypeId, String(costTypeId))))
 }
 
 /**
  * 在已锁账本的事务内，按带符号差额更新年度和分类已用。
  * 流水必须先落库；新建年度行时用该年全量未报销支出填初值。
+ * 调用方传入的事务与记一笔是同一次，这里不再另开事务。
  */
 export async function applyBudgetDelta(
   billId: string | null | undefined,
   year: number,
   costTypeId: unknown,
   delta: number,
-  transaction: DbTransaction
+  tx: DbTransaction
 ) {
   if (!billId || !Number.isFinite(year) || !Number.isInteger(year) || year < 1971 || year > 9999) return
   const amount = round2(delta)
   if (!amount) return
 
-  const updated = await bumpExistingYearCost(billId, year, amount, transaction)
+  const updated = await bumpExistingYearCost(billId, year, amount, tx)
   if (updated) {
-    await bumpExistingDetailCost(billId, year, costTypeId, amount, transaction)
+    await bumpExistingDetailCost(billId, year, costTypeId, amount, tx)
     return
   }
   if (amount < 0) return
 
-  const yearSpent = await sumCountedExpense(billId, year, null, transaction)
+  const yearSpent = await sumCountedExpense(billId, year, null, tx)
   try {
-    await BillBudget.create(
-      {
-        billId,
-        date: year,
-        totalBudget: 0,
-        currCost: yearSpent
-      },
-      { transaction }
-    )
+    await tx.insert(billBudgets).values({
+      id: randomUUID(),
+      billId,
+      date: year,
+      totalBudget: 0,
+      currCost: yearSpent
+    })
   } catch (err: unknown) {
-    if (!(err instanceof UniqueConstraintError)) throw err
-    await bumpExistingYearCost(billId, year, amount, transaction)
-    await bumpExistingDetailCost(billId, year, costTypeId, amount, transaction)
+    // 同年预算已存在。只累加已有行，不合并、不删除预算行
+    if (!isDuplicateKey(err)) throw err
+    await bumpExistingYearCost(billId, year, amount, tx)
+    await bumpExistingDetailCost(billId, year, costTypeId, amount, tx)
   }
 }
 
@@ -176,11 +183,11 @@ export async function applyBudgetBatchDeltas(
   billId: string | null | undefined,
   yearDeltas: Map<number, number>,
   typeDeltas: Map<string, number>,
-  transaction: DbTransaction
+  tx: DbTransaction
 ) {
   if (!billId) return
   for (const [year, delta] of yearDeltas) {
-    await applyBudgetDelta(billId, year, null, delta, transaction)
+    await applyBudgetDelta(billId, year, null, delta, tx)
   }
   for (const [key, delta] of typeDeltas) {
     const sep = key.indexOf(':')
@@ -188,7 +195,7 @@ export async function applyBudgetBatchDeltas(
     const year = Number(key.slice(0, sep))
     const costTypeId = key.slice(sep + 1)
     if (!costTypeId || !Number.isFinite(year)) continue
-    await bumpExistingDetailCost(billId, year, costTypeId, round2(delta), transaction)
+    await bumpExistingDetailCost(billId, year, costTypeId, round2(delta), tx)
   }
 }
 
@@ -213,61 +220,57 @@ export const addBudget = async (data: AddBudgetInput) => {
   const costType = types.costTypes.find((item: { id?: string; name?: string }) => item.id === data.costTypeId)
   if (!costType) return ['支出类型不存在', null]
 
-  const tx = await sequelize.transaction()
   try {
-    const locked = await lockBill(data.billId, tx)
-    if (!locked) {
-      await tx.rollback()
-      return ['未找到账本', null]
-    }
-    const yearRow = await BillBudget.findOne({ where: { billId: data.billId, date: year }, transaction: tx })
-    const spent = await sumCountedExpense(data.billId, year, data.costTypeId, tx)
-    if (yearRow) {
-      const exists = await BillBudgetDetail.findOne({
-        where: { budgetId: yearRow.id, costTypeId: data.costTypeId },
-        transaction: tx
-      })
-      if (exists) {
-        await tx.rollback()
-        return ['已存在相关预算', null]
-      }
-      await BillBudget.increment({ totalBudget: money }, { where: { id: yearRow.id }, transaction: tx })
-      await BillBudgetDetail.create(
-        {
+    return await db.transaction(async (tx) => {
+      const locked = await lockBill(data.billId, tx)
+      if (!locked) return ['未找到账本', null] as [string, null]
+      const [yearRow] = await tx
+        .select({ id: billBudgets.id })
+        .from(billBudgets)
+        .where(and(eq(billBudgets.billId, data.billId), eq(billBudgets.date, year)))
+        .limit(1)
+      const spent = await sumCountedExpense(data.billId, year, data.costTypeId, tx)
+      if (yearRow) {
+        const [exists] = await tx
+          .select({ id: billBudgetDetails.id })
+          .from(billBudgetDetails)
+          .where(and(eq(billBudgetDetails.budgetId, yearRow.id), eq(billBudgetDetails.costTypeId, data.costTypeId)))
+          .limit(1)
+        if (exists) return ['已存在相关预算', null] as [string, null]
+        await tx
+          .update(billBudgets)
+          .set({ totalBudget: sql`${billBudgets.totalBudget} + ${money}` })
+          .where(eq(billBudgets.id, yearRow.id))
+        await tx.insert(billBudgetDetails).values({
+          id: randomUUID(),
           budgetId: yearRow.id,
           costTypeId: data.costTypeId,
-          costTypeName: costType.name,
+          costTypeName: costType.name || '',
           budget: money,
           cost: spent
-        },
-        { transaction: tx }
-      )
-    } else {
-      const yearSpent = await sumCountedExpense(data.billId, year, null, tx)
-      const created = await BillBudget.create(
-        {
+        })
+      } else {
+        const yearSpent = await sumCountedExpense(data.billId, year, null, tx)
+        const budgetId = randomUUID()
+        await tx.insert(billBudgets).values({
+          id: budgetId,
           billId: data.billId,
           date: year,
           totalBudget: money,
           currCost: yearSpent
-        },
-        { transaction: tx }
-      )
-      await BillBudgetDetail.create(
-        {
-          budgetId: created.id,
+        })
+        await tx.insert(billBudgetDetails).values({
+          id: randomUUID(),
+          budgetId,
           costTypeId: data.costTypeId,
-          costTypeName: costType.name,
+          costTypeName: costType.name || '',
           budget: money,
           cost: spent
-        },
-        { transaction: tx }
-      )
-    }
-    await tx.commit()
-    return [null, true]
+        })
+      }
+      return [null, true] as [null, true]
+    })
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     return ['新增失败', null]
   }
@@ -279,33 +282,31 @@ export const editBudget = async (data: EditBudgetInput) => {
   if (!Number.isFinite(money) || money <= 0) return ['金额不正确', null]
   if ((await readBillRole(data.userId, data.billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   const year = Number(data.date)
-  const tx = await sequelize.transaction()
   try {
-    const locked = await lockBill(data.billId, tx)
-    if (!locked) {
-      await tx.rollback()
-      return ['未找到账本', null]
-    }
-    const yearRow = await BillBudget.findOne({ where: { billId: data.billId, date: year }, transaction: tx })
-    if (!yearRow) {
-      await tx.rollback()
-      return ['不存在该年度预算', null]
-    }
-    const detail = await BillBudgetDetail.findOne({
-      where: { id: data.id, budgetId: yearRow.id },
-      transaction: tx
+    return await db.transaction(async (tx) => {
+      const locked = await lockBill(data.billId, tx)
+      if (!locked) return ['未找到账本', null] as [string, null]
+      const [yearRow] = await tx
+        .select({ id: billBudgets.id })
+        .from(billBudgets)
+        .where(and(eq(billBudgets.billId, data.billId), eq(billBudgets.date, year)))
+        .limit(1)
+      if (!yearRow) return ['不存在该年度预算', null] as [string, null]
+      const [detail] = await tx
+        .select({ id: billBudgetDetails.id, budget: billBudgetDetails.budget })
+        .from(billBudgetDetails)
+        .where(and(eq(billBudgetDetails.id, data.id), eq(billBudgetDetails.budgetId, yearRow.id)))
+        .limit(1)
+      if (!detail) return ['不存在相关预算', null] as [string, null]
+      const delta = round2(money - Number(detail.budget || 0))
+      await tx
+        .update(billBudgets)
+        .set({ totalBudget: sql`${billBudgets.totalBudget} + ${delta}` })
+        .where(eq(billBudgets.id, yearRow.id))
+      await tx.update(billBudgetDetails).set({ budget: money }).where(eq(billBudgetDetails.id, detail.id))
+      return [null, true] as [null, true]
     })
-    if (!detail) {
-      await tx.rollback()
-      return ['不存在相关预算', null]
-    }
-    const nextTotal = round2(Number(yearRow.totalBudget || 0) - Number(detail.budget || 0) + money)
-    await BillBudget.update({ totalBudget: nextTotal }, { where: { id: yearRow.id }, transaction: tx })
-    await BillBudgetDetail.update({ budget: money }, { where: { id: detail.id }, transaction: tx })
-    await tx.commit()
-    return [null, true]
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     return ['编辑失败', null]
   }
@@ -314,33 +315,31 @@ export const editBudget = async (data: EditBudgetInput) => {
 export const deleteBudget = async (data: DeleteBudgetInput) => {
   if ((await readBillRole(data.userId, data.billId)).kind !== 'member') return ['该用户并未加入此账本', null]
   const year = Number(data.date)
-  const tx = await sequelize.transaction()
   try {
-    const locked = await lockBill(data.billId, tx)
-    if (!locked) {
-      await tx.rollback()
-      return ['未找到账本', null]
-    }
-    const yearRow = await BillBudget.findOne({ where: { billId: data.billId, date: year }, transaction: tx })
-    if (!yearRow) {
-      await tx.rollback()
-      return ['不存在该年度预算', null]
-    }
-    const detail = await BillBudgetDetail.findOne({
-      where: { id: data.id, budgetId: yearRow.id },
-      transaction: tx
+    return await db.transaction(async (tx) => {
+      const locked = await lockBill(data.billId, tx)
+      if (!locked) return ['未找到账本', null] as [string, null]
+      const [yearRow] = await tx
+        .select({ id: billBudgets.id })
+        .from(billBudgets)
+        .where(and(eq(billBudgets.billId, data.billId), eq(billBudgets.date, year)))
+        .limit(1)
+      if (!yearRow) return ['不存在该年度预算', null] as [string, null]
+      const [detail] = await tx
+        .select({ id: billBudgetDetails.id, budget: billBudgetDetails.budget })
+        .from(billBudgetDetails)
+        .where(and(eq(billBudgetDetails.id, data.id), eq(billBudgetDetails.budgetId, yearRow.id)))
+        .limit(1)
+      if (!detail) return ['不存在相关预算', null] as [string, null]
+      const delta = round2(-Number(detail.budget || 0))
+      await tx
+        .update(billBudgets)
+        .set({ totalBudget: sql`${billBudgets.totalBudget} + ${delta}` })
+        .where(eq(billBudgets.id, yearRow.id))
+      await tx.delete(billBudgetDetails).where(eq(billBudgetDetails.id, detail.id))
+      return [null, true] as [null, true]
     })
-    if (!detail) {
-      await tx.rollback()
-      return ['不存在相关预算', null]
-    }
-    const nextTotal = round2(Number(yearRow.totalBudget || 0) - Number(detail.budget || 0))
-    await BillBudget.update({ totalBudget: nextTotal }, { where: { id: yearRow.id }, transaction: tx })
-    await BillBudgetDetail.destroy({ where: { id: detail.id }, transaction: tx })
-    await tx.commit()
-    return [null, true]
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     return ['删除失败', null]
   }

@@ -1,15 +1,18 @@
-import { toPlain, type WhereBag } from '../../types/domain'
-import type {
-  BudgetRecord,
-  CostTypeRecord,
-  IncomeTypeRecord,
-  OverviewRuleRecord,
-  OverviewRuleYearRecord,
-  PayMethodRecord
-} from '../../types/entities'
-import { BillCostType, BillIncomeType, BillPayMethod, BillOverviewRule, BillOverviewRuleYear, Transaction, BillBudget, BillBudgetDetail, sequelize } from '../../database/index'
+import { randomUUID } from 'crypto'
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import {
+  billBudgetDetails,
+  billBudgets,
+  billCostTypes,
+  billIncomeTypes,
+  billOverviewRules,
+  billOverviewRuleYears,
+  billPayMethods,
+  db,
+  transactions,
+  type DbTransaction
+} from '../../database/index'
 import { listMembers } from '../bill'
-import type { Transaction as DbTransaction } from 'sequelize'
 import { lockBill, readBillRole } from '../access'
 import type {
   CreateCostTypeInput,
@@ -42,55 +45,138 @@ const RULE_TYPE_QUANTITY = 'quantity'
 /** 指定支出类型扣减 */
 const RULE_TYPE_COST_TYPE = 'cost_type'
 
-/** 将规则行格式化为前端可用结构 */
-const formatOverviewRule = (row: OverviewRuleRecord): OverviewRuleResult => {
-  const plain = toPlain(row)
-  return {
-    id: plain.id,
-    name: plain.name,
-    ruleType: plain.ruleType,
-    enabled: !!plain.enabled,
-    unitName: plain.unitName || '',
-    unitPrice: Number(plain.unitPrice || 0),
-    costTypeId: plain.costTypeId || '',
-    sort: Number(plain.sort || 0)
+/** 沿错误和 cause 查找 MySQL 重复键 1062 */
+const isDuplicateKey = (err: unknown): boolean => {
+  const seen = new Set<unknown>()
+  let current: unknown = err
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current)
+    const row = current as { errno?: unknown; cause?: unknown }
+    if (row.errno === 1062) return true
+    current = row.cause
   }
+  return false
+}
+
+/** 取出可返回的失败说明。查询失败时用数据库原文，不把带 SQL 的外层说明返回去 */
+const errorText = (err: unknown) => {
+  if (err && typeof err === 'object') {
+    const row = err as { message?: unknown; cause?: { message?: unknown } }
+    if (typeof row.message === 'string' && row.message.startsWith('Failed query:') && typeof row.cause?.message === 'string') {
+      return row.cause.message
+    }
+  }
+  return err instanceof Error ? err.message : ''
+}
+
+/**
+ * 重复键仍返回原来的唯一约束说明。
+ * 其余数据库错误返回原文，没有说明时用各接口自己的兜底句。
+ */
+const failureMessage = (err: unknown, fallback: string) => {
+  if (isDuplicateKey(err)) return 'Validation error'
+  return errorText(err) || fallback
+}
+
+/** 事务内外共用查询入口。可选事务没有传入时用连接池 */
+const clientOf = (tx?: DbTransaction | null) => (tx ?? db) as typeof db
+
+/** 概览规则对外字段 */
+interface OverviewRuleRow {
+  id: string
+  name: string
+  ruleType: string
+  enabled: boolean
+  unitName: string | null
+  unitPrice: number | null
+  costTypeId: string | null
+  sort: number
+}
+
+/** 将规则行格式化为前端可用结构 */
+const formatOverviewRule = (row: OverviewRuleRow): OverviewRuleResult => ({
+  id: row.id,
+  name: row.name,
+  ruleType: row.ruleType,
+  enabled: !!row.enabled,
+  unitName: row.unitName || '',
+  unitPrice: Number(row.unitPrice || 0),
+  costTypeId: row.costTypeId || '',
+  sort: Number(row.sort || 0)
+})
+
+const overviewRuleColumns = {
+  id: billOverviewRules.id,
+  name: billOverviewRules.name,
+  ruleType: billOverviewRules.ruleType,
+  enabled: billOverviewRules.enabled,
+  unitName: billOverviewRules.unitName,
+  unitPrice: billOverviewRules.unitPrice,
+  costTypeId: billOverviewRules.costTypeId,
+  sort: billOverviewRules.sort
 }
 
 /** 读取本账本未删除的支出、收入、支付方式。供记账和账本详情使用 */
-export async function loadTypeLists(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<TypeListsResult> {
+export async function loadTypeLists(billId: string | null | undefined, tx?: DbTransaction | null): Promise<TypeListsResult> {
+  const client = clientOf(tx)
+  const id = billId || ''
   const [costTypes, incomesTypes, payMethods] = await Promise.all([
-    BillCostType.findAll({ where: { billId, isDel: false }, transaction }),
-    BillIncomeType.findAll({ where: { billId, isDel: false }, transaction }),
-    BillPayMethod.findAll({ where: { billId, isDel: false }, transaction })
+    client
+      .select({
+        id: billCostTypes.id,
+        name: billCostTypes.name,
+        isDel: billCostTypes.isDel,
+        hidden: billCostTypes.hidden
+      })
+      .from(billCostTypes)
+      .where(and(eq(billCostTypes.billId, id), eq(billCostTypes.isDel, false))),
+    client
+      .select({
+        id: billIncomeTypes.id,
+        name: billIncomeTypes.name,
+        isDel: billIncomeTypes.isDel,
+        hidden: billIncomeTypes.hidden
+      })
+      .from(billIncomeTypes)
+      .where(and(eq(billIncomeTypes.billId, id), eq(billIncomeTypes.isDel, false))),
+    client
+      .select({
+        id: billPayMethods.id,
+        name: billPayMethods.name,
+        isDel: billPayMethods.isDel
+      })
+      .from(billPayMethods)
+      .where(and(eq(billPayMethods.billId, id), eq(billPayMethods.isDel, false)))
   ])
   return {
-    costTypes: costTypes.map((c: CostTypeRecord) => {
-      const plain = toPlain(c)
-      return { id: plain.id, name: plain.name, isDel: plain.isDel, hidden: plain.hidden }
-    }),
-    incomesTypes: incomesTypes.map((c: IncomeTypeRecord) => {
-      const plain = toPlain(c)
-      return { id: plain.id, name: plain.name, isDel: plain.isDel, hidden: plain.hidden }
-    }),
-    payMethods: payMethods.map((c: PayMethodRecord) => {
-      const plain = toPlain(c)
-      return { id: plain.id, name: plain.name, isDel: plain.isDel }
-    })
+    costTypes: costTypes.map((plain) => ({
+      id: plain.id,
+      name: plain.name,
+      isDel: plain.isDel,
+      hidden: plain.hidden
+    })),
+    incomesTypes: incomesTypes.map((plain) => ({
+      id: plain.id,
+      name: plain.name,
+      isDel: plain.isDel,
+      hidden: plain.hidden
+    })),
+    payMethods: payMethods.map((plain) => ({
+      id: plain.id,
+      name: plain.name,
+      isDel: plain.isDel
+    }))
   }
 }
 
 /** 读取本账本的概览规则，排序与原来的详情一致 */
-export async function loadOverviewRules(billId: string | null | undefined, transaction?: DbTransaction | null): Promise<OverviewRuleResult[]> {
-  const overviewRules = await BillOverviewRule.findAll({
-    where: { billId },
-    order: [
-      ['sort', 'ASC'],
-      ['name', 'ASC']
-    ],
-    transaction
-  })
-  return overviewRules.map((row: OverviewRuleRecord) => formatOverviewRule(row))
+export async function loadOverviewRules(billId: string | null | undefined, tx?: DbTransaction | null): Promise<OverviewRuleResult[]> {
+  const overviewRules = await clientOf(tx)
+    .select(overviewRuleColumns)
+    .from(billOverviewRules)
+    .where(eq(billOverviewRules.billId, billId || ''))
+    .orderBy(asc(billOverviewRules.sort), asc(billOverviewRules.name))
+  return overviewRules.map((row) => formatOverviewRule(row))
 }
 
 const RULE_TYPES = [RULE_TYPE_QUANTITY, RULE_TYPE_COST_TYPE]
@@ -113,6 +199,15 @@ const creatorDenial = async (
   return null
 }
 
+/** 更新影响行数。没有改到行时为 0 */
+const affectedRows = (result: unknown) => {
+  const header = Array.isArray(result) ? result[0] : result
+  if (header && typeof header === 'object' && 'affectedRows' in header) {
+    return Number((header as { affectedRows?: number }).affectedRows || 0)
+  }
+  return 0
+}
+
 // ==================== 支出类型 ====================
 
 /** 新增支出类型 */
@@ -122,11 +217,11 @@ const createCostType = async ({ billId, name, userId }: CreateCostTypeInput): Pr
     if (denied) return [denied, null]
     // 生成短 ID，避免与系统默认的数字 ID 冲突
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-    const res = await BillCostType.create({ id, billId, name, isDel: false })
-    return [null, { id: res.id, name: res.name }]
+    await db.insert(billCostTypes).values({ id, billId, name, isDel: false })
+    return [null, { id, name }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '新增支出类型失败', null]
+    return [failureMessage(err, '新增支出类型失败'), null]
   }
 }
 
@@ -134,36 +229,40 @@ const createCostType = async ({ billId, name, userId }: CreateCostTypeInput): Pr
 const editCostType = async ({ id, billId, name, userId }: EditCostTypeInput) => {
   const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
   if (denied) return [denied, null]
-  const tx = await sequelize.transaction()
   try {
-    const locked = await lockBill(billId, tx)
-    if (!locked) {
-      await tx.rollback()
-      return ['未找到账本', null]
-    }
-    const current = await BillCostType.findOne({ where: { id, billId, isDel: false }, transaction: tx })
-    if (!current) {
-      await tx.rollback()
-      return ['找不到该类型', null]
-    }
-    if (String(current.name || '') !== name) {
-      await BillCostType.update({ name }, { where: { id, billId, isDel: false }, transaction: tx })
-    }
-    await Transaction.update({ costTypeName: name }, { where: { billId, costTypeId: id, isDel: false }, transaction: tx })
-    const budgets = await BillBudget.findAll({ where: { billId }, transaction: tx })
-    const budgetIds = budgets.map((b: BudgetRecord) => b.id)
-    if (budgetIds.length) {
-      await BillBudgetDetail.update(
-        { costTypeName: name },
-        { where: { budgetId: budgetIds, costTypeId: id }, transaction: tx }
-      )
-    }
-    await tx.commit()
-    return [null, true]
+    return await db.transaction(async (tx) => {
+      const locked = await lockBill(billId, tx)
+      if (!locked) return ['未找到账本', null] as [string, null]
+      const [current] = await tx
+        .select({ name: billCostTypes.name })
+        .from(billCostTypes)
+        .where(and(eq(billCostTypes.id, id), eq(billCostTypes.billId, billId), eq(billCostTypes.isDel, false)))
+        .limit(1)
+      if (!current) return ['找不到该类型', null] as [string, null]
+      if (String(current.name || '') !== name) {
+        await tx
+          .update(billCostTypes)
+          .set({ name })
+          .where(and(eq(billCostTypes.id, id), eq(billCostTypes.billId, billId), eq(billCostTypes.isDel, false)))
+      }
+      // 类型名称变更后，流水和预算明细上的名称一并改掉
+      await tx
+        .update(transactions)
+        .set({ costTypeName: name })
+        .where(and(eq(transactions.billId, billId), eq(transactions.costTypeId, id), eq(transactions.isDel, false)))
+      const budgets = await tx.select({ id: billBudgets.id }).from(billBudgets).where(eq(billBudgets.billId, billId))
+      const budgetIds = budgets.map((item) => item.id)
+      if (budgetIds.length) {
+        await tx
+          .update(billBudgetDetails)
+          .set({ costTypeName: name })
+          .where(and(inArray(billBudgetDetails.budgetId, budgetIds), eq(billBudgetDetails.costTypeId, id)))
+      }
+      return [null, true] as [null, true]
+    })
   } catch (err: unknown) {
-    await tx.rollback()
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '编辑支出类型失败', null]
+    return [failureMessage(err, '编辑支出类型失败'), null]
   }
 }
 
@@ -176,12 +275,15 @@ const deleteCostType = async ({ id, billId, userId }: DeleteCostTypeInput) => {
     if (!isNaN(Number(id)) && Number(id) < 1020) {
       return ['系统内置类型不可删除', null]
     }
-    const [affected] = await BillCostType.update({ isDel: true }, { where: { id, billId, isDel: false } })
-    if (!affected) return ['找不到该类型', null]
+    const updated = await db
+      .update(billCostTypes)
+      .set({ isDel: true })
+      .where(and(eq(billCostTypes.id, id), eq(billCostTypes.billId, billId), eq(billCostTypes.isDel, false)))
+    if (!affectedRows(updated)) return ['找不到该类型', null]
     return [null, true]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '删除支出类型失败', null]
+    return [failureMessage(err, '删除支出类型失败'), null]
   }
 }
 
@@ -193,11 +295,11 @@ const createIncomeType = async ({ billId, name, userId }: CreateIncomeTypeInput)
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-    const res = await BillIncomeType.create({ id, billId, name, isDel: false })
-    return [null, { id: res.id, name: res.name }]
+    await db.insert(billIncomeTypes).values({ id, billId, name, isDel: false })
+    return [null, { id, name }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '新增收入类型失败', null]
+    return [failureMessage(err, '新增收入类型失败'), null]
   }
 }
 
@@ -205,28 +307,32 @@ const createIncomeType = async ({ billId, name, userId }: CreateIncomeTypeInput)
 const editIncomeType = async ({ id, billId, name, userId }: EditIncomeTypeInput) => {
   const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
   if (denied) return [denied, null]
-  const tx = await sequelize.transaction()
   try {
-    const locked = await lockBill(billId, tx)
-    if (!locked) {
-      await tx.rollback()
-      return ['未找到账本', null]
-    }
-    const current = await BillIncomeType.findOne({ where: { id, billId, isDel: false }, transaction: tx })
-    if (!current) {
-      await tx.rollback()
-      return ['找不到该类型', null]
-    }
-    if (String(current.name || '') !== name) {
-      await BillIncomeType.update({ name }, { where: { id, billId, isDel: false }, transaction: tx })
-    }
-    await Transaction.update({ incomesTypeName: name }, { where: { billId, incomesTypeId: id, isDel: false }, transaction: tx })
-    await tx.commit()
-    return [null, true]
+    return await db.transaction(async (tx) => {
+      const locked = await lockBill(billId, tx)
+      if (!locked) return ['未找到账本', null] as [string, null]
+      const [current] = await tx
+        .select({ name: billIncomeTypes.name })
+        .from(billIncomeTypes)
+        .where(and(eq(billIncomeTypes.id, id), eq(billIncomeTypes.billId, billId), eq(billIncomeTypes.isDel, false)))
+        .limit(1)
+      if (!current) return ['找不到该类型', null] as [string, null]
+      if (String(current.name || '') !== name) {
+        await tx
+          .update(billIncomeTypes)
+          .set({ name })
+          .where(and(eq(billIncomeTypes.id, id), eq(billIncomeTypes.billId, billId), eq(billIncomeTypes.isDel, false)))
+      }
+      // 收入类型名称同步到未删除流水
+      await tx
+        .update(transactions)
+        .set({ incomesTypeName: name })
+        .where(and(eq(transactions.billId, billId), eq(transactions.incomesTypeId, id), eq(transactions.isDel, false)))
+      return [null, true] as [null, true]
+    })
   } catch (err: unknown) {
-    await tx.rollback()
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '编辑收入类型失败', null]
+    return [failureMessage(err, '编辑收入类型失败'), null]
   }
 }
 
@@ -239,12 +345,15 @@ const deleteIncomeType = async ({ id, billId, userId }: DeleteIncomeTypeInput) =
     if (!isNaN(Number(id)) && Number(id) < 2008) {
       return ['系统内置类型不可删除', null]
     }
-    const [affected] = await BillIncomeType.update({ isDel: true }, { where: { id, billId, isDel: false } })
-    if (!affected) return ['找不到该类型', null]
+    const updated = await db
+      .update(billIncomeTypes)
+      .set({ isDel: true })
+      .where(and(eq(billIncomeTypes.id, id), eq(billIncomeTypes.billId, billId), eq(billIncomeTypes.isDel, false)))
+    if (!affectedRows(updated)) return ['找不到该类型', null]
     return [null, true]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '删除收入类型失败', null]
+    return [failureMessage(err, '删除收入类型失败'), null]
   }
 }
 
@@ -255,13 +364,17 @@ const toggleCostTypeShow = async ({ id, billId, userId }: ToggleCostTypeInput): 
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
-    const type = await BillCostType.findOne({ where: { id, billId, isDel: false } })
+    const [type] = await db
+      .select({ hidden: billCostTypes.hidden })
+      .from(billCostTypes)
+      .where(and(eq(billCostTypes.id, id), eq(billCostTypes.billId, billId), eq(billCostTypes.isDel, false)))
+      .limit(1)
     if (!type) return ['找不到该类型', null]
-    await BillCostType.update({ hidden: !type.hidden }, { where: { id, billId } })
+    await db.update(billCostTypes).set({ hidden: !type.hidden }).where(and(eq(billCostTypes.id, id), eq(billCostTypes.billId, billId)))
     return [null, { hidden: !type.hidden }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '切换失败', null]
+    return [failureMessage(err, '切换失败'), null]
   }
 }
 
@@ -270,13 +383,17 @@ const toggleIncomeTypeShow = async ({ id, billId, userId }: ToggleIncomeTypeInpu
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
-    const type = await BillIncomeType.findOne({ where: { id, billId, isDel: false } })
+    const [type] = await db
+      .select({ hidden: billIncomeTypes.hidden })
+      .from(billIncomeTypes)
+      .where(and(eq(billIncomeTypes.id, id), eq(billIncomeTypes.billId, billId), eq(billIncomeTypes.isDel, false)))
+      .limit(1)
     if (!type) return ['找不到该类型', null]
-    await BillIncomeType.update({ hidden: !type.hidden }, { where: { id, billId } })
+    await db.update(billIncomeTypes).set({ hidden: !type.hidden }).where(and(eq(billIncomeTypes.id, id), eq(billIncomeTypes.billId, billId)))
     return [null, { hidden: !type.hidden }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '切换失败', null]
+    return [failureMessage(err, '切换失败'), null]
   }
 }
 
@@ -328,12 +445,26 @@ const validateOverviewRulePayload = async ({ billId, name, ruleType, unitName, u
 
   const typeId = (costTypeId || '').trim()
   if (!typeId) return ['请选择支出类型', null]
-  const costType = await BillCostType.findOne({ where: { id: typeId, billId, isDel: false } })
+  const [costType] = await db
+    .select({ name: billCostTypes.name })
+    .from(billCostTypes)
+    .where(and(eq(billCostTypes.id, typeId), eq(billCostTypes.billId, billId || ''), eq(billCostTypes.isDel, false)))
+    .limit(1)
   if (!costType) return ['支出类型不存在或不属于该账本', null]
 
-  const where: WhereBag = { billId, ruleType: RULE_TYPE_COST_TYPE, costTypeId: typeId }
-  const duplicated = await BillOverviewRule.findOne({ where })
-  if (duplicated && duplicated.id !== excludeId) {
+  const duplicated = await db
+    .select({ id: billOverviewRules.id })
+    .from(billOverviewRules)
+    .where(
+      and(
+        eq(billOverviewRules.billId, billId || ''),
+        eq(billOverviewRules.ruleType, RULE_TYPE_COST_TYPE),
+        eq(billOverviewRules.costTypeId, typeId),
+        excludeId ? ne(billOverviewRules.id, excludeId) : undefined
+      )
+    )
+    .limit(1)
+  if (duplicated.length) {
     return ['该支出类型已关联调整规则', null]
   }
 
@@ -350,17 +481,31 @@ const createOverviewRule = async ({ billId, name, ruleType, unitName, unitPrice,
     const [err, payload] = await validateOverviewRulePayload({ billId, name, ruleType, unitName, unitPrice, costTypeId })
     if (err || !payload || typeof payload !== 'object') return [err, null]
 
-    const maxSort = await BillOverviewRule.max('sort', { where: { billId } })
-    const res = await BillOverviewRule.create({
-      ...payload,
+    const [maxRow] = await db
+      .select({ maxSort: sql<number | null>`MAX(${billOverviewRules.sort})` })
+      .from(billOverviewRules)
+      .where(eq(billOverviewRules.billId, billId))
+    const numericMax = maxRow?.maxSort == null ? null : Number(maxRow.maxSort)
+    const sort = numericMax != null && Number.isFinite(numericMax) ? numericMax + 1 : 0
+    const id = randomUUID()
+    await db.insert(billOverviewRules).values({
+      id,
       billId,
+      name: payload.name,
+      ruleType: payload.ruleType,
       enabled: true,
-      sort: Number.isFinite(maxSort) ? maxSort + 1 : 0
+      unitName: payload.unitName,
+      unitPrice: payload.unitPrice,
+      costTypeId: payload.costTypeId,
+      sort,
+      isBuiltin: false
     })
-    return [null, formatOverviewRule(res)]
+    const [created] = await db.select(overviewRuleColumns).from(billOverviewRules).where(eq(billOverviewRules.id, id)).limit(1)
+    if (!created) return ['新增概览规则失败', null]
+    return [null, formatOverviewRule(created)]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '新增概览规则失败', null]
+    return [failureMessage(err, '新增概览规则失败'), null]
   }
 }
 
@@ -369,7 +514,11 @@ const editOverviewRule = async ({ id, billId, name, ruleType, unitName, unitPric
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
-    const rule = await BillOverviewRule.findOne({ where: { id, billId } })
+    const [rule] = await db
+      .select({ id: billOverviewRules.id })
+      .from(billOverviewRules)
+      .where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
+      .limit(1)
     if (!rule) return ['找不到该规则', null]
 
     const [err, payload] = await validateOverviewRulePayload({
@@ -381,14 +530,28 @@ const editOverviewRule = async ({ id, billId, name, ruleType, unitName, unitPric
       costTypeId,
       excludeId: id
     })
-    if (err) return [err, null]
+    if (err || !payload) return [err || '编辑概览规则失败', null]
 
-    await BillOverviewRule.update(payload, { where: { id, billId } })
-    const updated = await BillOverviewRule.findOne({ where: { id, billId } })
+    await db
+      .update(billOverviewRules)
+      .set({
+        name: payload.name,
+        ruleType: payload.ruleType,
+        unitName: payload.unitName,
+        unitPrice: payload.unitPrice,
+        costTypeId: payload.costTypeId
+      })
+      .where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
+    const [updated] = await db
+      .select(overviewRuleColumns)
+      .from(billOverviewRules)
+      .where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
+      .limit(1)
+    if (!updated) return ['编辑概览规则失败', null]
     return [null, formatOverviewRule(updated)]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '编辑概览规则失败', null]
+    return [failureMessage(err, '编辑概览规则失败'), null]
   }
 }
 
@@ -397,13 +560,20 @@ const toggleOverviewRule = async ({ id, billId, userId }: ToggleOverviewRuleInpu
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
-    const rule = await BillOverviewRule.findOne({ where: { id, billId } })
+    const [rule] = await db
+      .select({ enabled: billOverviewRules.enabled })
+      .from(billOverviewRules)
+      .where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
+      .limit(1)
     if (!rule) return ['找不到该规则', null]
-    await BillOverviewRule.update({ enabled: !rule.enabled }, { where: { id, billId } })
+    await db
+      .update(billOverviewRules)
+      .set({ enabled: !rule.enabled })
+      .where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
     return [null, { enabled: !rule.enabled }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '切换失败', null]
+    return [failureMessage(err, '切换失败'), null]
   }
 }
 
@@ -412,14 +582,18 @@ const deleteOverviewRule = async ({ id, billId, userId }: DeleteOverviewRuleInpu
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
-    const rule = await BillOverviewRule.findOne({ where: { id, billId } })
+    const [rule] = await db
+      .select({ id: billOverviewRules.id })
+      .from(billOverviewRules)
+      .where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
+      .limit(1)
     if (!rule) return ['找不到该规则', null]
-    await BillOverviewRuleYear.destroy({ where: { ruleId: id } })
-    await BillOverviewRule.destroy({ where: { id, billId } })
+    await db.delete(billOverviewRuleYears).where(eq(billOverviewRuleYears.ruleId, id))
+    await db.delete(billOverviewRules).where(and(eq(billOverviewRules.id, id), eq(billOverviewRules.billId, billId)))
     return [null, true]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '删除概览规则失败', null]
+    return [failureMessage(err, '删除概览规则失败'), null]
   }
 }
 
@@ -429,21 +603,26 @@ const getOverviewRuleYearlyList = async ({ billId, ruleId, year, userId }: ListO
     if (!(await checkBillMember(billId, userId))) {
       return ['无权访问该账本数据', null]
     }
-    const where: WhereBag = { billId }
-    if (ruleId) where.ruleId = ruleId
-    if (year) where.year = Number(year)
+    const filters = [eq(billOverviewRuleYears.billId, billId)]
+    if (ruleId) filters.push(eq(billOverviewRuleYears.ruleId, ruleId))
+    if (year) {
+      const yearNum = Number(year)
+      if (!Number.isFinite(yearNum)) return [null, []]
+      filters.push(eq(billOverviewRuleYears.year, yearNum))
+    }
 
-    const list = await BillOverviewRuleYear.findAll({
-      where,
-      order: [['year', 'DESC']]
-    })
+    const list = await db
+      .select()
+      .from(billOverviewRuleYears)
+      .where(and(...filters))
+      .orderBy(desc(billOverviewRuleYears.year))
     const billUsers = await listMembers(billId)
     const userMap = new Map<string, string>()
     billUsers.forEach((u: { id?: string; name?: string }) => {
       if (u.id) userMap.set(String(u.id), u.name || '')
     })
 
-    const formatted = (list as OverviewRuleYearRecord[]).map((item) => ({
+    const formatted = list.map((item) => ({
       id: item.id,
       billId: item.billId,
       ruleId: item.ruleId,
@@ -455,7 +634,7 @@ const getOverviewRuleYearlyList = async ({ billId, ruleId, year, userId }: ListO
     return [null, formatted]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '获取年度配置失败', null]
+    return [failureMessage(err, '获取年度配置失败'), null]
   }
 }
 
@@ -474,7 +653,11 @@ const saveOverviewRuleYearly = async ({ billId, ruleId, year, quantity, belongUs
       return ['数量不能为负', null]
     }
 
-    const rule = await BillOverviewRule.findOne({ where: { id: ruleId, billId } })
+    const [rule] = await db
+      .select({ ruleType: billOverviewRules.ruleType })
+      .from(billOverviewRules)
+      .where(and(eq(billOverviewRules.id, ruleId), eq(billOverviewRules.billId, billId)))
+      .limit(1)
     if (!rule) return ['找不到该规则', null]
     if (rule.ruleType !== RULE_TYPE_QUANTITY) {
       return ['只有数量型规则可以配置年度数据', null]
@@ -485,41 +668,54 @@ const saveOverviewRuleYearly = async ({ billId, ruleId, year, quantity, belongUs
       if (belongMember.kind !== 'member') return ['归属人不是该账本成员', null]
     }
 
-    let record = await BillOverviewRuleYear.findOne({ where: { ruleId, year: yearNum } })
+    const ownerId = belongUserId || null
+    const [existing] = await db
+      .select()
+      .from(billOverviewRuleYears)
+      .where(and(eq(billOverviewRuleYears.ruleId, ruleId), eq(billOverviewRuleYears.year, yearNum)))
+      .limit(1)
+    let record = existing
     if (record) {
-      await BillOverviewRuleYear.update(
-        { quantity: qtyNum, belongUserId: belongUserId || null },
-        { where: { id: record.id } }
-      )
-      record = await BillOverviewRuleYear.findOne({ where: { id: record.id } })
+      await db
+        .update(billOverviewRuleYears)
+        .set({ quantity: qtyNum, belongUserId: ownerId })
+        .where(eq(billOverviewRuleYears.id, record.id))
+      const [saved] = await db.select().from(billOverviewRuleYears).where(eq(billOverviewRuleYears.id, record.id)).limit(1)
+      record = saved
     } else {
-      record = await BillOverviewRuleYear.create({
+      const id = randomUUID()
+      await db.insert(billOverviewRuleYears).values({
+        id,
         billId,
         ruleId,
         year: yearNum,
         quantity: qtyNum,
-        belongUserId: belongUserId || null
+        belongUserId: ownerId
       })
+      const [saved] = await db.select().from(billOverviewRuleYears).where(eq(billOverviewRuleYears.id, id)).limit(1)
+      record = saved
     }
 
+    if (!record) return ['保存年度配置失败', null]
+
     let belongUserName = ''
-    if (record?.belongUserId) {
+    if (record.belongUserId) {
       const members = await listMembers(billId)
       belongUserName = members.find((u: { id?: string; name?: string }) => String(u.id) === String(record.belongUserId))?.name || ''
     }
 
     return [null, {
-      id: record?.id,
-      billId: record?.billId,
-      ruleId: record?.ruleId,
-      year: record?.year,
-      quantity: Number(record?.quantity) || 0,
-      belongUserId: record?.belongUserId || '',
+      id: record.id,
+      billId: record.billId,
+      ruleId: record.ruleId,
+      year: record.year,
+      quantity: Number(record.quantity) || 0,
+      belongUserId: record.belongUserId || '',
       belongUserName
     }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '保存年度配置失败', null]
+    return [failureMessage(err, '保存年度配置失败'), null]
   }
 }
 
@@ -528,13 +724,17 @@ const deleteOverviewRuleYearly = async ({ id, billId, userId }: DeleteOverviewRu
   try {
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理概览规则')
     if (denied) return [denied, null]
-    const record = await BillOverviewRuleYear.findOne({ where: { id, billId } })
+    const [record] = await db
+      .select({ id: billOverviewRuleYears.id })
+      .from(billOverviewRuleYears)
+      .where(and(eq(billOverviewRuleYears.id, id), eq(billOverviewRuleYears.billId, billId)))
+      .limit(1)
     if (!record) return ['找不到该记录', null]
-    await BillOverviewRuleYear.destroy({ where: { id, billId } })
+    await db.delete(billOverviewRuleYears).where(and(eq(billOverviewRuleYears.id, id), eq(billOverviewRuleYears.billId, billId)))
     return [null, true]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '删除年度配置失败', null]
+    return [failureMessage(err, '删除年度配置失败'), null]
   }
 }
 

@@ -1,4 +1,3 @@
-import type { WhereBag } from '../../types/domain'
 import type {
   AssetRecord,
   BillUserRecord,
@@ -8,10 +7,17 @@ import type {
   TransactionRecord
 } from '../../types/entities'
 import type { LedgerInput, LedgerQuantityInput, LedgerResult } from './types'
-import { Asset, BillOverviewRule, BillOverviewRuleYear, BillUser, Member, Transaction } from '../../database'
-import { Op, QueryTypes } from 'sequelize'
+import { and, asc, eq, gte, lte, sql } from 'drizzle-orm'
+import {
+  assets,
+  billOverviewRules,
+  billOverviewRuleYears,
+  billUsers,
+  db,
+  members,
+  transactions
+} from '../../database'
 import dayjs from 'dayjs'
-import { sequelize } from '../../database'
 import { buildSettlement } from '../overview'
 import { countsAsExpense } from '../budget/spend'
 import { getLatestSnapshotsBefore } from './record-service'
@@ -52,10 +58,11 @@ const totalsAt = async (assets: AssetRecord[], rates: { hkdRate: number; usdRate
 
 /** 有记账的年份 */
 const ledgerYears = async (billId: string) => {
-  const rows = await sequelize.query(
-    'SELECT DISTINCT FROM_UNIXTIME(`date` / 1000, "%Y") AS year FROM transactions WHERE bill_id = :billId AND is_del = 0 ORDER BY year',
-    { replacements: { billId }, type: QueryTypes.SELECT }
-  )
+  const rows = await db
+    .selectDistinct({ year: sql<string>`FROM_UNIXTIME(${transactions.date} / 1000, '%Y')`.as('year') })
+    .from(transactions)
+    .where(and(eq(transactions.billId, billId), eq(transactions.isDel, false)))
+    .orderBy(sql`year`)
   return (rows as LedgerYearRow[]).map((row) => Number(row.year)).filter((year) => Number.isFinite(year))
 }
 
@@ -72,8 +79,14 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
   const end = dayjs(`${yearNum}-${String(endMonth).padStart(2, '0')}-01`).endOf('month').valueOf()
 
   const years = await ledgerYears(String(billId))
-  const rules = await BillOverviewRule.findAll({ where: { billId, enabled: true } }) as OverviewRuleRecord[]
-  const savedYears = await BillOverviewRuleYear.findAll({ where: { billId, year: yearNum } }) as OverviewRuleYearRecord[]
+  const rules = await db
+    .select()
+    .from(billOverviewRules)
+    .where(and(eq(billOverviewRules.billId, String(billId)), eq(billOverviewRules.enabled, true))) as OverviewRuleRecord[]
+  const savedYears = await db
+    .select()
+    .from(billOverviewRuleYears)
+    .where(and(eq(billOverviewRuleYears.billId, String(billId)), eq(billOverviewRuleYears.year, yearNum))) as OverviewRuleYearRecord[]
   const savedYearMap = new Map<string, { quantity: number; belongUserId: string }>()
   savedYears.forEach((item) => {
     savedYearMap.set(String(item.ruleId), {
@@ -82,9 +95,13 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
     })
   })
 
-  const billUsers = await BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] }) as BillUserRecord[]
+  const billUserRows = await db
+    .select()
+    .from(billUsers)
+    .where(eq(billUsers.billId, String(billId)))
+    .orderBy(asc(billUsers.id)) as BillUserRecord[]
   const userMap = new Map<string, string>()
-  billUsers.forEach((u) => {
+  billUserRows.forEach((u) => {
     if (u.userId) userMap.set(String(u.userId), u.userName || '')
   })
 
@@ -101,7 +118,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
       belongUserName: belongUserId ? (userMap.get(belongUserId) || '') : ''
     }
   })
-  const memberIds = new Set<string>(billUsers.map((item) => item.userId).filter((id) => Boolean(id)))
+  const memberIds = new Set<string>(billUserRows.map((item) => item.userId).filter((id) => Boolean(id)))
   const inputs = Array.isArray(quantityInputs) ? quantityInputs : []
   for (const input of inputs) {
     const quantity = input?.quantity === undefined || input?.quantity === null || input?.quantity === '' ? 0 : Number(input.quantity)
@@ -130,10 +147,28 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
     }
   })
 
-  const txRows = await Transaction.findAll({
-    where: { billId, date: { [Op.between]: [begin, end] }, isDel: false },
-    attributes: ['id', 'type', 'money', 'belongUserId', 'costTypeId', 'costTypeName', 'belongUserName', 'userId', 'reimbursement']
-  }) as TransactionRecord[]
+  const txRows = await db
+    .select({
+      id: transactions.id,
+      billId: transactions.billId,
+      userId: transactions.userId,
+      date: transactions.date,
+      type: transactions.type,
+      money: transactions.money,
+      isDel: transactions.isDel,
+      belongUserId: transactions.belongUserId,
+      costTypeId: transactions.costTypeId,
+      costTypeName: transactions.costTypeName,
+      belongUserName: transactions.belongUserName,
+      reimbursement: transactions.reimbursement
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.billId, String(billId)),
+      gte(transactions.date, begin),
+      lte(transactions.date, end),
+      eq(transactions.isDel, false)
+    )) as TransactionRecord[]
   let income = 0
   let expense = 0
   txRows.forEach((row) => {
@@ -144,21 +179,26 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
   income = round2(income)
   expense = round2(expense)
 
-  const assetQuery: WhereBag = { billId, isDel: false }
+  let assetWhere = and(eq(assets.billId, String(billId)), eq(assets.isDel, false))
   let unmatched = false
   let person: BillUserRecord | null = null
   if (memberId) {
-    const assetMember = await Member.findOne({ where: { id: memberId, billId, isDel: false } }) as MemberRecord | null
+    const [assetMember] = await db
+      .select()
+      .from(members)
+      .where(and(eq(members.id, String(memberId)), eq(members.billId, String(billId)), eq(members.isDel, false)))
+      .limit(1) as MemberRecord[]
     if (!assetMember) return ['成员不存在', null]
-    assetQuery.memberId = memberId
+    assetWhere = and(assetWhere, eq(assets.memberId, String(memberId)))
     const linkedUserId = assetMember.userId ? String(assetMember.userId) : ''
     person = linkedUserId
-      ? billUsers.find((item) => String(item.userId) === linkedUserId) || null
+      ? billUserRows.find((item) => String(item.userId) === linkedUserId) || null
       : null
     unmatched = !person
   } else {
-    const scopeErr = await applyActiveMemberScope(String(billId), '', assetQuery)
-    if (scopeErr) return [scopeErr, null]
+    const [scopeErr, scope] = await applyActiveMemberScope(String(billId), '')
+    if (scopeErr || !scope) return [scopeErr, null]
+    assetWhere = scope
   }
 
   let exclusive = 0
@@ -167,7 +207,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
   let effectiveIncome: { userId: string; name: string; effectiveIncome: number }[] = []
   if (person) {
     const settlement = buildSettlement({
-      members: billUsers.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
+      members: billUserRows.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
       rules: rules.map((item) => ({
         id: String(item.id || ''),
         ruleType: item.ruleType,
@@ -199,7 +239,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
     }))
   } else if (!unmatched && memberIds.size) {
     const settlement = buildSettlement({
-      members: billUsers.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
+      members: billUserRows.map((item) => ({ userId: String(item.userId || ''), name: String(item.userName || '') })),
       rules: rules.map((item) => ({
         id: String(item.id || ''),
         ruleType: item.ruleType,
@@ -227,15 +267,15 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
     expense = 0
   }
 
-  const assets = await Asset.findAll({ where: assetQuery }) as AssetRecord[]
+  const assetRows = (await db.select().from(assets).where(assetWhere)) as AssetRecord[]
   const rates = await getBillRates(String(billId))
   const prevDec = dayjs(`${yearNum}-01-01`).subtract(1, 'month').endOf('month')
-  let opening = await totalsAt(assets, rates, prevDec.valueOf())
+  let opening = await totalsAt(assetRows, rates, prevDec.valueOf())
   let openingMonth = `${yearNum - 1}-12`
   if (opening.asset == null) {
     for (let month = 1; month <= endMonth; month += 1) {
       const monthEnd = dayjs(`${yearNum}-${String(month).padStart(2, '0')}-01`).endOf('month')
-      const cell = await totalsAt(assets, rates, monthEnd.valueOf())
+      const cell = await totalsAt(assetRows, rates, monthEnd.valueOf())
       if (cell.asset != null) {
         opening = cell
         openingMonth = monthEnd.format('YYYY-MM')
@@ -244,7 +284,7 @@ const buildLedger = async ({ billId, year, memberId, quantityInputs }: LedgerInp
     }
   }
   const closingEnd = dayjs(`${yearNum}-${String(endMonth).padStart(2, '0')}-01`).endOf('month')
-  const closing = await totalsAt(assets, rates, closingEnd.valueOf())
+  const closing = await totalsAt(assetRows, rates, closingEnd.valueOf())
   const assetChange = opening.asset == null || closing.asset == null ? null : round2(closing.asset - opening.asset)
   const netChange = opening.net == null || closing.net == null ? null : round2(closing.net - opening.net)
   const surplus = round2(income - expense)

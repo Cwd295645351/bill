@@ -1,8 +1,8 @@
-import type { WhereBag } from '../../types/domain'
 import type { AssetRecord, BillUserRecord, MemberRecord, RetirePlanRecord, TransactionRecord } from '../../types/entities'
 import type { RetirePlanInput, RetirePlanResult, SaveRetirePlanInput } from './types'
-import { Asset, AssetRetirePlan, BillUser, Member, Transaction } from '../../database'
-import { Op } from 'sequelize'
+import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm'
+import { randomUUID } from 'crypto'
+import { assetRetirePlans, assets, billUsers, db, members, transactions } from '../../database'
 import dayjs from 'dayjs'
 import { isMultiBelong, isPublicBelong, splitBelongIds } from '../transaction'
 import { allocatePublic } from '../overview'
@@ -146,25 +146,26 @@ const netSeries = async (assets: AssetRecord[], rates: { hkdRate: number; usdRat
 }
 
 const currentNet = async (billId: string, memberId: string | null) => {
-  const where: WhereBag = { billId, isDel: false }
-  const scopeErr = await applyActiveMemberScope(billId, memberId || '', where)
-  if (scopeErr) return { net: 0, assets: [] as AssetRecord[], rates: await getBillRates(billId), error: scopeErr }
-  const assets = await Asset.findAll({ where }) as AssetRecord[]
+  const [scopeErr, scope] = await applyActiveMemberScope(billId, memberId || '')
+  if (scopeErr || !scope) return { net: 0, assets: [] as AssetRecord[], rates: await getBillRates(billId), error: scopeErr }
+  const assetRows = (await db.select().from(assets).where(scope)) as AssetRecord[]
   const rates = await getBillRates(billId)
   let assetSum = 0
   let debtSum = 0
-  assets.forEach((asset) => {
+  assetRows.forEach((asset) => {
     const amount = toCny(asset.latestAmount, asset.currency, rates)
     if (asset.isDebt) debtSum += amount
     else assetSum += amount
   })
-  return { net: round2(assetSum - debtSum), assets, rates, error: null as string | null }
+  return { net: round2(assetSum - debtSum), assets: assetRows, rates, error: null as string | null }
 }
 
 const readPlan = async (billId: string, memberId: string | null): Promise<RetirePlanRecord | null> => {
-  const where: WhereBag = { billId }
-  where.memberId = memberId || null
-  return await AssetRetirePlan.findOne({ where }) as RetirePlanRecord | null
+  const where = memberId
+    ? and(eq(assetRetirePlans.billId, billId), eq(assetRetirePlans.memberId, memberId))
+    : and(eq(assetRetirePlans.billId, billId), isNull(assetRetirePlans.memberId))
+  const [row] = await db.select().from(assetRetirePlans).where(where).limit(1)
+  return (row as RetirePlanRecord | undefined) || null
 }
 
 /** 读取计划，并附上月均收支。单人支出不调用分账 */
@@ -172,15 +173,27 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
   if (!billId) return ['账本id不能为空', null]
   const scope = memberId ? String(memberId) : null
   if (scope) {
-    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } }) as MemberRecord | null
+    const [assetMember] = await db
+      .select()
+      .from(members)
+      .where(and(eq(members.id, scope), eq(members.billId, String(billId)), eq(members.isDel, false)))
+      .limit(1) as MemberRecord[]
     if (!assetMember) return ['成员不存在', null]
   }
   const plan = await readPlan(String(billId), scope)
-  const billUsers = await BillUser.findAll({ where: { billId }, order: [['id', 'ASC']] }) as BillUserRecord[]
-  let people = billUsers.map((item) => ({ userId: String(item.userId), name: String(item.userName || '') }))
+  const billUserRows = (await db
+    .select()
+    .from(billUsers)
+    .where(eq(billUsers.billId, String(billId)))
+    .orderBy(asc(billUsers.id))) as BillUserRecord[]
+  let people = billUserRows.map((item) => ({ userId: String(item.userId), name: String(item.userName || '') }))
   let unmatched = false
   if (scope) {
-    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } }) as MemberRecord | null
+    const [assetMember] = await db
+      .select()
+      .from(members)
+      .where(and(eq(members.id, scope), eq(members.billId, String(billId)), eq(members.isDel, false)))
+      .limit(1) as MemberRecord[]
     const linkedUserId = assetMember?.userId ? String(assetMember.userId) : ''
     const matched = linkedUserId ? people.find((item) => item.userId === linkedUserId) : undefined
     if (!matched) {
@@ -190,7 +203,12 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
       people = [matched]
     }
   }
-  const first = await Transaction.findOne({ where: { billId, isDel: false }, order: [['date', 'ASC']] }) as TransactionRecord | null
+  const [first] = await db
+    .select({ date: transactions.date })
+    .from(transactions)
+    .where(and(eq(transactions.billId, String(billId)), eq(transactions.isDel, false)))
+    .orderBy(asc(transactions.date))
+    .limit(1)
   const inYears = Number(incomeYears) === 5 ? 5 : 3
   const outYears = Number(expenseYears) === 5 ? 5 : 3
   const skip = skipIdle === undefined || skipIdle === null || skipIdle === '' ? true : !['0', 'false', '否'].includes(String(skipIdle))
@@ -198,10 +216,20 @@ const getRetirePlan = async ({ billId, memberId, incomeYears, expenseYears, skip
   const expenseMonths = windowMonths(outYears, first ? Number(first.date) : null)
   const from = dayjs((incomeMonths[0] && expenseMonths[0] && incomeMonths[0] < expenseMonths[0] ? incomeMonths[0] : expenseMonths[0]) || dayjs().format('YYYY-MM') + '-01')
   const rows = people.length
-    ? await Transaction.findAll({
-      where: { billId, isDel: false, date: { [Op.gte]: from.startOf('month').valueOf() } },
-      attributes: ['type', 'money', 'belongUserId', 'date', 'reimbursement']
-    }) as TransactionRecord[]
+    ? await db
+      .select({
+        type: transactions.type,
+        money: transactions.money,
+        belongUserId: transactions.belongUserId,
+        date: transactions.date,
+        reimbursement: transactions.reimbursement
+      })
+      .from(transactions)
+      .where(and(
+        eq(transactions.billId, String(billId)),
+        eq(transactions.isDel, false),
+        gte(transactions.date, from.startOf('month').valueOf())
+      )) as TransactionRecord[]
     : []
   const flows = monthFlows(rows, people, !scope)
   const incomeAvg = people.length ? averageOf(people, incomeMonths, flows, 'income', skip) : { value: 0, idle: [] }
@@ -239,13 +267,34 @@ const saveRetirePlan = async ({ billId, memberId, amount, startMonth, targetMont
   }
   const scope = memberId ? String(memberId) : null
   if (scope) {
-    const assetMember = await Member.findOne({ where: { id: scope, billId, isDel: false } }) as MemberRecord | null
+    const [assetMember] = await db
+      .select()
+      .from(members)
+      .where(and(eq(members.id, scope), eq(members.billId, String(billId)), eq(members.isDel, false)))
+      .limit(1) as MemberRecord[]
     if (!assetMember) return ['成员不存在', null]
   }
   const current = await readPlan(String(billId), scope)
-  const payload = { amount: target, startMonth: String(startMonth), targetMonth: targetMonth ? String(targetMonth) : null }
-  if (current) await AssetRetirePlan.update(payload, { where: { id: current.id } })
-  else await AssetRetirePlan.create({ billId, memberId: scope, ...payload })
+  const targetText = targetMonth ? String(targetMonth) : null
+  if (current) {
+    await db
+      .update(assetRetirePlans)
+      .set({
+        amount: target,
+        startMonth: String(startMonth),
+        targetMonth: targetText === null ? sql`null` : targetText
+      })
+      .where(eq(assetRetirePlans.id, String(current.id)))
+  } else {
+    await db.insert(assetRetirePlans).values({
+      id: randomUUID(),
+      billId: String(billId),
+      memberId: scope,
+      amount: target,
+      startMonth: String(startMonth),
+      targetMonth: targetText
+    })
+  }
   return getRetirePlan({ billId, memberId: scope || '' })
 }
 

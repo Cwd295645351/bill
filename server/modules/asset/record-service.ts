@@ -1,7 +1,6 @@
-import type { WhereBag } from '../../types/domain'
 import type { AssetSnapshotRecord } from '../../types/entities'
-import { sequelize, Asset, AssetRecord } from '../../database'
-import { Op, QueryTypes, Transaction as DbTransaction } from 'sequelize'
+import { and, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
+import { assetRecords, assets, db, type DbTransaction } from '../../database'
 import dayjs from 'dayjs'
 import { suspendedMemberMessage } from './member-service'
 
@@ -14,39 +13,52 @@ const getLatestSnapshotsBefore = async (
   assetIds: (string | null | undefined)[],
   maxTimestamp: number
 ): Promise<AssetSnapshotRecord[]> => {
-  if (!assetIds.length) return []
-  const rows = await sequelize.query(
-    `SELECT t.asset_id AS assetId, t.amount, t.date
-     FROM asset_records t
-     INNER JOIN (
-       SELECT asset_id, MAX(date) AS max_date
-       FROM asset_records
-       WHERE asset_id IN (:assetIds)
-         AND date <= :maxTimestamp
-         AND is_del = 0
-       GROUP BY asset_id
-     ) latest ON t.asset_id = latest.asset_id AND t.date = latest.max_date
-     WHERE t.is_del = 0`,
-    { replacements: { assetIds, maxTimestamp }, type: QueryTypes.SELECT }
-  )
-  return rows as AssetSnapshotRecord[]
+  const ids = assetIds.map((id) => (id ? String(id) : '')).filter(Boolean)
+  if (!ids.length) return []
+  const latest = db
+    .select({
+      assetId: assetRecords.assetId,
+      maxDate: sql<number>`max(${assetRecords.date})`.as('max_date')
+    })
+    .from(assetRecords)
+    .where(and(inArray(assetRecords.assetId, ids), lte(assetRecords.date, maxTimestamp), eq(assetRecords.isDel, false)))
+    .groupBy(assetRecords.assetId)
+    .as('latest')
+  const rows = await db
+    .select({
+      id: assetRecords.id,
+      assetId: assetRecords.assetId,
+      amount: assetRecords.amount,
+      date: assetRecords.date
+    })
+    .from(assetRecords)
+    .innerJoin(latest, and(eq(assetRecords.assetId, latest.assetId), eq(assetRecords.date, latest.maxDate)))
+    .where(eq(assetRecords.isDel, false))
+  return rows.map((row) => ({
+    id: row.id,
+    assetId: row.assetId,
+    amount: Number(row.amount) || 0,
+    date: Number(row.date),
+    isDel: false
+  }))
 }
 
 /**
  * 获取每个资产最近 N 条记录（应用层分组，避免复杂 SQL）
  */
 const getRecentRecordsGrouped = async (assetIds: (string | null | undefined)[], limitPerAsset = 2) => {
-  if (!assetIds.length) return {}
-  const records = await AssetRecord.findAll({
-    where: { assetId: { [Op.in]: assetIds }, isDel: false },
-    order: [['date', 'DESC']],
-    raw: true
-  })
+  const ids = assetIds.map((id) => (id ? String(id) : '')).filter(Boolean)
+  if (!ids.length) return {}
+  const records = await db
+    .select()
+    .from(assetRecords)
+    .where(and(inArray(assetRecords.assetId, ids), eq(assetRecords.isDel, false)))
+    .orderBy(desc(assetRecords.date))
   const map: Record<string, AssetSnapshotRecord[]> = {}
-  for (const r of records as AssetSnapshotRecord[]) {
-    const key = r.assetId || ''
+  for (const row of records) {
+    const key = row.assetId || ''
     if (!map[key]) map[key] = []
-    if (map[key].length < limitPerAsset) map[key].push(r)
+    if (map[key].length < limitPerAsset) map[key].push(row)
   }
   return map
 }
@@ -67,9 +79,15 @@ const placeRecordDate = async (
 ) => {
   const start = dayjs(dateInput).startOf('day').valueOf()
   const end = dayjs(dateInput).endOf('day').valueOf()
-  const where: WhereBag = { assetId, isDel: false, date: { [Op.gte]: start, [Op.lte]: end } }
-  if (excludeId) where.id = { [Op.ne]: excludeId }
-  const latest = await AssetRecord.findOne({ where, order: [['date', 'DESC']], transaction })
+  const filters = [eq(assetRecords.assetId, assetId), eq(assetRecords.isDel, false), gte(assetRecords.date, start), lte(assetRecords.date, end)]
+  if (excludeId) filters.push(ne(assetRecords.id, excludeId))
+  const runner = transaction ?? db
+  const [latest] = await runner
+    .select()
+    .from(assetRecords)
+    .where(and(...filters))
+    .orderBy(desc(assetRecords.date))
+    .limit(1)
   if (!latest) {
     const ts = Number(dateInput)
     if (!Number.isFinite(ts) || ts < start || ts > end) return start
@@ -86,23 +104,25 @@ const placeRecordDate = async (
  * @param transaction 调用方事务
  */
 const recomputeLatestAmount = async (assetId: string, transaction?: DbTransaction) => {
-  const asset = await Asset.findOne({
-    where: { id: assetId, isDel: false },
-    transaction,
-    lock: transaction ? transaction.LOCK.UPDATE : undefined
-  })
+  const where = and(eq(assets.id, assetId), eq(assets.isDel, false))
+  const rows = transaction
+    ? await transaction.select().from(assets).where(where).for('update').limit(1)
+    : await db.select().from(assets).where(where).limit(1)
+  const asset = rows[0]
   if (!asset) return null
   if (await suspendedMemberMessage(asset.memberId)) return null
-  const latest = await AssetRecord.findOne({
-    where: { assetId, isDel: false },
-    order: [['date', 'DESC']],
-    transaction
-  })
+  const runner = transaction ?? db
+  const [latest] = await runner
+    .select()
+    .from(assetRecords)
+    .where(and(eq(assetRecords.assetId, assetId), eq(assetRecords.isDel, false)))
+    .orderBy(desc(assetRecords.date))
+    .limit(1)
   if (!latest) return null
-  await Asset.update(
-    { latestAmount: latest.amount, lastUpdatedDate: latest.date },
-    { where: { id: assetId, isDel: false }, transaction }
-  )
+  await runner
+    .update(assets)
+    .set({ latestAmount: latest.amount, lastUpdatedDate: latest.date })
+    .where(and(eq(assets.id, assetId), eq(assets.isDel, false)))
   return latest
 }
 

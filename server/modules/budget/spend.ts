@@ -1,15 +1,16 @@
-import { Op } from 'sequelize'
+import { and, eq, isNull, or } from 'drizzle-orm'
+import { transactions } from '../../database'
 import { toTimestamp } from '../../utils/dateUtil'
 
 /** 未报销的支出才计入预算已用和用户总支出。空值视为未报销 */
 export const countsAsExpense = (type: unknown, reimbursement: unknown) =>
   Number(type) === 1 && Number(reimbursement || 0) === 0
 
-/** 查询未报销支出时可展开进 where */
-export const unreimbursedExpenseWhere = {
-  type: 1,
-  [Op.or]: [{ reimbursement: 0 }, { reimbursement: null }]
-}
+/** 未报销支出：支出，且报销标记为 0 或空 */
+export const unreimbursedExpenseFilter = and(
+  eq(transactions.type, 1),
+  or(eq(transactions.reimbursement, 0), isNull(transactions.reimbursement))
+)
 
 /** 金额必须是大于 0 的有限数字 */
 export const readPositiveMoney = (value: unknown): [string, null] | [null, number] => {

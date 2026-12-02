@@ -1,4 +1,3 @@
-import type { TransactionRecord, UserRecord } from '../../types/entities'
 import type {
   CategoryRecordsInput,
   CategoryRecordsResult,
@@ -6,15 +5,17 @@ import type {
   MobileOverviewInput,
   MobileOverviewResult
 } from './types'
-import { Transaction, User } from '../../database'
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from 'drizzle-orm'
+import { db, transactions, users } from '../../database'
 import dayjs from 'dayjs'
-import { Op } from 'sequelize'
 import { getBlance } from './query-service'
 import { getSettlement } from './settlement-route'
 import { toCents } from './settlement'
 import { isPublicBelong, splitBelongIds } from '../transaction'
 import { fixMoney } from '../../utils/money'
-import { unreimbursedExpenseWhere } from '../budget/spend'
+
+/** 未报销支出：类型为支出，且报销标记为空或 0 */
+const unreimbursed = () => or(eq(transactions.reimbursement, 0), isNull(transactions.reimbursement))
 
 interface CategorySeed {
   costTypeId: string
@@ -101,10 +102,17 @@ export const getMobileOverview = async (
     totalIncome = Number(incomeBalance.totalIncomes) || 0
   }
 
-  const expenses = (await Transaction.findAll({
-    where: { billId, date: { [Op.between]: [range.begin, range.end] }, isDel: false, ...unreimbursedExpenseWhere },
-    attributes: ['costTypeId', 'belongUserId']
-  })) as TransactionRecord[]
+  const expenses = await db
+    .select({ costTypeId: transactions.costTypeId, belongUserId: transactions.belongUserId })
+    .from(transactions)
+    .where(and(
+      eq(transactions.billId, billId),
+      gte(transactions.date, range.begin),
+      lte(transactions.date, range.end),
+      eq(transactions.isDel, false),
+      eq(transactions.type, 1),
+      unreimbursed()
+    ))
 
   const allCounts = new Map<string, number>()
   expenses.forEach((row) => {
@@ -156,16 +164,18 @@ export const getMobileOverview = async (
           }))
   }
 
-  const first = (await Transaction.findOne({
-    where: { billId, isDel: false },
-    order: [['date', 'ASC']],
-    attributes: ['date']
-  })) as TransactionRecord | null
-  const last = (await Transaction.findOne({
-    where: { billId, isDel: false },
-    order: [['date', 'DESC']],
-    attributes: ['date']
-  })) as TransactionRecord | null
+  const [first] = await db
+    .select({ date: transactions.date })
+    .from(transactions)
+    .where(and(eq(transactions.billId, billId), eq(transactions.isDel, false)))
+    .orderBy(asc(transactions.date))
+    .limit(1)
+  const [last] = await db
+    .select({ date: transactions.date })
+    .from(transactions)
+    .where(and(eq(transactions.billId, billId), eq(transactions.isDel, false)))
+    .orderBy(desc(transactions.date))
+    .limit(1)
   const currentYear = dayjs().year()
   const recordMin = first ? dayjs(Number(first.date)).year() : currentYear
   const recordMax = last ? dayjs(Number(last.date)).year() : currentYear
@@ -232,16 +242,26 @@ export const getCategoryRecords = async (
   )
   if (memberId && !memberNames.has(memberId)) return ['归属人不是该账本成员', null]
 
-  const rows = (await Transaction.findAll({
-    where: {
-      billId,
-      date: { [Op.between]: [range.begin, range.end] },
-      isDel: false,
-      costTypeId,
-      ...unreimbursedExpenseWhere
-    },
-    attributes: ['id', 'date', 'money', 'remark', 'userId', 'belongUserId', 'belongUserName']
-  })) as TransactionRecord[]
+  const rows = await db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      money: transactions.money,
+      remark: transactions.remark,
+      userId: transactions.userId,
+      belongUserId: transactions.belongUserId,
+      belongUserName: transactions.belongUserName
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.billId, billId),
+      gte(transactions.date, range.begin),
+      lte(transactions.date, range.end),
+      eq(transactions.isDel, false),
+      eq(transactions.costTypeId, costTypeId),
+      eq(transactions.type, 1),
+      unreimbursed()
+    ))
 
   const matched = rows.filter((row) => !memberId || touchesMember(row.belongUserId, memberId))
   matched.sort((left, right) => {
@@ -253,11 +273,12 @@ export const getCategoryRecords = async (
   const outsiderIds = [
     ...new Set(matched.map((row) => String(row.userId || '')).filter((id) => id && !memberNames.has(id)))
   ]
-  const outsiderUsers = (
-    outsiderIds.length
-      ? await User.findAll({ where: { id: { [Op.in]: outsiderIds } }, attributes: ['id', 'nickName'] })
-      : []
-  ) as UserRecord[]
+  const outsiderUsers = outsiderIds.length
+    ? await db
+        .select({ id: users.id, nickName: users.nickName })
+        .from(users)
+        .where(inArray(users.id, outsiderIds))
+    : []
   const outsiderNames = new Map<string, string>(outsiderUsers.map((item) => [item.id || '', item.nickName || '']))
 
   const result: CategoryRecordsResult = {

@@ -1,18 +1,10 @@
 /**
  * 按表分开的业务记录。没有字符串通配，不同记录不能互相赋值。
- * 可空列保持可选。金额是 getter 读出后的数字，单位元。
+ * 可空列保持可选。金额读出来是元。创建时间是非空毫秒。
  */
 
-/** Sequelize 实例上转成普通对象的方法。 */
-interface Persistable<T> {
-  /** 按普通对象读出当前行 */
-  get?(options?: { plain?: boolean }): T
-  /** 转成可序列化的普通对象 */
-  toJSON?(): T
-}
-
 /** 用户。公开结果不得下发口令，内部校验仍可读 password。 */
-export interface UserRecord extends Persistable<UserRecord> {
+export interface UserRecord {
   /** 用户编号 */
   id: string
   /** 登录账号 */
@@ -30,13 +22,13 @@ export interface UserRecord extends Persistable<UserRecord> {
   /** 是否已删除留档 */
   isDel: boolean
   /** 注册时间 */
-  createdAt?: Date | string | null
+  createdAt: number
   /** 是否管理员。只出现在登录结果里，不是用户表的列 */
   isAdmin?: boolean
 }
 
 /** 微信绑定。一个账号只对应一个 openid。 */
-export interface UserWechatRecord extends Persistable<UserWechatRecord> {
+export interface UserWechatRecord {
   /** 绑定编号 */
   id: string
   /** 用户编号 */
@@ -46,11 +38,11 @@ export interface UserWechatRecord extends Persistable<UserWechatRecord> {
   /** 开放平台 unionid。没有时为空 */
   unionid?: string | null
   /** 绑定时间 */
-  createdAt?: Date | string
+  createdAt: number
 }
 
 /** 登录口令解密用的密钥行。 */
-export interface EncryptionRecord extends Persistable<EncryptionRecord> {
+export interface EncryptionRecord {
   /** 密钥编号 */
   id: string
   /** 私钥。只在服务端解密登录口令 */
@@ -60,7 +52,7 @@ export interface EncryptionRecord extends Persistable<EncryptionRecord> {
 }
 
 /** 账本。 */
-export interface BillRecord extends Persistable<BillRecord> {
+export interface BillRecord {
   /** 账本编号 */
   id: string
   /** 账本名称 */
@@ -70,11 +62,11 @@ export interface BillRecord extends Persistable<BillRecord> {
   /** 是否已删除留档 */
   isDel: boolean
   /** 创建时间 */
-  createdAt?: Date | string | null
+  createdAt: number
 }
 
 /** 账本成员。不带资产字段。 */
-export interface BillUserRecord extends Persistable<BillUserRecord> {
+export interface BillUserRecord {
   /** 成员关系编号 */
   id: string
   /** 账本编号 */
@@ -86,7 +78,7 @@ export interface BillUserRecord extends Persistable<BillUserRecord> {
 }
 
 /** 流水。不含养老计划或汇率。 */
-export interface TransactionRecord extends Persistable<TransactionRecord> {
+export interface TransactionRecord {
   /** 流水编号 */
   id: string
   /** 账本编号 */
@@ -124,7 +116,7 @@ export interface TransactionRecord extends Persistable<TransactionRecord> {
 }
 
 /** 流水照片。 */
-export interface TransactionImageRecord extends Persistable<TransactionImageRecord> {
+export interface TransactionImageRecord {
   /** 照片编号 */
   id: string
   /** 账本编号 */
@@ -144,11 +136,11 @@ export interface TransactionImageRecord extends Persistable<TransactionImageReco
   /** 是否允许按签名打开 */
   viewable: boolean
   /** 上传时间 */
-  createdAt?: Date | string
+  createdAt: number
 }
 
 /** 支出类型。不与收入类型、支付方式混用。 */
-export interface CostTypeRecord extends Persistable<CostTypeRecord> {
+export interface CostTypeRecord {
   /** 类型编号 */
   id: string
   /** 账本编号 */
@@ -162,7 +154,7 @@ export interface CostTypeRecord extends Persistable<CostTypeRecord> {
 }
 
 /** 收入类型。 */
-export interface IncomeTypeRecord extends Persistable<IncomeTypeRecord> {
+export interface IncomeTypeRecord {
   /** 类型编号 */
   id: string
   /** 账本编号 */
@@ -176,7 +168,7 @@ export interface IncomeTypeRecord extends Persistable<IncomeTypeRecord> {
 }
 
 /** 支付方式。 */
-export interface PayMethodRecord extends Persistable<PayMethodRecord> {
+export interface PayMethodRecord {
   /** 支付方式编号 */
   id: string
   /** 账本编号 */
@@ -188,7 +180,7 @@ export interface PayMethodRecord extends Persistable<PayMethodRecord> {
 }
 
 /** 概览规则。 */
-export interface OverviewRuleRecord extends Persistable<OverviewRuleRecord> {
+export interface OverviewRuleRecord {
   /** 规则编号 */
   id: string
   /** 账本编号 */
@@ -214,7 +206,7 @@ export interface OverviewRuleRecord extends Persistable<OverviewRuleRecord> {
 }
 
 /** 数量型规则的年度配置。 */
-export interface OverviewRuleYearRecord extends Persistable<OverviewRuleYearRecord> {
+export interface OverviewRuleYearRecord {
   /** 年度配置编号 */
   id: string
   /** 账本编号 */
@@ -230,7 +222,7 @@ export interface OverviewRuleYearRecord extends Persistable<OverviewRuleYearReco
 }
 
 /** 某年预算合计。 */
-export interface BudgetRecord extends Persistable<BudgetRecord> {
+export interface BudgetRecord {
   /** 年度预算编号 */
   id: string
   /** 账本编号 */
@@ -244,7 +236,7 @@ export interface BudgetRecord extends Persistable<BudgetRecord> {
 }
 
 /** 预算明细。 */
-export interface BudgetDetailRecord extends Persistable<BudgetDetailRecord> {
+export interface BudgetDetailRecord {
   /** 明细编号 */
   id: string
   /** 所属年度预算 */
@@ -260,7 +252,7 @@ export interface BudgetDetailRecord extends Persistable<BudgetDetailRecord> {
 }
 
 /** 计划。 */
-export interface PlanRecord extends Persistable<PlanRecord> {
+export interface PlanRecord {
   /** 计划编号 */
   id: string
   /** 账本编号 */
@@ -278,7 +270,7 @@ export interface PlanRecord extends Persistable<PlanRecord> {
 }
 
 /** 资产成员。不是账本成员表。 */
-export interface MemberRecord extends Persistable<MemberRecord> {
+export interface MemberRecord {
   /** 资产成员编号 */
   id: string
   /** 账本编号 */
@@ -292,7 +284,7 @@ export interface MemberRecord extends Persistable<MemberRecord> {
 }
 
 /** 资产。不是流水。 */
-export interface AssetRecord extends Persistable<AssetRecord> {
+export interface AssetRecord {
   /** 资产编号 */
   id: string
   /** 资产名称 */
@@ -328,7 +320,7 @@ export interface AssetRecord extends Persistable<AssetRecord> {
 }
 
 /** 资产盘点。 */
-export interface AssetSnapshotRecord extends Persistable<AssetSnapshotRecord> {
+export interface AssetSnapshotRecord {
   /** 盘点编号 */
   id: string
   /** 所属资产 */
@@ -342,7 +334,7 @@ export interface AssetSnapshotRecord extends Persistable<AssetSnapshotRecord> {
 }
 
 /** 账本汇率。 */
-export interface ExchangeRateRecord extends Persistable<ExchangeRateRecord> {
+export interface ExchangeRateRecord {
   /** 账本编号。一账本一行 */
   billId: string
   /** 港币对人民币的汇率 */
@@ -352,7 +344,7 @@ export interface ExchangeRateRecord extends Persistable<ExchangeRateRecord> {
 }
 
 /** 养老计划。不写入流水记录。 */
-export interface RetirePlanRecord extends Persistable<RetirePlanRecord> {
+export interface RetirePlanRecord {
   /** 计划编号 */
   id: string
   /** 账本编号 */
@@ -368,7 +360,7 @@ export interface RetirePlanRecord extends Persistable<RetirePlanRecord> {
 }
 
 /** 新建账本时的默认分类。 */
-export interface CatalogDefaultRecord extends Persistable<CatalogDefaultRecord> {
+export interface CatalogDefaultRecord {
   /** 分类种类：支出、收入或支付方式 */
   kind: string
   /** 默认分类编号 */
@@ -380,7 +372,7 @@ export interface CatalogDefaultRecord extends Persistable<CatalogDefaultRecord> 
 }
 
 /** 智能解析审计。 */
-export interface AiAuditRecord extends Persistable<AiAuditRecord> {
+export interface AiAuditRecord {
   /** 审计编号 */
   id: string
   /** 调用者用户编号 */
@@ -406,5 +398,5 @@ export interface AiAuditRecord extends Persistable<AiAuditRecord> {
   /** 当日已用次数 */
   dailyCount?: number | null
   /** 记录时间 */
-  createdAt?: Date | string
+  createdAt: number
 }

@@ -1,12 +1,6 @@
 import crypto from 'crypto'
-import type { EncryptionRecord } from '../types/entities'
-
-/** encryptions 表在本文件里用到的查询方法 */
-export interface EncryptionStore {
-  findOne(): Promise<EncryptionRecord | null>
-  update(values: { publicKey: string; privateKey: string }, options: { where: { id?: string } }): Promise<unknown>
-  create(values: { publicKey: string; privateKey: string }): Promise<unknown>
-}
+import { eq } from 'drizzle-orm'
+import { db, encryptions } from './index'
 
 /** 生成登录用 RSA 密钥对（与历史接口保持一致） */
 const generateRsaKeyPair = () => {
@@ -25,23 +19,23 @@ const generateRsaKeyPair = () => {
 
 /**
  * 确保 encryptions 表中至少有一条可用密钥。
- * 全新部署 sync 后该表为空，若不自动生成，login_config / 登录都会失败。
+ * 已有公私钥则不更换。表空或密钥缺失才生成。
  */
-const ensureEncryptionKey = async (Encryption: EncryptionStore) => {
-  const exist = await Encryption.findOne()
+const ensureEncryptionKey = async () => {
+  const rows = await db.select().from(encryptions).limit(1)
+  const exist = rows[0]
   if (exist?.publicKey && exist?.privateKey) return exist
 
   const { publicKey, privateKey } = generateRsaKeyPair()
   if (exist) {
-    await Encryption.update({ publicKey, privateKey }, { where: { id: exist.id } })
-    exist.publicKey = publicKey
-    exist.privateKey = privateKey
-    return exist
+    await db.update(encryptions).set({ publicKey, privateKey }).where(eq(encryptions.id, exist.id))
+    return { ...exist, publicKey, privateKey }
   }
 
-  const created = await Encryption.create({ publicKey, privateKey })
+  const id = crypto.randomUUID()
+  await db.insert(encryptions).values({ id, publicKey, privateKey })
   console.log('Encryption key pair initialized')
-  return created
+  return { id, publicKey, privateKey }
 }
 
 export { generateRsaKeyPair, ensureEncryptionKey }

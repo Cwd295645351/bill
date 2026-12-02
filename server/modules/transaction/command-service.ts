@@ -1,7 +1,7 @@
-import { toPlain, type WhereBag } from '../../types/domain'
 import type { TransactionRecord } from '../../types/entities'
 import type { AddTransactionInput, BatchTransactionItem, DeleteTransactionInput, EditTransactionInput } from './types'
-import { BillUser, Transaction, User, sequelize } from '../../database/index'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
+import { db, billUsers, transactions, users, type DbTransaction } from '../../database'
 import { loadTypeLists } from '../catalog'
 import { applyBudgetBatchDeltas, applyBudgetDelta } from '../budget'
 import { lockBill, readBillRole, type BillRole } from '../access'
@@ -9,8 +9,11 @@ import { attachImages, markImagesUnviewableByTransaction, tryDeleteObject } from
 import { loadOrderedMembers, resolveBelongUsers } from './belong-users'
 import { yearFromTimestamp } from '../../utils/dateUtil'
 import { countsAsExpense, readBookDate, readPositiveMoney } from '../budget/spend'
-import type { Transaction as DbTransaction } from 'sequelize'
+import { randomUUID } from 'crypto'
 
+/** 预算函数的事务参数类型。与当前事务不是同一个声明时，只在调用处对齐 */
+type BudgetTx = Parameters<typeof applyBudgetDelta>[4]
+const budgetTx = (tx: DbTransaction) => tx as unknown as BudgetTx
 
 /** 取出异常文案。非 Error 时返回空串，调用方再决定提示。 */
 const errorText = (err: unknown) => (err instanceof Error ? err.message : '')
@@ -29,7 +32,11 @@ const normalizeImageIds = (imageIds: unknown) => {
 const canTouchRecord = async (role: BillRole, billId: string, recorderId: string, operatorId: string) => {
   if (recorderId && recorderId === operatorId) return true
   if (role.kind !== 'member' || !role.isCreator) return false
-  const still = await BillUser.findOne({ where: { billId, userId: recorderId }, attributes: ['id'] })
+  const [still] = await db
+    .select({ id: billUsers.id })
+    .from(billUsers)
+    .where(and(eq(billUsers.billId, billId), eq(billUsers.userId, recorderId)))
+    .limit(1)
   return !still
 }
 
@@ -52,7 +59,7 @@ const requireNamedType = (list: NamedType[], id: unknown, missing: string): [str
 /** 单个用户本次要增减的累计支出、累计收入 */
 type UserDelta = { expenses: number; incomes: number }
 
-/** 新建流水时编号由数据库生成，其余列与流水记录一致 */
+/** 新建流水时编号在插入前生成，其余列与流水记录一致 */
 type TransactionInsert = Omit<TransactionRecord, 'id'>
 
 /** 记账里和用户累计、预算相关的字段。不是整行流水 */
@@ -75,30 +82,30 @@ const rememberUser = (bag: Map<string, UserDelta>, userId: unknown, field: keyof
 }
 
 /** 按明细方向增减用户累计，并返回预算已用差额。sign 为 1 表示记入，-1 表示冲回 */
-const bookUserEffect = (users: Map<string, UserDelta>, row: LedgerAmount, sign: 1 | -1) => {
+const bookUserEffect = (usersBag: Map<string, UserDelta>, row: LedgerAmount, sign: 1 | -1) => {
   const money = Number(row.money)
   if (!Number.isFinite(money) || !money) return null as null | { year: number; costTypeId: unknown; delta: number }
   const delta = sign * money
   // 收入只进用户累计，不影响预算
   if (Number(row.type) === 2) {
-    rememberUser(users, row.userId, 'incomes', delta)
+    rememberUser(usersBag, row.userId, 'incomes', delta)
     return null
   }
   // 已报销支出不计入累计，也不进入预算
   if (!countsAsExpense(row.type, row.reimbursement)) return null
   const year = yearFromTimestamp(row.date as number)
-  rememberUser(users, row.userId, 'expenses', delta)
+  rememberUser(usersBag, row.userId, 'expenses', delta)
   return { year, costTypeId: row.costTypeId, delta }
 }
 
 /** 把内存里的用户累计差额写回用户表，只更新有变化的字段 */
 const flushUsers = async (bag: Map<string, UserDelta>, tx: DbTransaction) => {
   for (const [userId, delta] of bag) {
-    const patch: { expenses?: number; incomes?: number } = {}
-    if (delta.expenses) patch.expenses = delta.expenses
-    if (delta.incomes) patch.incomes = delta.incomes
+    const patch: { expenses?: SQL; incomes?: SQL } = {}
+    if (delta.expenses) patch.expenses = sql`${users.expenses} + ${delta.expenses}`
+    if (delta.incomes) patch.incomes = sql`${users.incomes} + ${delta.incomes}`
     if (patch.expenses || patch.incomes) {
-      await User.increment(patch, { where: { id: userId }, transaction: tx })
+      await tx.update(users).set(patch).where(eq(users.id, userId))
     }
   }
 }
@@ -123,6 +130,28 @@ const collectBudgetDeltas = (rows: LedgerAmount[], sign: 1 | -1) => {
   return { yearDeltas, typeDeltas }
 }
 
+/** 可空列保持空值，不把未传字段写成空 */
+const nullable = <T>(value: T | null | undefined) => (value === null ? sql`null` : value)
+
+const toInsertValues = (row: TransactionInsert) => ({
+  id: randomUUID(),
+  billId: row.billId,
+  userId: row.userId,
+  date: Number(row.date),
+  type: row.type,
+  costTypeId: row.costTypeId,
+  costTypeName: row.costTypeName,
+  payMethodId: row.payMethodId,
+  payMethodName: row.payMethodName,
+  reimbursement: row.reimbursement,
+  incomesTypeId: row.incomesTypeId,
+  incomesTypeName: row.incomesTypeName,
+  belongUserId: row.belongUserId,
+  belongUserName: row.belongUserName,
+  remark: row.remark,
+  money: row.money,
+  isDel: false
+})
 
 /**
  * 新增一笔明细。
@@ -184,42 +213,41 @@ export const addTransaction = async (data: AddTransactionInput) => {
   const imageIds = wantImages ? normalizeImageIds(data.imageIds) : null
   if (wantImages && imageIds == null) return ['照片列表无效', null]
 
-  const tx = await sequelize.transaction()
   let pendingDeleteKeys: (string | null | undefined)[] = []
   try {
-    // 锁账本后再落库，避免和预算、成员变更交错
-    const locked = await lockBill(data.billId, tx)
-    if (!locked) throw new Error('未找到账本')
-    const res = await Transaction.create(params, { transaction: tx })
-    if (!res) throw new Error('新增失败')
+    await db.transaction(async (tx) => {
+      // 锁账本后再落库，避免和预算、成员变更交错
+      const locked = await lockBill(data.billId, tx)
+      if (!locked) throw new Error('未找到账本')
+      const created = toInsertValues(params)
+      const inserted = await tx.insert(transactions).values(created)
+      if (!inserted[0]?.affectedRows) throw new Error('新增失败')
 
-    // 挂上新照片，被换下的对象键先记下，提交成功后再删
-    if (wantImages) {
-      pendingDeleteKeys = await attachImages({
-        transactionId: res.id,
-        billId: data.billId,
-        userId: data.userId,
-        imageIds,
-        sequelizeTx: tx
-      })
-    }
+      // 挂上新照片，被换下的对象键先记下，提交成功后再删
+      if (wantImages) {
+        pendingDeleteKeys = await attachImages({
+          transactionId: created.id,
+          billId: data.billId,
+          userId: data.userId,
+          imageIds,
+          tx
+        })
+      }
 
-    // 记入用户累计；未报销支出同时增加预算已用
-    const users = new Map<string, UserDelta>()
-    const budgetDelta = bookUserEffect(users, params, 1)
-    if (budgetDelta) {
-      await applyBudgetDelta(data.billId, budgetDelta.year, budgetDelta.costTypeId, budgetDelta.delta, tx)
-    }
-    await flushUsers(users, tx)
-
-    await tx.commit()
+      // 记入用户累计；未报销支出同时增加预算已用
+      const userDeltas = new Map<string, UserDelta>()
+      const budgetDelta = bookUserEffect(userDeltas, params, 1)
+      if (budgetDelta) {
+        await applyBudgetDelta(data.billId, budgetDelta.year, budgetDelta.costTypeId, budgetDelta.delta, budgetTx(tx))
+      }
+      await flushUsers(userDeltas, tx)
+    })
     // 对象存储放到提交成功后再删，回滚时照片仍可用
     for (const key of pendingDeleteKeys) {
       await tryDeleteObject(key)
     }
     return [null, true]
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     // 张数超限原样返回，其余统一成新增失败
     if (wantImages) return [errorText(e) === '一笔最多附 9 张照片' ? errorText(e) : '新增失败', null]
@@ -289,22 +317,23 @@ export const batchAddTransaction = async (list: BatchTransactionItem[]) => {
     insertList.push(params)
   }
 
-  const tx = await sequelize.transaction()
   try {
-    const locked = await lockBill(billId, tx)
-    if (!locked) throw new Error('未找到账本')
-    const res = await Transaction.bulkCreate(insertList, { transaction: tx })
-    if (!res) throw new Error('批量新增失败')
-    // 用户累计逐笔记入；预算按年份和「年份 + 分类」汇总后一次更新
-    const users = new Map<string, UserDelta>()
-    insertList.forEach((row) => bookUserEffect(users, row, 1))
-    const { yearDeltas, typeDeltas } = collectBudgetDeltas(insertList, 1)
-    await applyBudgetBatchDeltas(billId, yearDeltas, typeDeltas, tx)
-    await flushUsers(users, tx)
-    await tx.commit()
-    return [null, { total: list.length, success: res.length }]
+    const inserted = await db.transaction(async (tx) => {
+      const locked = await lockBill(billId, tx)
+      if (!locked) throw new Error('未找到账本')
+      const rows = insertList.map((row) => toInsertValues(row))
+      const res = await tx.insert(transactions).values(rows)
+      if (!res[0]?.affectedRows) throw new Error('批量新增失败')
+      // 用户累计逐笔记入；预算按年份和「年份 + 分类」汇总后一次更新
+      const userDeltas = new Map<string, UserDelta>()
+      insertList.forEach((row) => bookUserEffect(userDeltas, row, 1))
+      const { yearDeltas, typeDeltas } = collectBudgetDeltas(insertList, 1)
+      await applyBudgetBatchDeltas(billId, yearDeltas, typeDeltas, budgetTx(tx))
+      await flushUsers(userDeltas, tx)
+      return res[0].affectedRows
+    })
+    return [null, { total: list.length, success: inserted }]
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     return ['批量新增失败', null]
   }
@@ -322,11 +351,14 @@ export const editTransaction = async (data: EditTransactionInput) => {
   if (dateErr || dateTs == null) return [dateErr, null]
   const typeNum = Number(data.type)
   if (typeNum !== 1 && typeNum !== 2) return ['类型不正确', null]
-  const params: WhereBag = { id: data.id, isDel: false }
   // 以库里未删除的明细为准，不信任请求里的账本编号
-  const found = await Transaction.findOne({ where: params, raw: true })
+  const [found] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, data.id), eq(transactions.isDel, false)))
+    .limit(1)
   if (!found) return ['编辑失败', null]
-  const old = toPlain(found as TransactionRecord)
+  const old = found
   const billId = String(old.billId || '')
   // 必须是该账本成员，账本编号一致，且只能改自己记的账
   const role = await readBillRole(data.userId, billId)
@@ -393,42 +425,59 @@ export const editTransaction = async (data: EditTransactionInput) => {
   const imageIds = wantImages ? normalizeImageIds(data.imageIds) : null
   if (wantImages && imageIds == null) return ['照片列表无效', null]
 
-  const tx = await sequelize.transaction()
   let pendingDeleteKeys: (string | null | undefined)[] = []
   try {
-    const locked = await lockBill(billId, tx)
-    if (!locked) throw new Error('未找到账本')
-    await Transaction.update(changeData, { where: params, transaction: tx })
+    await db.transaction(async (tx) => {
+      const locked = await lockBill(billId, tx)
+      if (!locked) throw new Error('未找到账本')
+      await tx
+        .update(transactions)
+        .set({
+          date: dateTs,
+          remark: nullable(data.remark),
+          money,
+          type: typeNum,
+          userId: data.userId,
+          costTypeId: nullable(changeData.costTypeId),
+          costTypeName: nullable(changeData.costTypeName),
+          payMethodId: nullable(changeData.payMethodId),
+          payMethodName: nullable(changeData.payMethodName),
+          reimbursement: nullable(changeData.reimbursement),
+          incomesTypeId: nullable(changeData.incomesTypeId),
+          incomesTypeName: nullable(changeData.incomesTypeName),
+          belongUserId: nullable(changeData.belongUserId),
+          belongUserName: nullable(changeData.belongUserName)
+        })
+        .where(and(eq(transactions.id, data.id), eq(transactions.isDel, false)))
 
-    if (wantImages) {
-      pendingDeleteKeys = await attachImages({
-        transactionId: old.id,
-        billId,
-        userId: data.userId,
-        imageIds,
-        sequelizeTx: tx
-      })
-    }
+      if (wantImages) {
+        pendingDeleteKeys = await attachImages({
+          transactionId: old.id,
+          billId,
+          userId: data.userId,
+          imageIds,
+          tx
+        })
+      }
 
-    // 先按旧明细冲回，再按新明细记入，差额落在同一批用户累计上
-    const users = new Map<string, UserDelta>()
-    const oldDelta = bookUserEffect(users, old, -1)
-    if (oldDelta) {
-      await applyBudgetDelta(billId, oldDelta.year, oldDelta.costTypeId, oldDelta.delta, tx)
-    }
-    const newDelta = bookUserEffect(users, changeData, 1)
-    if (newDelta) {
-      await applyBudgetDelta(billId, newDelta.year, newDelta.costTypeId, newDelta.delta, tx)
-    }
-    await flushUsers(users, tx)
-    await tx.commit()
+      // 先按旧明细冲回，再按新明细记入，差额落在同一批用户累计上
+      const userDeltas = new Map<string, UserDelta>()
+      const oldDelta = bookUserEffect(userDeltas, old, -1)
+      if (oldDelta) {
+        await applyBudgetDelta(billId, oldDelta.year, oldDelta.costTypeId, oldDelta.delta, budgetTx(tx))
+      }
+      const newDelta = bookUserEffect(userDeltas, changeData, 1)
+      if (newDelta) {
+        await applyBudgetDelta(billId, newDelta.year, newDelta.costTypeId, newDelta.delta, budgetTx(tx))
+      }
+      await flushUsers(userDeltas, tx)
+    })
     // 对象存储放到提交成功后再删，回滚时照片仍可用
     for (const key of pendingDeleteKeys) {
       await tryDeleteObject(key)
     }
     return [null, true]
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     if (wantImages) return [errorText(e) === '一笔最多附 9 张照片' ? errorText(e) : '编辑失败', null]
     return ['编辑失败', null]
@@ -441,10 +490,13 @@ export const editTransaction = async (data: EditTransactionInput) => {
  * 事务内标记删除、照片不可见，并冲回用户累计和预算已用；提交后再删对象存储文件。
  */
 export const deleteTransaction = async (data: DeleteTransactionInput) => {
-  const params: WhereBag = { id: data.id, isDel: false }
-  const found = await Transaction.findOne({ where: params, raw: true })
+  const [found] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, data.id), eq(transactions.isDel, false)))
+    .limit(1)
   if (!found) return ['该明细不存在', null]
-  const old = toPlain(found as TransactionRecord)
+  const old = found
   // 按明细真实账本校验成员，且只能删自己记的账
   const role = await readBillRole(data.operatorId, old.billId)
   const denied = memberDenial(role)
@@ -452,30 +504,32 @@ export const deleteTransaction = async (data: DeleteTransactionInput) => {
   const canDelete = await canTouchRecord(role, String(old.billId || ''), String(old.userId || ''), String(data.operatorId || ''))
   if (!canDelete) return ['只能删除自己记的账单', null]
 
-  const tx = await sequelize.transaction()
   let pendingDeleteKeys: (string | null | undefined)[] = []
   try {
-    const locked = await lockBill(old.billId, tx)
-    if (!locked) throw new Error('未找到账本')
-    // 软删除明细，并记下要清理的照片对象键
-    await Transaction.update({ isDel: true }, { where: params, transaction: tx })
-    pendingDeleteKeys = await markImagesUnviewableByTransaction(old.id, tx)
+    await db.transaction(async (tx) => {
+      const locked = await lockBill(old.billId, tx)
+      if (!locked) throw new Error('未找到账本')
+      // 软删除明细，并记下要清理的照片对象键
+      await tx
+        .update(transactions)
+        .set({ isDel: true })
+        .where(and(eq(transactions.id, data.id), eq(transactions.isDel, false)))
+      pendingDeleteKeys = await markImagesUnviewableByTransaction(old.id, tx)
 
-    // 按原明细冲回用户累计；未报销支出同时减少预算已用
-    const users = new Map<string, UserDelta>()
-    const budgetDelta = bookUserEffect(users, old, -1)
-    if (budgetDelta) {
-      await applyBudgetDelta(old.billId, budgetDelta.year, budgetDelta.costTypeId, budgetDelta.delta, tx)
-    }
-    await flushUsers(users, tx)
-    await tx.commit()
+      // 按原明细冲回用户累计；未报销支出同时减少预算已用
+      const userDeltas = new Map<string, UserDelta>()
+      const budgetDelta = bookUserEffect(userDeltas, old, -1)
+      if (budgetDelta) {
+        await applyBudgetDelta(old.billId, budgetDelta.year, budgetDelta.costTypeId, budgetDelta.delta, budgetTx(tx))
+      }
+      await flushUsers(userDeltas, tx)
+    })
     // 对象存储放到提交成功后再删，回滚时照片仍可用
     for (const key of pendingDeleteKeys) {
       await tryDeleteObject(key)
     }
     return [null, true]
   } catch (e: unknown) {
-    await tx.rollback()
     console.error(e)
     return ['删除失败', null]
   }

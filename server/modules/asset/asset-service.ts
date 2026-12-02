@@ -1,9 +1,4 @@
-import type { WhereBag } from '../../types/domain'
 import type { AssetRecord } from '../../types/entities'
-import { Asset, AssetRecord as AssetSnapshot, Member, sequelize } from '../../database/index'
-import { getRecentRecordsGrouped, placeRecordDate, recomputeLatestAmount } from './record-service'
-import { applyActiveMemberScope, suspendedMemberMessage } from './member-service'
-import { getBillRates, toCny } from './fx'
 import type {
   AddAssetInput,
   AssetListInput,
@@ -15,6 +10,52 @@ import type {
   DeleteAssetInput,
   EditAssetInput
 } from './types'
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm'
+import { randomUUID } from 'crypto'
+import { assets, assetRecords, db, members } from '../../database'
+import { getRecentRecordsGrouped, placeRecordDate, recomputeLatestAmount } from './record-service'
+import { applyActiveMemberScope, suspendedMemberMessage } from './member-service'
+import { getBillRates, toCny } from './fx'
+
+/** 主动回滚，并把原文案交回调用方 */
+class TxStop extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TxStop'
+  }
+}
+
+/** 更新时把空值写成 NULL。未传的字段保持 undefined，不进 SET */
+const nullable = <T>(value: T | null | undefined) => (value === null ? sql`null` : value)
+
+/** 资产左连成员。没有对应成员时 member 为空 */
+const listAssets = async (where: SQL | undefined, order?: SQL[]) => {
+  const query = db
+    .select({
+      asset: assets,
+      memberId: members.id,
+      memberBillId: members.billId,
+      memberName: members.name,
+      memberUserId: members.userId,
+      memberIsDel: members.isDel
+    })
+    .from(assets)
+    .leftJoin(members, eq(assets.memberId, members.id))
+    .where(where)
+  const rows = order?.length ? await query.orderBy(...order) : await query
+  return rows.map((row) => ({
+    ...row.asset,
+    member: row.memberId
+      ? {
+          id: row.memberId,
+          billId: row.memberBillId || '',
+          name: row.memberName || '',
+          userId: row.memberUserId,
+          isDel: Boolean(row.memberIsDel)
+        }
+      : null
+  }))
+}
 
 const CURRENCIES = ['CNY', 'HKD', 'USD']
 const CHANNELS = [
@@ -82,17 +123,13 @@ const insurancePatch = (fourMoneyType: unknown, insuranceCategory: unknown, annu
  */
 export const getAssetList = async ({ billId, memberId, type, fourMoneyType }: AssetListInput): Promise<[string | null, null] | [null, AssetResult[]]> => {
   if (!billId) return ['账本id不能为空', null]
-  const query: WhereBag = { isDel: false, billId }
-  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
-  if (scopeErr) return [scopeErr, null]
-  if (type) query.type = type
-  if (fourMoneyType) query.fourMoneyType = fourMoneyType
+  const [scopeErr, scope] = await applyActiveMemberScope(String(billId), memberId)
+  if (scopeErr || !scope) return [scopeErr, null]
+  const filters = [scope]
+  if (type) filters.push(eq(assets.type, String(type)))
+  if (fourMoneyType) filters.push(eq(assets.fourMoneyType, String(fourMoneyType)))
 
-  const res = await Asset.findAll({
-    where: query,
-    order: [['id', 'DESC']],
-    include: [{ model: Member, as: 'member' }]
-  })
+  const res = await listAssets(and(...filters), [desc(assets.id)])
   return [null, res]
 }
 
@@ -122,14 +159,35 @@ export const addAsset = async ({ name, billId, memberId, type, fourMoneyType, la
   if (premiumErr) return [premiumErr, null]
   const [amountErr, amount] = readNonNegativeAmount(latestAmount, '最新金额不能为空', '最新金额必须大于等于0')
   if (amountErr || amount == null) return [amountErr, null]
-  const member = await Member.findOne({ where: { id: memberId, billId, isDel: false } })
+  const [member] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, memberId), eq(members.billId, billId), eq(members.isDel, false)))
+    .limit(1)
   if (!member) return ['成员不存在', null]
   const recordedAt = Date.now()
-  const tx = await sequelize.transaction()
+  const insurance = insurancePatch(moneyType, insuranceCategory, annualPremium)
+  const created: AssetResult = {
+    id: randomUUID(),
+    name,
+    billId,
+    memberId,
+    type,
+    currency: currencyCode,
+    fourMoneyType: moneyType,
+    channel: attributes.channel,
+    turnaroundCycle: attributes.turnaroundCycle,
+    latestAmount: amount,
+    isDebt: type === 'debt',
+    lastUpdatedDate: recordedAt,
+    isDel: false,
+    ...insurance
+  }
   try {
-    const res = await Asset.create(
-      {
-        name,
+    await db.transaction(async (tx) => {
+      await tx.insert(assets).values({
+        id: created.id as string,
+        name: name as string,
         billId,
         memberId,
         type,
@@ -140,15 +198,20 @@ export const addAsset = async ({ name, billId, memberId, type, fourMoneyType, la
         latestAmount: amount,
         isDebt: type === 'debt',
         lastUpdatedDate: recordedAt,
-        ...insurancePatch(moneyType, insuranceCategory, annualPremium)
-      },
-      { transaction: tx }
-    )
-    await AssetSnapshot.create({ assetId: res.id, amount, date: recordedAt }, { transaction: tx })
-    await tx.commit()
-    return [null, res]
+        isDel: false,
+        insuranceCategory: insurance.insuranceCategory,
+        annualPremium: insurance.annualPremium
+      })
+      await tx.insert(assetRecords).values({
+        id: randomUUID(),
+        assetId: created.id as string,
+        amount,
+        date: recordedAt,
+        isDel: false
+      })
+    })
+    return [null, created]
   } catch (error) {
-    await tx.rollback()
     console.error(error)
     return ['创建资产失败', null]
   }
@@ -179,67 +242,65 @@ export const editAsset = async ({ id, name, memberId, type, fourMoneyType, lates
   const [attributeErr, attributes] = readAssetAttributes(type, channel, turnaroundCycle)
   if (attributeErr || !attributes) return [attributeErr || '资产属性保存失败', null]
 
-  const tx = await sequelize.transaction()
   try {
-    const current = await Asset.findOne({
-      where: { id, isDel: false },
-      transaction: tx,
-      lock: tx.LOCK.UPDATE
+    await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(assets)
+        .where(and(eq(assets.id, id), eq(assets.isDel, false)))
+        .for('update')
+        .limit(1)
+      if (!current) throw new TxStop('编辑资产失败，资产可能已被删除')
+      const suspended = await suspendedMemberMessage(current.memberId)
+      if (suspended) throw new TxStop(suspended)
+      if (currency !== undefined && currency !== null && currency !== '' && String(currency).toUpperCase() !== String(current.currency || 'CNY')) {
+        throw new TxStop('要换币种需删除后重新登记')
+      }
+      const [member] = await tx
+        .select({ id: members.id })
+        .from(members)
+        .where(and(eq(members.id, memberId), eq(members.billId, current.billId), eq(members.isDel, false)))
+        .limit(1)
+      if (!member) throw new TxStop('成员不存在')
+      const amountChanged = Number(current.latestAmount) !== amount
+      // 本来就是负债、只是在四笔钱卡片里改分类时，保留新的四笔钱。改成负债或新登记的负债则清空
+      const storedMoney = type === 'debt' ? (String(current.type) === 'debt' && fourMoneyType ? fourMoneyType : null) : moneyType
+      const insurance = insurancePatch(storedMoney, insuranceCategory, annualPremium)
+      await tx
+        .update(assets)
+        .set({
+          name,
+          memberId,
+          type,
+          fourMoneyType: nullable(storedMoney),
+          channel: nullable(attributes.channel),
+          turnaroundCycle: attributes.turnaroundCycle,
+          isDebt: type === 'debt',
+          insuranceCategory: nullable(insurance.insuranceCategory),
+          annualPremium: nullable(insurance.annualPremium)
+        })
+        .where(and(eq(assets.id, id), eq(assets.isDel, false)))
+      if (amountChanged) {
+        const date = await placeRecordDate(String(id), Date.now(), undefined, tx)
+        const inserted = await tx.insert(assetRecords).values({
+          id: randomUUID(),
+          assetId: id,
+          amount,
+          date,
+          isDel: false
+        })
+        if (!inserted[0]?.affectedRows) throw new TxStop('创建资产记录失败')
+        const latest = await recomputeLatestAmount(String(id), tx)
+        if (latest == null) throw new TxStop('资产主表更新失败，资产可能已被删除')
+      }
     })
-    if (!current) {
-      await tx.rollback()
-      return ['编辑资产失败，资产可能已被删除', null]
-    }
-    const suspended = await suspendedMemberMessage(current.memberId)
-    if (suspended) {
-      await tx.rollback()
-      return [suspended, null]
-    }
-    if (currency !== undefined && currency !== null && currency !== '' && String(currency).toUpperCase() !== String(current.currency || 'CNY')) {
-      await tx.rollback()
-      return ['要换币种需删除后重新登记', null]
-    }
-    const member = await Member.findOne({ where: { id: memberId, billId: current.billId, isDel: false }, transaction: tx })
-    if (!member) {
-      await tx.rollback()
-      return ['成员不存在', null]
-    }
-    const amountChanged = Number(current.latestAmount) !== amount
-    // 本来就是负债、只是在四笔钱卡片里改分类时，保留新的四笔钱。改成负债或新登记的负债则清空
-    const storedMoney = type === 'debt' ? (String(current.type) === 'debt' && fourMoneyType ? fourMoneyType : null) : moneyType
-    await Asset.update(
-      {
-        name,
-        memberId,
-        type,
-        fourMoneyType: storedMoney,
-        channel: attributes.channel,
-        turnaroundCycle: attributes.turnaroundCycle,
-        isDebt: type === 'debt',
-        ...insurancePatch(storedMoney, insuranceCategory, annualPremium)
-      },
-      { where: { id, isDel: false }, transaction: tx }
-    )
-    if (amountChanged) {
-      const date = await placeRecordDate(String(id), Date.now(), undefined, tx)
-      const recordRes = await AssetSnapshot.create({ assetId: id, amount, date }, { transaction: tx })
-      if (!recordRes) {
-        await tx.rollback()
-        return ['创建资产记录失败', null]
-      }
-      const latest = await recomputeLatestAmount(String(id), tx)
-      if (latest == null) {
-        await tx.rollback()
-        return ['资产主表更新失败，资产可能已被删除', null]
-      }
-    }
-    await tx.commit()
-    const res = await Asset.findByPk(id)
-    return [null, res]
   } catch (error) {
-    await tx.rollback()
+    if (error instanceof TxStop) return [error.message, null]
     throw error
   }
+  const [res] = await db.select().from(assets).where(eq(assets.id, id)).limit(1)
+  if (!res) return ['编辑资产失败，资产可能已被删除', null]
+  return [null, res]
 }
 
 /** 获取资产列表（含变化统计与分类汇总）
@@ -276,15 +337,10 @@ export const editAsset = async ({ id, name, memberId, type, fourMoneyType, lates
 export const getAssetListWithStats = async ({ billId, memberId }: AssetStatsInput): Promise<[string | null, null] | [null, AssetStatsResult]> => {
   if (!billId) return ['账本id不能为空', null]
 
-  const query: WhereBag = { billId, isDel: false }
-  const scopeErr = await applyActiveMemberScope(String(billId), memberId, query)
-  if (scopeErr) return [scopeErr, null]
+  const [scopeErr, scope] = await applyActiveMemberScope(String(billId), memberId)
+  if (scopeErr || !scope) return [scopeErr, null]
 
-  const allAssets = await Asset.findAll({
-    where: query,
-    order: [['type', 'ASC'], ['id', 'DESC']],
-    include: [{ model: Member, as: 'member' }]
-  }) as AssetRecord[]
+  const allAssets = await listAssets(scope, [asc(assets.type), desc(assets.id)]) as AssetRecord[]
   if (!allAssets.length) return [null, { assetAmount: 0, debtAmount: 0, netAmount: 0, assetGroups: [], debtGroups: [] }]
 
   const assetIds = allAssets.map((a) => a.id)
@@ -397,22 +453,23 @@ export const getAssetListWithStats = async ({ billId, memberId }: AssetStatsInpu
  */
 export const delAsset = async ({ id }: DeleteAssetInput) => {
   if (!id) return ['资产id不能为空', null]
-  const current = await Asset.findOne({ where: { id, isDel: false }, attributes: ['memberId'] })
+  const [current] = await db
+    .select({ memberId: assets.memberId })
+    .from(assets)
+    .where(and(eq(assets.id, id), eq(assets.isDel, false)))
+    .limit(1)
   if (!current) return ['删除资产失败，资产可能已被删除', null]
   const suspended = await suspendedMemberMessage(current.memberId)
   if (suspended) return [suspended, null]
-  const tx = await sequelize.transaction()
   try {
-    const [affected] = await Asset.update({ isDel: true }, { where: { id, isDel: false }, transaction: tx })
-    if (!affected) {
-      await tx.rollback()
-      return ['删除资产失败，资产可能已被删除', null]
-    }
-    await AssetSnapshot.update({ isDel: true }, { where: { assetId: id, isDel: false }, transaction: tx })
-    await tx.commit()
+    await db.transaction(async (tx) => {
+      const updated = await tx.update(assets).set({ isDel: true }).where(and(eq(assets.id, id), eq(assets.isDel, false)))
+      if (!updated[0]?.affectedRows) throw new TxStop('删除资产失败，资产可能已被删除')
+      await tx.update(assetRecords).set({ isDel: true }).where(and(eq(assetRecords.assetId, id), eq(assetRecords.isDel, false)))
+    })
     return [null, true]
   } catch (error) {
-    await tx.rollback()
+    if (error instanceof TxStop) return [error.message, null]
     throw error
   }
 }

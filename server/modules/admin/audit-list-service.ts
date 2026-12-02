@@ -1,24 +1,6 @@
-import { Op } from 'sequelize'
-import { AiCallAudit, Bill, User } from '../../database/index'
+import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { aiCallAudits, bills, db, users } from '../../database/index'
 import type { AiAuditListInput, AiAuditListItem, AiAuditListResult } from './types'
-
-/** 解析记录里直接读出的列，不含用户名和账本名 */
-type AiAuditColumns = Pick<
-  AiAuditListItem,
-  | 'id'
-  | 'createdAt'
-  | 'userId'
-  | 'billId'
-  | 'capability'
-  | 'outcome'
-  | 'errorCategory'
-  | 'durationMs'
-  | 'promptTokens'
-  | 'completionTokens'
-  | 'totalTokens'
-  | 'dailyCount'
-  | 'upstreamRequested'
->
 
 const pageParams = (page?: number, pageSize?: number) => {
   const p = Math.max(1, Number(page) || 1)
@@ -29,52 +11,51 @@ const pageParams = (page?: number, pageSize?: number) => {
 /** AI 审计列表 */
 const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
-  const where: Record<string, unknown> = {}
+  const filters = []
   if (opts.outcome === 'success' || opts.outcome === 'error') {
-    where.outcome = opts.outcome
+    filters.push(eq(aiCallAudits.outcome, opts.outcome))
   }
 
-  let userIds: string[] | null = null
   if (opts.keyword && opts.keyword.trim()) {
     const kw = `%${opts.keyword.trim()}%`
-    const users = (await User.findAll({
-      where: { [Op.or]: [{ username: { [Op.like]: kw } }, { nickName: { [Op.like]: kw } }] },
-      attributes: ['id'],
-      raw: true
-    })) as Array<{ id: string }>
-    userIds = users.map((u) => u.id)
+    const matchedUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(or(like(users.username, kw), like(users.nickName, kw)))
+    const userIds = matchedUsers.map((user) => user.id)
     if (!userIds.length) {
       return { list: [], total: 0, page, pageSize }
     }
-    where.userId = { [Op.in]: userIds }
+    filters.push(inArray(aiCallAudits.userId, userIds))
   }
 
-  const { rows, count } = await AiCallAudit.findAndCountAll({
-    where,
-    order: [['createdAt', 'DESC']],
-    limit: pageSize,
-    offset
-  })
+  const where = and(...filters)
+  const [counted] = await db.select({ total: count() }).from(aiCallAudits).where(where)
+  const rows = await db
+    .select()
+    .from(aiCallAudits)
+    .where(where)
+    .orderBy(desc(aiCallAudits.createdAt))
+    .limit(pageSize)
+    .offset(offset)
 
-  const uids = [...new Set(rows.map((r: { userId: string }) => String(r.userId)))]
-  const bids = [...new Set(rows.map((r: { billId: string }) => String(r.billId)))]
-  const [users, bills] = await Promise.all([
-    User.findAll({
-      where: { id: { [Op.in]: uids } },
-      attributes: ['id', 'username', 'nickName'],
-      raw: true
-    }) as Promise<Array<{ id: string; username: string; nickName: string }>>,
-    Bill.findAll({
-      where: { id: { [Op.in]: bids } },
-      attributes: ['id', 'name'],
-      raw: true
-    }) as Promise<Array<{ id: string; name: string }>>
+  const uids = [...new Set(rows.map((row) => String(row.userId)))]
+  const bids = [...new Set(rows.map((row) => String(row.billId)))]
+  const [userRows, billRows] = await Promise.all([
+    uids.length
+      ? db
+          .select({ id: users.id, username: users.username, nickName: users.nickName })
+          .from(users)
+          .where(inArray(users.id, uids))
+      : Promise.resolve([]),
+    bids.length
+      ? db.select({ id: bills.id, name: bills.name }).from(bills).where(inArray(bills.id, bids))
+      : Promise.resolve([])
   ])
-  const userMap = new Map(users.map((u) => [u.id, u]))
-  const billMap = new Map(bills.map((b) => [b.id, b]))
+  const userMap = new Map(userRows.map((user) => [user.id, user]))
+  const billMap = new Map(billRows.map((bill) => [bill.id, bill]))
 
-  const list: AiAuditListItem[] = rows.map((r: { get?: (o: { plain: boolean }) => AiAuditColumns }) => {
-    const plain = r.get ? r.get({ plain: true }) : (r as AiAuditColumns)
+  const list: AiAuditListItem[] = rows.map((plain) => {
     const user = userMap.get(String(plain.userId))
     const bill = billMap.get(String(plain.billId))
     return {
@@ -96,7 +77,7 @@ const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> 
     }
   })
 
-  return { list, total: count, page, pageSize }
+  return { list, total: Number(counted?.total) || 0, page, pageSize }
 }
 
 export { listAiAudits }

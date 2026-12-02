@@ -93,8 +93,8 @@ export interface UserListItem {
   nickName: string
   /** 是否已绑定微信 */
   wechatBound: boolean
-  /** 注册时间 */
-  createdAt: Date | string | null
+  /** 注册时间，毫秒 */
+  createdAt: number | null
   /** 参与的账本数 */
   billCount: number
   /** 累计收入，单位元 */
@@ -137,8 +137,8 @@ export interface UserDetailBill {
 export interface UserDetailRecentAi {
   /** 审计编号 */
   id: string
-  /** 调用时间 */
-  createdAt: Date | string
+  /** 调用时间，毫秒 */
+  createdAt: number
   /** 当时选择的账本 */
   billId: string
   /** 能力名称 */
@@ -171,8 +171,8 @@ export interface UserDetailResult {
   nickName: string
   /** 是否已绑定微信 */
   wechatBound: boolean
-  /** 注册时间 */
-  createdAt: Date | string | null
+  /** 注册时间，毫秒 */
+  createdAt: number | null
   /** 参与的账本数 */
   billCount: number
   /** 累计收入，单位元 */
@@ -217,8 +217,8 @@ export interface BillListItem {
   expenseSum: number
   /** 收入合计，单位元 */
   incomeSum: number
-  /** 创建时间 */
-  createdAt: Date | string | null
+  /** 创建时间，毫秒 */
+  createdAt: number | null
   /** 是否已删除留档 */
   isDel: boolean
 }
@@ -267,8 +267,8 @@ export interface BillDetailResult {
   expenseSum: number
   /** 收入合计，单位元 */
   incomeSum: number
-  /** 创建时间 */
-  createdAt: Date | string | null
+  /** 创建时间，毫秒 */
+  createdAt: number | null
   /** 是否已删除留档 */
   isDel: boolean
   /** 成员 */
@@ -291,8 +291,8 @@ export interface AiAuditListInput {
 export interface AiAuditListItem {
   /** 审计编号 */
   id: string
-  /** 调用时间 */
-  createdAt: Date | string
+  /** 调用时间，毫秒 */
+  createdAt: number
   /** 调用者用户编号 */
   userId: string
   /** 调用者名称 */

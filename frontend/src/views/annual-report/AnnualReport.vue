@@ -21,22 +21,22 @@
             <div class="metric-card">
               <div class="metric-label">总支出</div>
               <div class="metric-value color-red">{{ moneyText(report.totalExpense) }}</div>
-              <div class="metric-yoy">{{ yoyText(report.yoy.totalExpense) }}</div>
+              <div class="metric-yoy" :class="changeTone(report.yoy.totalExpense.delta, 'expense')">{{ yoyText(report.yoy.totalExpense) }}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">总投资</div>
               <div class="metric-value color-red">{{ moneyText(report.investCost) }}</div>
-              <div class="metric-yoy">{{ yoyText(report.yoy.investCost) }}</div>
+              <div class="metric-yoy" :class="changeTone(report.yoy.investCost.delta, 'income')">{{ yoyText(report.yoy.investCost) }}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">总消费</div>
               <div class="metric-value color-red">{{ moneyText(report.totalConsumption) }}</div>
-              <div class="metric-yoy">{{ yoyText(report.yoy.totalConsumption) }}</div>
+              <div class="metric-yoy" :class="changeTone(report.yoy.totalConsumption.delta, 'expense')">{{ yoyText(report.yoy.totalConsumption) }}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">总收入</div>
               <div class="metric-value color-green">{{ moneyText(report.totalIncome) }}</div>
-              <div class="metric-yoy">{{ yoyText(report.yoy.totalIncome) }}</div>
+              <div class="metric-yoy" :class="changeTone(report.yoy.totalIncome.delta, 'income')">{{ yoyText(report.yoy.totalIncome) }}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">粗算结余</div>
@@ -53,24 +53,75 @@
 
         <template v-if="report">
           <div class="panel">
-            <div class="panel-title">规则洞察</div>
+            <div class="insight-head">
+              <div class="panel-title">规则洞察</div>
+              <div v-if="report.insights.length" class="insight-head-hint">短标签移上去可以看到完整说明。金额仍以支出分类表为准。</div>
+            </div>
             <div v-if="report.insights.length === 0" class="panel-empty"></div>
-            <div v-for="(item, index) in report.insights" :key="item.code + index" class="insight-item">
-              <el-tag type="warning" size="small" effect="light">警示</el-tag>
-              <div class="insight-body">
-                <div class="insight-text">{{ item.text }}</div>
-                <div v-if="item.code === 'abnormal_month'" class="insight-samples">
-                  <div v-for="(sample, sampleIndex) in sampleList(item.evidence.samples)" :key="sampleIndex" class="sample-line">
-                    {{ sample.date }}　{{ sample.typeName }}　{{ moneyText(sample.money) }}
+            <template v-else>
+              <div class="insight-columns">
+              <section class="insight-section">
+                <div class="insight-section-title">
+                  <span class="mark mark-warn"></span>需要留意<span class="count">{{ warningInsights.length }}</span>
+                </div>
+                <div v-for="(item, index) in warningProse" :key="'warn-' + item.code + index" class="insight-item">
+                  <el-tag type="warning" size="small" effect="light">警示</el-tag>
+                  <div class="insight-body">
+                    <div class="insight-text">
+                      <span v-for="(segment, segmentIndex) in insightSegments(item)" :key="segmentIndex" :class="segmentTone(segment)">{{ segment.text }}</span>
+                    </div>
+                    <div v-if="item.code === 'abnormal_month'" class="insight-samples">
+                      <div v-for="(sample, sampleIndex) in sampleList(item.evidence.samples)" :key="sampleIndex" class="sample-line">
+                        {{ sample.date }}　{{ sample.typeName }}　{{ moneyText(sample.money) }}
+                      </div>
+                    </div>
                   </div>
                 </div>
+                <div v-for="group in warningMetricGroups" :key="'warn-' + group.code" class="insight-subgroup">
+                  <div class="subgroup-label">{{ group.title }}</div>
+                  <div class="insight-chips">
+                    <el-tooltip v-for="chip in group.chips" :key="chip.key" :content="chip.text" placement="top" :show-after="300" popper-class="annual-insight-tip">
+                      <span class="insight-chip">
+                        <span class="chip-name">{{ chip.label }}</span>
+                        <span class="chip-change" :class="changeTone(chip.delta, 'expense')">{{ chip.change }}</span>
+                      </span>
+                    </el-tooltip>
+                  </div>
+                </div>
+                <div v-if="warningInsights.length === 0" class="insight-empty">没有需要留意的变化</div>
+              </section>
+              <section class="insight-section">
+                <div class="insight-section-title">
+                  <span class="mark mark-good"></span>有所改善<span class="count">{{ improvementInsights.length }}</span>
+                </div>
+                <div v-for="(item, index) in improvementProse" :key="'good-' + item.code + index" class="insight-item">
+                  <el-tag type="success" size="small" effect="light">改善</el-tag>
+                  <div class="insight-body">
+                    <div class="insight-text">
+                      <span v-for="(segment, segmentIndex) in insightSegments(item)" :key="segmentIndex" :class="segmentTone(segment)">{{ segment.text }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-for="group in improvementMetricGroups" :key="'good-' + group.code" class="insight-subgroup">
+                  <div class="subgroup-label">{{ group.title }}</div>
+                  <div class="insight-chips">
+                    <el-tooltip v-for="chip in group.chips" :key="chip.key" :content="chip.text" placement="top" :show-after="300" popper-class="annual-insight-tip">
+                      <span class="insight-chip">
+                        <span class="chip-name">{{ chip.label }}</span>
+                        <span class="chip-change" :class="changeTone(chip.delta, 'expense')">{{ chip.change }}</span>
+                      </span>
+                    </el-tooltip>
+                  </div>
+                </div>
+                <div v-if="improvementInsights.length === 0" class="insight-empty">没有比上年变好的项目</div>
+              </section>
               </div>
-            </div>
+            </template>
           </div>
 
           <div class="panel">
             <div class="panel-title">支出分类</div>
-            <el-table :data="report.categories" border class="report-table">
+            <el-table :data="report.categories" class="report-table">
               <el-table-column label="分类" min-width="140">
                 <template #default="{ row }">
                   {{ row.name }}<el-tag v-if="row.invest" class="invest-tag" size="small" type="info">投资</el-tag>
@@ -79,18 +130,26 @@
               <el-table-column label="金额" align="right" min-width="110">
                 <template #default="{ row }">{{ moneyText(row.money) }}</template>
               </el-table-column>
+              <el-table-column label="同比" align="right" min-width="100">
+                <template #default="{ row }">
+                  <span :class="changeTone(row.yoy.delta, 'expense')">{{ categoryYoyText(row.yoy) }}</span>
+                </template>
+              </el-table-column>
               <el-table-column label="占比" align="right" min-width="90">
                 <template #default="{ row }">{{ row.share.toFixed(2) }}%</template>
               </el-table-column>
-              <el-table-column label="较上年占比" align="right" min-width="110">
-                <template #default="{ row }">{{ shareDeltaText(row.shareDelta) }}</template>
+              <el-table-column label="占比变化" align="right" min-width="100">
+                <template #default="{ row }">
+                  <span :class="changeTone(row.shareDelta, 'expense')">{{ shareChangeText(row.shareDelta) }}</span>
+                </template>
               </el-table-column>
             </el-table>
           </div>
 
           <div class="panel">
             <div class="panel-title">成员负担</div>
-            <el-table :data="report.members" border class="report-table">
+            <div class="panel-hint member-hint">按该年已保存的数量整年分摊，不使用「按累计收入分」。净额为正表示应收。</div>
+            <el-table :data="report.members" class="report-table">
               <el-table-column prop="name" label="成员" min-width="120" />
               <el-table-column label="收入" align="right" min-width="110">
                 <template #default="{ row }">{{ moneyText(row.income) }}</template>
@@ -107,7 +166,6 @@
                 </template>
               </el-table-column>
             </el-table>
-            <div class="panel-hint">按该年已保存的数量整年分摊，不使用「按累计收入分」。净额为正表示应收。</div>
           </div>
 
           <div class="panel">
@@ -126,8 +184,10 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useAnnualReport } from './hooks/use-annual-report'
-import type { InsightSample } from './type'
+import { categoryYoyText, changeTone, segmentTone, signedPercent } from './change-style'
+import type { AnnualInsight, InsightSample, InsightSegment } from './type'
 
 const chartColors = ['#1f6f5b', '#c4893a', '#3a6ea8']
 const {
@@ -147,14 +207,77 @@ const {
 /** 金额保留两位小数 */
 const moneyText = (value: number) => Number(value || 0).toFixed(2)
 
-/** 占比差文字，为空表示上年不可比 */
-const shareDeltaText = (value: number | null) => {
+/** 占比变化文字，为空表示上年不可比，数值是两个占比相减的百分点数，用百分号显示 */
+const shareChangeText = (value: number | null) => {
   if (value === null || value === undefined) return '上年不可比'
-  return `${value > 0 ? '+' : ''}${value.toFixed(2)} 个百分点`
+  return signedPercent(value)
 }
+
+/** 洞察按片段渲染；旧响应没有 segments 时回退成一个纯文字片段 */
+const insightSegments = (item: AnnualInsight): InsightSegment[] =>
+  item.segments && item.segments.length ? item.segments : [{ text: item.text }]
 
 /** 异常月洞察附带的大额支出 */
 const sampleList = (value: unknown) => (Array.isArray(value) ? (value as InsightSample[]) : [])
+
+/** 可以收成「名称 + 变化」的洞察。预算、异常月、单笔仍用完整句子 */
+const METRIC_CODES = ['consumption_yoy', 'share_shift', 'category_yoy', 'same_month_yoy'] as const
+
+/** 短标签的分组。标题按变差、变好写成用户能直接看懂的话 */
+const METRIC_GROUPS = [
+  { code: 'consumption_yoy', warn: '总消费比上年增加了', good: '总消费比上年减少了' },
+  { code: 'share_shift', warn: '这些分类占今年总支出的比例，比上年高了', good: '这些分类占今年总支出的比例，比上年低了' },
+  { code: 'category_yoy', warn: '这些分类比上年花得更多', good: '这些分类比上年花得更少' },
+  { code: 'same_month_yoy', warn: '这些月比去年同月花得更多', good: '这些月比去年同月花得更少' },
+] as const
+
+/** 从证据里取出数字，不是数字时为空 */
+const evidenceNumber = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+
+/** 从结论里取出分类名；投资分类带上简短标注 */
+const insightName = (text: string) => {
+  const name = text.match(/「([^」]*)」/)?.[1]?.trim() || '未分类'
+  return text.includes('（投资，不计入日常消费）') ? `${name}（投资）` : name
+}
+
+/**
+ * 把一条变化类洞察收成短标签。
+ * @param item 洞察
+ * @returns 名称、带正负号的变化、用于着色的差额
+ */
+const insightBrief = (item: AnnualInsight) => {
+  const ratio = evidenceNumber(item.evidence.ratio)
+  const shareDelta = evidenceNumber(item.evidence.shareDelta)
+  const delta = evidenceNumber(item.evidence.delta)
+  const change = ratio === null ? '' : signedPercent(ratio * 100)
+  if (item.code === 'consumption_yoy') return { label: '总消费', change, delta }
+  if (item.code === 'share_shift') return { label: insightName(item.text), change: shareDelta === null ? '' : signedPercent(shareDelta), delta: shareDelta }
+  if (item.code === 'same_month_yoy') {
+    const month = evidenceNumber(item.evidence.monthNumber)
+    return { label: month === null ? '某月' : `${month} 月`, change, delta }
+  }
+  return { label: insightName(item.text), change, delta }
+}
+
+/** 需要读完整句子的洞察，保持原有顺序 */
+const proseInsights = (items: AnnualInsight[]) => items.filter((item) => !METRIC_CODES.includes(item.code as (typeof METRIC_CODES)[number]))
+
+/** 按总消费、支出比例、分类花费、各月分组，组内保持接口返回的顺序 */
+const metricGroups = (items: AnnualInsight[], improved: boolean) =>
+  METRIC_GROUPS.map((group) => ({
+    code: group.code,
+    title: improved ? group.good : group.warn,
+    chips: items
+      .filter((item) => item.code === group.code)
+      .map((item, index) => ({ key: `${group.code}-${index}`, text: item.text, ...insightBrief(item) })),
+  })).filter((group) => group.chips.length > 0)
+
+const warningInsights = computed(() => (report.value?.insights ?? []).filter((item) => item.level !== 'good'))
+const improvementInsights = computed(() => (report.value?.insights ?? []).filter((item) => item.level === 'good'))
+const warningProse = computed(() => proseInsights(warningInsights.value))
+const warningMetricGroups = computed(() => metricGroups(warningInsights.value, false))
+const improvementProse = computed(() => proseInsights(improvementInsights.value))
+const improvementMetricGroups = computed(() => metricGroups(improvementInsights.value, true))
 </script>
 
 <style lang="scss" scoped>
@@ -170,6 +293,15 @@ const sampleList = (value: unknown) => (Array.isArray(value) ? (value as Insight
   }
   .color-green {
     color: var(--ledger-income);
+  }
+  /* 变化数字的升降色，只取主题变量，不写死色值 */
+  .tone-income,
+  .metric-card .metric-yoy.tone-income {
+    color: var(--ledger-income);
+  }
+  .tone-expense,
+  .metric-card .metric-yoy.tone-expense {
+    color: var(--ledger-expense);
   }
   .report-content {
     min-height: 200px;
@@ -242,6 +374,97 @@ const sampleList = (value: unknown) => (Array.isArray(value) ? (value as Insight
     width: 100%;
     height: 320px;
   }
+  .insight-head {
+    margin-bottom: 10px;
+    .panel-title {
+      margin-bottom: 4px;
+    }
+  }
+  .member-hint {
+    margin: 0 0 10px;
+  }
+  .insight-head-hint {
+    color: var(--ledger-muted);
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .insight-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .insight-section {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--ledger-line);
+    border-radius: 10px;
+    background: var(--ledger-paper);
+  }
+  .insight-empty {
+    color: var(--ledger-muted);
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .insight-section-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    .count {
+      color: var(--ledger-muted);
+      font-weight: 400;
+    }
+  }
+  .mark {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+  .mark-warn {
+    background: var(--ledger-expense);
+  }
+  .mark-good {
+    background: var(--ledger-income);
+  }
+  .insight-subgroup {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .subgroup-label {
+    color: var(--ledger-muted);
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .insight-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .insight-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid var(--ledger-line);
+    border-radius: 8px;
+    background: var(--ledger-paper);
+    font-size: 14px;
+    line-height: 20px;
+    .chip-change {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  :global(.annual-insight-tip) {
+    max-width: 420px;
+    line-height: 1.5;
+  }
   .insight-item {
     display: flex;
     align-items: flex-start;
@@ -250,6 +473,7 @@ const sampleList = (value: unknown) => (Array.isArray(value) ? (value as Insight
     border-top: 1px solid var(--ledger-line);
     &:first-of-type {
       border-top: none;
+      padding-top: 0;
     }
     .insight-text {
       font-size: 14px;
@@ -257,7 +481,7 @@ const sampleList = (value: unknown) => (Array.isArray(value) ? (value as Insight
     }
     .sample-line {
       color: var(--ledger-muted);
-      font-size: 12px;
+      font-size: 14px;
       line-height: 20px;
       font-variant-numeric: tabular-nums;
     }

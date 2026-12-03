@@ -34,3 +34,31 @@ export const currentYearInTimeZone = (timeZone: string): number => {
   const year = parts.find((part) => part.type === 'year')
   return Number(year?.value)
 }
+
+/** 指定时区「今天」在年度回顾里的时钟读数 */
+export interface ReportClock {
+  /** 本次时区的今年 */
+  year: number
+  /** 今天是当年的第几天，含今天，1 月 1 日为 1 */
+  dayOfYear: number
+  /** 当年一共几天，闰年 366，平年 365 */
+  daysInYear: number
+}
+
+/**
+ * 取指定时区此刻的年份、当年第几天和当年总天数。
+ * 只用时区判断「今天」，不影响已记账流水的归属年。
+ * @param timeZone 已通过校验的 IANA 时区
+ * @param now 当前时刻，默认取系统时间，可传入固定值便于验证边界
+ * @returns 今年、今天是当年第几天（含今天）、当年总天数
+ */
+export const clockInTimeZone = (timeZone: string, now: Date = new Date()): ReportClock => {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now)
+  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value)
+  const year = pick('year')
+  const month = pick('month')
+  const day = pick('day')
+  const dayOfYear = Math.round((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 86400000) + 1
+  const daysInYear = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86400000
+  return { year, dayOfYear, daysInYear }
+}

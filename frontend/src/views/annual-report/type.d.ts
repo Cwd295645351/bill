@@ -20,6 +20,10 @@ export interface AnnualCategory {
   share: number
   shareDelta: number | null
   invest: boolean
+  /** 分类金额同比 */
+  yoy: YoyItem
+  /** 上一年该分类金额，上一年没有记账时为空 */
+  previousMoney: number | null
 }
 
 export interface AnnualMember {
@@ -46,10 +50,31 @@ export interface InsightSample {
   money: number
 }
 
-export interface AnnualInsight {
-  code: 'consumption_yoy' | 'share_shift' | 'budget_tight' | 'abnormal_month'
-  level: 'warn'
+/** 洞察文字片段，变化数字的片段带 trend 与 side */
+export interface InsightSegment {
   text: string
+  trend?: 'up' | 'down'
+  side?: 'expense' | 'income'
+}
+
+export interface AnnualInsight {
+  code:
+    | 'consumption_yoy'
+    | 'share_shift'
+    | 'budget_tight'
+    | 'abnormal_month'
+    | 'scissors_gap'
+    | 'surplus_rate_drop'
+    | 'category_yoy'
+    | 'budget_fast'
+    | 'budget_slack'
+    | 'large_expense'
+    | 'same_month_yoy'
+  /** warn 为警示，good 为改善。缺省时按警示展示 */
+  level?: 'warn' | 'good'
+  text: string
+  /** 旧响应没有该字段，缺省时回退到 text */
+  segments?: InsightSegment[]
   evidence: Record<string, number | string | InsightSample[]>
 }
 

@@ -72,8 +72,9 @@ export const useAnnualReport = (options: { colorOptions: string[] }) => {
     loadReport(year)
   }
 
-  /** 超出可选范围的年份不可选 */
-  const disabledYear = (date: Date) => date.getFullYear() < MIN_YEAR || date.getFullYear() > MAX_YEAR
+  /** 超出可选范围的年份不可选；今年之后（包括明年）也不可选，年度回顾只看已经发生的年份 */
+  const disabledYear = (date: Date) =>
+    date.getFullYear() < MIN_YEAR || date.getFullYear() > Math.min(MAX_YEAR, new Date().getFullYear())
 
   /** 点击后才生成年度文字。失败时只提示，年度数字保持原样 */
   const createNarrative = async () => {

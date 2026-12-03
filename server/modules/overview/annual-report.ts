@@ -13,7 +13,7 @@ import { readBillRole } from '../access'
 import { countsAsExpense } from '../budget/spend'
 import { loadYearBudget } from '../budget'
 import { fixMoney } from '../../utils/money'
-import { currentYearInTimeZone, DEFAULT_TIMEZONE } from '../../utils/timezone'
+import { clockInTimeZone, currentYearInTimeZone, DEFAULT_TIMEZONE } from '../../utils/timezone'
 import { buildInsights } from './insights'
 import { isInvestCost } from './invest'
 import { loadYearRows } from './query-service'
@@ -30,6 +30,8 @@ const TIMEZONE_NOTE = '该时区只用于判断今年，不改变已记账的归
 export interface ExpenseSample {
   /** 记账时间戳，毫秒 */
   date: number
+  /** 支出类型编号，用来排除投资 */
+  costTypeId: string
   /** 支出类型名称 */
   typeName: string
   /** 金额，单位元 */
@@ -81,7 +83,7 @@ const buildYearFacts = (rows: TransactionRecord[]): YearFacts => {
       else categoryRaw.set(id, { name, money })
       monthRaw[month].expense += money
       if (isInvestCost(id)) monthRaw[month].invest += money
-      expenseRows.push({ date: Number(row.date), typeName: name, money })
+      expenseRows.push({ date: Number(row.date), costTypeId: id, typeName: name, money })
     }
     if (Number(row.type) !== 1) {
       incomeRaw += money
@@ -155,7 +157,10 @@ const buildCategories = (current: YearFacts, previous: YearFacts): AnnualCategor
       money,
       share: fixMoney(shareRaw),
       shareDelta: shareComparable ? fixMoney(shareRaw - prevShareRaw) : null,
-      invest: isInvestCost(id)
+      invest: isInvestCost(id),
+      // 与顶部总量同比用同一个计算函数，上一年没有记账时都为空
+      yoy: buildYoyItem(money, before?.money ?? 0, previous.hasRecords),
+      previousMoney: previous.hasRecords ? (before?.money ?? 0) : null
     })
   })
   return list.sort((a, b) => b.money - a.money || Number(a.costTypeId) - Number(b.costTypeId))
@@ -244,7 +249,15 @@ export const getAnnualReport = async (
   result.insights = buildInsights({
     report: result,
     expenseRows: current.expenseRows,
-    budgetDetails: budget?.details ?? []
+    budgetDetails: budget?.details ?? [],
+    previous: {
+      hasRecords: previous.hasRecords,
+      totalIncome: previous.totalIncome,
+      totalConsumption: previous.totalConsumption,
+      months: previous.months
+    },
+    clock: clockInTimeZone(timezone),
+    currentHasRecords: currentRows.length > 0
   })
   return [null, result]
 }

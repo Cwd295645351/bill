@@ -378,6 +378,10 @@ export interface AnnualCategory {
   shareDelta: number | null
   /** 仅当编号为 1015 时为真 */
   invest: boolean
+  /** 该分类金额相对上一年的同比。上一年没有任何记账时都为空；上年该分类为 0 时只有差额 */
+  yoy: AnnualYoyItem
+  /** 上一年该分类金额。上一年没有任何未删除记账时为空，上一年没有该分类时为 0 */
+  previousMoney: number | null
 }
 
 /** 年度回顾里的一名成员负担 */
@@ -411,7 +415,31 @@ export interface AnnualMonth {
 }
 
 /** 洞察编码 */
-export type AnnualInsightCode = 'consumption_yoy' | 'share_shift' | 'budget_tight' | 'abnormal_month'
+export type AnnualInsightCode =
+  | 'consumption_yoy'
+  | 'share_shift'
+  | 'budget_tight'
+  | 'abnormal_month'
+  | 'scissors_gap'
+  | 'surplus_rate_drop'
+  | 'category_yoy'
+  | 'budget_fast'
+  | 'budget_slack'
+  | 'large_expense'
+  | 'same_month_yoy'
+
+/**
+ * 洞察文字里的一个片段。
+ * 变化数字的片段带 trend 与 side，页面据此着色；其余片段只有 text。
+ */
+export interface AnnualInsightSegment {
+  /** 这一段文字 */
+  text: string
+  /** 上升或下降，仅表示变化数字的片段才有，与 side 同时出现 */
+  trend?: 'up' | 'down'
+  /** 指标所属的侧：expense 支出侧，income 收入与结余侧，与 trend 同时出现 */
+  side?: 'expense' | 'income'
+}
 
 /** 异常月洞察附带的一笔大额支出 */
 export interface AnnualInsightSample {
@@ -427,10 +455,12 @@ export interface AnnualInsightSample {
 export interface AnnualInsight {
   /** 洞察编码 */
   code: AnnualInsightCode
-  /** 固定为 warn */
-  level: 'warn'
+  /** warn 页面标「警示」，good 页面标「改善」。全部变化都朝有利方向时为 good */
+  level: 'warn' | 'good'
   /** 一句中文结论 */
   text: string
+  /** 有序片段。所有片段 text 顺序拼接后恒等于 text，至少一个片段 */
+  segments: AnnualInsightSegment[]
   /** 得出结论的原始数字。异常月另含 samples */
   evidence: Record<string, number | string | AnnualInsightSample[]>
 }

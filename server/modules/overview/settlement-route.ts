@@ -1,5 +1,5 @@
 import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord, UserRecord } from '../../types/entities'
-import type { SettlementInput, SettlementResult, ThreeYearCostResult } from './types'
+import type { FiveYearCostResult, SettlementInput, SettlementResult } from './types'
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
 import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions, users } from '../../database'
 import dayjs from 'dayjs'
@@ -50,7 +50,7 @@ interface SettlementLine {
 export const batchDeal = (
   groups: YearGroupInput[],
   members: { userId: string; name: string }[]
-): ThreeYearCostResult => {
+): FiveYearCostResult => {
   // 对一年的支出数据进行汇总
   const deal = (rows: TransactionRecord[] | undefined) => {
     const map = new Map<string, { id: string; name: string; value: number }>()

@@ -26,6 +26,8 @@ interface ChatCompletionsOptions {
   messages: ChatMessage[]
   model?: string
   timeoutMs?: number
+  /** 采样温度。事实类文本建议 0.2 到 0.5；不传时沿用上游默认值 */
+  temperature?: number
   /** 预留：工具型调用，本期可不传 */
   tools?: unknown
   tool_choice?: unknown
@@ -55,6 +57,7 @@ const chatCompletions = async (options: ChatCompletionsOptions): Promise<ChatCom
     messages: options.messages,
     stream: false
   }
+  if (options.temperature !== undefined) body.temperature = options.temperature
   if (options.tools !== undefined) body.tools = options.tools
   if (options.tool_choice !== undefined) body.tool_choice = options.tool_choice
 

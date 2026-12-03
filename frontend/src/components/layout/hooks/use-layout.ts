@@ -14,6 +14,7 @@ const NAME_TO_TAB: Record<string, string> = {
   Bill: 'bills',
   Record: 'record',
   Overview: 'overview',
+  AnnualReport: 'annual-report',
   Budget: 'budget',
   Plan: 'plan',
   Asset: 'asset',
@@ -56,6 +57,7 @@ export const useLayout = () => {
   const buildRecordMenus = (id: string): Menu[] => [
     { label: '记账', value: 'record', route: billTabPath(id, 'record') },
     { label: '概览', value: 'overview', route: billTabPath(id, 'overview') },
+    { label: '年度回顾', value: 'annual-report', route: billTabPath(id, 'annual-report') },
     { label: '预算', value: 'budget', route: billTabPath(id, 'budget') },
     { label: '计划', value: 'plan', route: billTabPath(id, 'plan') },
     { label: '资产', value: 'asset', route: billTabPath(id, 'asset') },

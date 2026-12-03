@@ -256,6 +256,16 @@ pnpm run prd
 
 `pnpm run prd` 实际执行：`cross-env NODE_ENV=production pm2 start pm2.conf.json`。编译失败时不要执行这一步。
 
+**时区：** `pm2.conf.json` 已为各环境写入 `TZ=Asia/Shanghai`。Ubuntu 云镜像默认常是 UTC，因此首次部署或改过配置后，请确认：
+
+```bash
+timedatectl                 # 系统时区应为 Asia/Shanghai；若不是，执行 sudo timedatectl set-timezone Asia/Shanghai
+npx pm2 delete bill-manage  # 环境变量只在进程重新拉起时生效，已在运行的进程要先删除
+pnpm run prd
+npx pm2 env 0 | grep TZ     # 进程 id 以 npx pm2 status 为准，应输出 TZ: Asia/Shanghai
+npx pm2 save
+```
+
 常用命令：
 
 ```bash

@@ -3,6 +3,9 @@ import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
 import { parseBatch, resolveParseTimeZone } from './parse-service'
+import { generateAnnualNarrative } from './narrative-service'
+import { getAnnualReport, isValidReportYear } from '../overview'
+import { resolveTimeZone } from '../../utils/timezone'
 import type { ParseBatchInput, ParseBatchResult } from './types'
 import { loadTypeLists } from '../catalog/service'
 import VERSION from '../../config/version'
@@ -172,6 +175,118 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
     usage: outcome.usage,
     dailyCount
   })
+  ctx.body = new ResModel(null, outcome.message, 'error')
+})
+
+/** 年度文字请求体。金额、分类、洞察一律忽略，只读这三项 */
+interface AnnualNarrativeBody {
+  billId?: string | null
+  year?: number | string | null
+  timezone?: string | null
+}
+
+/**
+ * 生成年度文字。
+ * 编排顺序（不得颠倒）：① 输入校验 → ② 成员校验 → ③ 未配置检测
+ * → 服务端重算年报 → ④ Redis 日额度占用 → ⑤ 上游调用与正文检查 → ⑥ 审计
+ * 调用前被拒绝的请求不占次数；一旦已向上游发起调用，无论正文是否合格都占用 1 次。
+ */
+router.post('/annual-narrative', async (ctx: HttpContext) => {
+  const started = Date.now()
+  const userId = currentUserId(ctx) || ''
+  const body = readBody<AnnualNarrativeBody>(ctx)
+  const billId = body.billId === undefined || body.billId === null ? '' : String(body.billId)
+
+  const audit = (fields: {
+    upstreamRequested: boolean
+    outcome: 'success' | 'error'
+    errorCategory: AiErrorCategory
+    usage?: unknown
+    dailyCount?: number
+  }) => {
+    writeAiAudit({
+      userId,
+      billId: billId || null,
+      capability: 'annual-narrative',
+      durationMs: Date.now() - started,
+      ...fields
+    })
+  }
+
+  // ① 输入校验（不计次、不打审计）
+  if (!billId) {
+    ctx.body = new ResModel(null, '账本id不能为空', 'error')
+    return
+  }
+  const yearText = body.year === undefined || body.year === null ? '' : String(body.year)
+  const year = Number(yearText)
+  if (!/^\d{4}$/.test(yearText) || !isValidReportYear(year)) {
+    ctx.body = new ResModel(null, '年份不正确', 'error')
+    return
+  }
+  const timeZone = resolveTimeZone(body.timezone)
+  if (!timeZone.ok) {
+    ctx.body = new ResModel(null, '时区不正确', 'error')
+    return
+  }
+
+  // ② 成员校验（非成员不计次、不返回金额）
+  const member = userId ? await readBillRole(userId, billId) : null
+  if (!member || member.kind !== 'member') {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+
+  // ③ 未配置检测（不计次、不打上游）
+  if (!AI_CONFIG.apiKey) {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'not_configured' })
+    ctx.body = new ResModel(null, messageFor('not_configured'), 'error')
+    return
+  }
+
+  // 服务端按该年重算年报，不采用请求体里的任何数字
+  const [reportErr, report] = await getAnnualReport({ billId, year, timezone: timeZone.timeZone }, userId)
+  if (!report) {
+    ctx.body = new ResModel(null, reportErr || '查询失败', 'error')
+    return
+  }
+
+  // ④ Redis 日额度占用（失败关闭）
+  let dailyCount: number | undefined
+  try {
+    const acquired = await acquireDailyQuota(userId)
+    if (!acquired.ok) {
+      audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'rate_limited' })
+      ctx.body = new ResModel(null, messageFor('rate_limited'), 'error')
+      return
+    }
+    dailyCount = acquired.count
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      console.error('AI 日额度存储不可用：', err.message)
+      audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'rate_limit_unavailable' })
+      ctx.body = new ResModel(null, messageFor('rate_limit_unavailable'), 'error')
+      return
+    }
+    throw err
+  }
+
+  // ⑤ 上游调用与正文检查
+  const outcome = await generateAnnualNarrative(report)
+
+  // ⑥ 审计（不含密钥、提示词和正文）
+  audit({
+    upstreamRequested: outcome.upstreamRequested,
+    outcome: outcome.ok ? 'success' : 'error',
+    errorCategory: outcome.errorCategory,
+    usage: outcome.usage,
+    dailyCount
+  })
+  if (outcome.ok) {
+    ctx.body = new ResModel({ year, narrative: outcome.narrative, report }, '生成成功')
+    return
+  }
   ctx.body = new ResModel(null, outcome.message, 'error')
 })
 

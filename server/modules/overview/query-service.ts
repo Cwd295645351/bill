@@ -1,5 +1,5 @@
 import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord } from '../../types/entities'
-import type { BalanceBelongCost, BalanceRangeInput, BalanceRangeResult, ThreeYearCostInput, ThreeYearCostResult } from './types'
+import type { BalanceBelongCost, BalanceRangeInput, BalanceRangeResult, FiveYearCostInput, FiveYearCostResult } from './types'
 import { and, asc, eq, gte, lte } from 'drizzle-orm'
 import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions } from '../../database'
 import dayjs from 'dayjs'
@@ -117,10 +117,14 @@ export const getBlance = async (
     })
   })
 
+  // 总消费用已舍入的总支出和总投资相减，与手机概览原先的取值一致
+  const roundedTotalCost = fixMoney(totalCost)
+  const roundedInvestCost = fixMoney(investCost)
   const result: BalanceRangeResult = {
-    totalCost: fixMoney(totalCost),
+    totalCost: roundedTotalCost,
     totalIncomes: fixMoney(totalIncomes),
-    investCost: fixMoney(investCost),
+    investCost: roundedInvestCost,
+    consumptionCost: fixMoney(roundedTotalCost - roundedInvestCost),
     belongUserCosts: belongCosts,
     costTypeRank
   }
@@ -147,11 +151,45 @@ interface SettlementRuleInput {
   costTypeId?: string | null
 }
 
+/**
+ * 读取某账本某一自然年内未删除的全部流水。
+ * 年界用进程东八区的 dayjs，近五年趋势与年度回顾共用这一份读数。
+ * @param billId 账本编号
+ * @param year 四位公历年
+ * @returns 该年未删除的流水
+ */
+export const loadYearRows = async (billId: string, year: number): Promise<TransactionRecord[]> => {
+  const beginDate = dayjs().year(year).startOf('year').valueOf()
+  const endDate = dayjs().year(year).endOf('year').valueOf()
+  return (await db
+    .select({
+      id: transactions.id,
+      billId: transactions.billId,
+      userId: transactions.userId,
+      date: transactions.date,
+      type: transactions.type,
+      money: transactions.money,
+      isDel: transactions.isDel,
+      belongUserId: transactions.belongUserId,
+      costTypeId: transactions.costTypeId,
+      costTypeName: transactions.costTypeName,
+      belongUserName: transactions.belongUserName,
+      reimbursement: transactions.reimbursement
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.billId, billId),
+      gte(transactions.date, beginDate),
+      lte(transactions.date, endDate),
+      eq(transactions.isDel, false)
+    ))) as TransactionRecord[]
+}
+
 // 查询近五年的收支概况与支出类型
 export const getCosts = async (
-  data: ThreeYearCostInput,
+  data: FiveYearCostInput,
   userId?: string | null
-): Promise<[string, null] | [null, ThreeYearCostResult]> => {
+): Promise<[string, null] | [null, FiveYearCostResult]> => {
   const billId = data.billId
   if (!billId) return ['账本id不能为空', null]
   const member = await readBillRole(userId, billId)
@@ -181,31 +219,7 @@ export const getCosts = async (
 
   for (const yearStr of years) {
     const yearNum = Number(yearStr)
-    const beginDate = dayjs().year(yearNum).startOf('year').valueOf()
-    const endDate = dayjs().year(yearNum).endOf('year').valueOf()
-
-    const txRows = (await db
-      .select({
-        id: transactions.id,
-        billId: transactions.billId,
-        userId: transactions.userId,
-        date: transactions.date,
-        type: transactions.type,
-        money: transactions.money,
-        isDel: transactions.isDel,
-        belongUserId: transactions.belongUserId,
-        costTypeId: transactions.costTypeId,
-        costTypeName: transactions.costTypeName,
-        belongUserName: transactions.belongUserName,
-        reimbursement: transactions.reimbursement
-      })
-      .from(transactions)
-      .where(and(
-        eq(transactions.billId, billId),
-        gte(transactions.date, beginDate),
-        lte(transactions.date, endDate),
-        eq(transactions.isDel, false)
-      ))) as TransactionRecord[]
+    const txRows = await loadYearRows(billId, yearNum)
 
     const expenseRows = txRows.filter((r) => countsAsExpense(r.type, r.reimbursement))
     const totalIncome = fixMoney(

@@ -16,16 +16,20 @@
     "log_date_format": "YYYY-MM-DD HH:mm:ss",
     "exec_interpreter": "node",
     "env": {
-      "NODE_ENV": "production"
+      "NODE_ENV": "production",
+      "TZ": "Asia/Shanghai"
     },
     "env_dev": {
-      "NODE_ENV": "development"
+      "NODE_ENV": "development",
+      "TZ": "Asia/Shanghai"
     },
     "env_pred": {
-      "NODE_ENV": "pred"
+      "NODE_ENV": "pred",
+      "TZ": "Asia/Shanghai"
     },
     "env_prod": {
-      "NODE_ENV": "production"
+      "NODE_ENV": "production",
+      "TZ": "Asia/Shanghai"
     }
   }]
 }

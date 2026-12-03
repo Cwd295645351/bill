@@ -198,7 +198,7 @@ export const getMobileOverview = async (
   const result: MobileOverviewResult = {
     totalCost: Number(balance.totalCost) || 0,
     investCost: Number(balance.investCost) || 0,
-    consumptionCost: fixMoney(Number(balance.totalCost) - Number(balance.investCost)),
+    consumptionCost: Number(balance.consumptionCost) || 0,
     totalIncome,
     incomes,
     effectiveIncomes,

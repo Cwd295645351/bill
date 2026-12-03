@@ -1,6 +1,6 @@
 /**
  * 概览各查询的入参和结果。
- * 区间收支、分账、分类明细、移动端概览、近三年支出各用各的入参，只保留该路由从查询串或请求体读到的字段。
+ * 区间收支、分账、分类明细、移动端概览、近五年支出、年度回顾各用各的入参，只保留该路由从查询串或请求体读到的字段。
  * 结果只含现在就会返回的字段。
  * 金额是元。区间时间戳是毫秒；分类明细和移动端概览的日期是 YYYY-MM-DD 文本。
  */
@@ -47,6 +47,8 @@ export interface BalanceRangeResult {
   totalIncomes: number
   /** 投资类支出，单位元 */
   investCost: number
+  /** 消费类支出，总支出减投资，单位元 */
+  consumptionCost: number
   /** 按归属人拆开的收支 */
   belongUserCosts: BalanceBelongCost[]
   /** 按归属人拆开的支出分类。键是归属人 */
@@ -288,22 +290,22 @@ export interface MobileOverviewResult {
   incomeEndDate: number
 }
 
-/** 近三年支出。只读账本编号 */
-export interface ThreeYearCostInput {
+/** 近五年支出。只读账本编号 */
+export interface FiveYearCostInput {
   /** 账本编号 */
   billId: string
 }
 
-/** 近三年支出里的一名成员 */
-export interface ThreeYearCostMember {
+/** 近五年支出里的一名成员 */
+export interface FiveYearCostMember {
   /** 用户编号 */
   userId: string
   /** 显示名 */
   name: string
 }
 
-/** 近三年支出里的一年 */
-export interface ThreeYearCostPoint {
+/** 近五年支出里的一年 */
+export interface FiveYearCostPoint {
   /** 年份文本 */
   name: string
   /** 与 type 一一对应的分类金额，单位元 */
@@ -322,12 +324,143 @@ export interface ThreeYearCostPoint {
   memberExpenses: Record<string, number>
 }
 
-/** 近三年支出放进响应 data 的内容 */
-export interface ThreeYearCostResult {
+/** 近五年支出放进响应 data 的内容 */
+export interface FiveYearCostResult {
   /** 支出类型名称，与每年的 datas 对齐 */
   type: string[]
   /** 成员 */
-  members: ThreeYearCostMember[]
+  members: FiveYearCostMember[]
   /** 按年的数据 */
-  datas: ThreeYearCostPoint[]
+  datas: FiveYearCostPoint[]
+}
+
+/** 年度回顾入参。年份和时区校验前可能缺失 */
+export interface AnnualReportInput {
+  /** 账本编号 */
+  billId: string
+  /** 所选公历年，1900 至 2100。缺省时按时区取今年 */
+  year?: number
+  /** IANA 时区，只用于判断今年。缺省按 Asia/Shanghai */
+  timezone?: string
+}
+
+/** 年度回顾里一个总量的同比。上一年没有记账或该项为 0 时对应字段为空 */
+export interface AnnualYoyItem {
+  /** 今年减去年，单位元。上一年没有任何未删除记账时为空 */
+  delta: number | null
+  /** 差额除以去年，保留四位小数。去年该项为 0 或上一年没有记账时为空 */
+  ratio: number | null
+}
+
+/** 年度回顾的四个总量同比 */
+export interface AnnualYoy {
+  /** 总支出同比 */
+  totalExpense: AnnualYoyItem
+  /** 总投资同比 */
+  investCost: AnnualYoyItem
+  /** 总消费同比 */
+  totalConsumption: AnnualYoyItem
+  /** 总收入同比 */
+  totalIncome: AnnualYoyItem
+}
+
+/** 年度回顾里的一个支出分类 */
+export interface AnnualCategory {
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 当前使用的类型名称 */
+  name: string
+  /** 该年计入总支出的金额，单位元 */
+  money: number
+  /** 占当年总支出的百分数，保留两位 */
+  share: number
+  /** 与上一年占比的百分点差。上一年整体不可比，或当年总支出为 0 时为空 */
+  shareDelta: number | null
+  /** 仅当编号为 1015 时为真 */
+  invest: boolean
+}
+
+/** 年度回顾里的一名成员负担 */
+export interface AnnualMember {
+  /** 账本成员用户编号 */
+  userId: string
+  /** 显示名 */
+  name: string
+  /** 该年收入，单位元 */
+  income: number
+  /** 实付，单位元 */
+  paid: number
+  /** 应承担，单位元 */
+  borne: number
+  /** 净额，正数表示应收，单位元 */
+  net: number
+}
+
+/** 年度回顾里的一个月 */
+export interface AnnualMonth {
+  /** 月份，1 到 12 */
+  month: number
+  /** 该月总支出，单位元 */
+  totalExpense: number
+  /** 该月总投资，单位元 */
+  investCost: number
+  /** 该月总消费，单位元 */
+  totalConsumption: number
+  /** 该月总收入，单位元 */
+  totalIncome: number
+}
+
+/** 洞察编码 */
+export type AnnualInsightCode = 'consumption_yoy' | 'share_shift' | 'budget_tight' | 'abnormal_month'
+
+/** 异常月洞察附带的一笔大额支出 */
+export interface AnnualInsightSample {
+  /** 记账日，YYYY-MM-DD */
+  date: string
+  /** 支出类型名称 */
+  typeName: string
+  /** 金额，单位元 */
+  money: number
+}
+
+/** 年度回顾里的一条规则洞察 */
+export interface AnnualInsight {
+  /** 洞察编码 */
+  code: AnnualInsightCode
+  /** 固定为 warn */
+  level: 'warn'
+  /** 一句中文结论 */
+  text: string
+  /** 得出结论的原始数字。异常月另含 samples */
+  evidence: Record<string, number | string | AnnualInsightSample[]>
+}
+
+/** 年度回顾放进响应 data 的内容。只含所选自然年，不含近五年序列 */
+export interface AnnualReportResult {
+  /** 所选公历年 */
+  year: number
+  /** 本次用来判断今年的 IANA 时区 */
+  timezone: string
+  /** 固定说明：该时区不改变已记账的归属年 */
+  timezoneNote: string
+  /** 总支出，单位元 */
+  totalExpense: number
+  /** 总投资，只含类型编号 1015，单位元 */
+  investCost: number
+  /** 总消费，总支出减总投资，单位元 */
+  totalConsumption: number
+  /** 总收入，单位元 */
+  totalIncome: number
+  /** 粗算结余，总收入减总消费，单位元 */
+  surplus: number
+  /** 四个总量的同比 */
+  yoy: AnnualYoy
+  /** 分类结构，按金额从高到低 */
+  categories: AnnualCategory[]
+  /** 成员负担 */
+  members: AnnualMember[]
+  /** 1 月至 12 月，长度固定为 12 */
+  months: AnnualMonth[]
+  /** 达到阈值的洞察，可以为空 */
+  insights: AnnualInsight[]
 }

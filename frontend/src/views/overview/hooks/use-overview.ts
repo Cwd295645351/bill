@@ -1,7 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useBillStore } from '@/store'
 import { storeToRefs } from 'pinia'
-import { getThreeYearCost } from '../api'
+import { getFiveYearCost } from '../api'
 import * as echarts from 'echarts'
 
 export const useOverview = (options: { colorOptions: string[] }) => {
@@ -61,9 +61,9 @@ export const useOverview = (options: { colorOptions: string[] }) => {
   }
 
   /** 查询近五年收支概况 */
-  const getThreeYearCostData = async () => {
+  const getFiveYearCostData = async () => {
     const params = { billId: billId.value }
-    const [err, res] = await getThreeYearCost({ params })
+    const [err, res] = await getFiveYearCost({ params })
     if (err) return
     if (res.retCode === 0) {
       perYearCostDatas.value = res.data
@@ -77,7 +77,7 @@ export const useOverview = (options: { colorOptions: string[] }) => {
     bill,
     (val) => {
       if (!val) return
-      getThreeYearCostData()
+      getFiveYearCostData()
     },
     { immediate: true },
   )

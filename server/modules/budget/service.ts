@@ -58,7 +58,7 @@ export async function loadBudgets(billId: string | null | undefined, tx?: DbTran
 }
 
 /** 读取某一账本某一年的预算行与明细 */
-const loadYearBudget = async (
+export const loadYearBudget = async (
   billId: string | null | undefined,
   year: number,
   tx?: DbTransaction | null

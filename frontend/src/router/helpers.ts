@@ -1,8 +1,8 @@
 /** PC 路由辅助：鉴权判断、安全回跳、账本页路径 */
 
-export type BillTab = 'record' | 'overview' | 'budget' | 'plan' | 'asset'
+export type BillTab = 'record' | 'overview' | 'annual-report' | 'budget' | 'plan' | 'asset'
 
-const BILL_TABS: BillTab[] = ['record', 'overview', 'budget', 'plan', 'asset']
+const BILL_TABS: BillTab[] = ['record', 'overview', 'annual-report', 'budget', 'plan', 'asset']
 
 /** 是否已登录（以 accessToken 为准） */
 export function isAuthenticated(userInfo: { accessToken?: string } | null | undefined): boolean {

@@ -241,7 +241,7 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
       result.incomeBeginDate !== result.expenseBeginDate || result.incomeEndDate !== result.expenseEndDate
     belongUsers.value.totalCost = res.data.totalCost
     belongUsers.value.investCost = res.data.investCost
-    belongUsers.value.consumptionCost = res.data.totalCost - res.data.investCost
+    belongUsers.value.consumptionCost = res.data.consumptionCost
     belongUsers.value.totalIncomes = incomeResult ? incomeResult[1].data.totalIncomes : res.data.totalIncomes
     incomeRows.value = (result.members || [])
       .filter((member) => Number(member.income) > 0)

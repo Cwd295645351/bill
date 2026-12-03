@@ -1,31 +1,16 @@
 import type { AiErrorCategory } from '../../utils/ai'
 import { AiClientError, chatCompletions, DEFAULT_TIMEOUT_MS, messageFor } from '../../utils/ai'
+import { resolveTimeZone } from '../../utils/timezone'
 
 /** 批量解析可能含多行文本，与 Nginx proxy_read_timeout 对齐为 5 分钟 */
 const REQUEST_TIMEOUT = DEFAULT_TIMEOUT_MS
 
-/** 未传时区时的缺省日历，只用于「今天」和缺省日期，不用于日额度 */
-const DEFAULT_PARSE_TIMEZONE = 'Asia/Shanghai'
-const MAX_TIMEZONE_LENGTH = 64
-
 /**
  * 解析批量解析使用的 IANA 时区。
  * 空值回落到东八区；非法时区返回失败，由路由按输入错误拒绝。
+ * 校验逻辑已抽到公共工具，这里保留原名对外导出。
  */
-const resolveParseTimeZone = (input: unknown): { ok: true; timeZone: string } | { ok: false } => {
-  if (input === undefined || input === null || input === '') {
-    return { ok: true, timeZone: DEFAULT_PARSE_TIMEZONE }
-  }
-  if (typeof input !== 'string') return { ok: false }
-  const timeZone = input.trim()
-  if (!timeZone || timeZone.length > MAX_TIMEZONE_LENGTH) return { ok: false }
-  try {
-    Intl.DateTimeFormat('en-US', { timeZone }).format()
-    return { ok: true, timeZone }
-  } catch {
-    return { ok: false }
-  }
-}
+const resolveParseTimeZone = resolveTimeZone
 
 /** 按指定时区取当天日期，格式 YYYY-MM-DD */
 const getCurrentDate = (timeZone: string) => {

@@ -4,11 +4,21 @@ import type { Next } from 'koa'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
 
+import { getAnnualReport, isValidReportYear } from './annual-report'
 import { getBlance, getCosts } from './query-service'
+import { resolveTimeZone } from '../../utils/timezone'
 import { getSettlement } from './settlement-route'
 import { getCategoryRecords, getMobileOverview } from './mobile-view'
 import { toTimestamp } from '../../utils/dateUtil'
-import type { BalanceRangeInput, CategoryRecordsInput, MobileOverviewInput, SettlementBody, SettlementInput, ThreeYearCostInput } from './types'
+import type {
+  AnnualReportInput,
+  BalanceRangeInput,
+  CategoryRecordsInput,
+  FiveYearCostInput,
+  MobileOverviewInput,
+  SettlementBody,
+  SettlementInput
+} from './types'
 import VERSION from '../../config/version'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/overview` })
@@ -112,16 +122,41 @@ router.get('/mobile', async (ctx: HttpContext, next: Next) => {
   }
 })
 
-// 近三年支出
-router.get('/threeYearCost', async (ctx: HttpContext, next: Next) => {
+// 近五年支出
+router.get('/fiveYearCost', async (ctx: HttpContext, next: Next) => {
   const billId = queryString(ctx.query.billId)
   if (!billId) ctx.body = new ResModel(null, '账本id不能未空', 'error')
   else {
-    const params: ThreeYearCostInput = { billId }
+    const params: FiveYearCostInput = { billId }
     const [err, res] = await getCosts(params, currentUserId(ctx))
     if (res) ctx.body = new ResModel(res, '查询成功')
     else ctx.body = new ResModel(null, err, 'error')
   }
+})
+
+// 年度回顾。只含所选自然年，不含近五年序列
+router.get('/annual-report', async (ctx: HttpContext, next: Next) => {
+  const query = ctx.query
+  const billId = queryString(query.billId)
+  const yearText = queryString(query.year)
+  if (!billId) {
+    ctx.body = new ResModel(null, '账本id不能为空', 'error')
+    return
+  }
+  const year = yearText ? Number(yearText) : undefined
+  if (yearText && (!/^\d{4}$/.test(yearText) || !isValidReportYear(year))) {
+    ctx.body = new ResModel(null, '年份不正确', 'error')
+    return
+  }
+  const timeZone = resolveTimeZone(queryString(query.timezone))
+  if (!timeZone.ok) {
+    ctx.body = new ResModel(null, '时区不正确', 'error')
+    return
+  }
+  const params: AnnualReportInput = { billId, year, timezone: timeZone.timeZone }
+  const [err, res] = await getAnnualReport(params, currentUserId(ctx))
+  if (res) ctx.body = new ResModel(res, '查询成功')
+  else ctx.body = new ResModel(null, err, 'error')
 })
 
 export default router

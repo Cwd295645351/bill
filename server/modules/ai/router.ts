@@ -284,7 +284,13 @@ router.post('/annual-narrative', async (ctx: HttpContext) => {
     dailyCount
   })
   if (outcome.ok) {
-    ctx.body = new ResModel({ year, narrative: outcome.narrative, report }, '生成成功')
+    // 页面只用这三项与自身数字对照，判断生成期间账目是否有变化，其余年报字段不返回
+    const comparedTotals = {
+      totalExpense: report.totalExpense,
+      totalConsumption: report.totalConsumption,
+      totalIncome: report.totalIncome
+    }
+    ctx.body = new ResModel({ year, narrative: outcome.narrative, report: comparedTotals }, '生成成功')
     return
   }
   ctx.body = new ResModel(null, outcome.message, 'error')

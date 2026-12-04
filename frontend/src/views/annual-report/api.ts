@@ -4,4 +4,4 @@ import { AI, OVERVIEW } from '@/utils/api-services'
 export const getAnnualReport = OVERVIEW.get('/annual-report')
 
 // 按需生成年度文字。只有用户点击才会调用，成功占用每日智能解析次数
-export const generateAnnualNarrative = AI.post('annual-narrative')
+export const generateAnnualNarrative = AI.post('/annual-narrative')

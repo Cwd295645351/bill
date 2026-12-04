@@ -4,16 +4,7 @@
       <div class="report-content" v-loading="loading">
         <div class="report-header">
           <div class="header-title">年度回顾</div>
-          <el-date-picker
-            v-model="selectedYear"
-            type="year"
-            value-format="YYYY"
-            format="YYYY 年"
-            placeholder="选择年份"
-            :clearable="false"
-            :disabled-date="disabledYear"
-            @change="changeYear"
-          />
+          <el-date-picker v-model="selectedYear" type="year" value-format="YYYY" format="YYYY 年" placeholder="选择年份" :clearable="false" :disabled-date="disabledYear" @change="changeYear" />
         </div>
 
         <template v-if="report">
@@ -60,61 +51,61 @@
             <div v-if="report.insights.length === 0" class="panel-empty"></div>
             <template v-else>
               <div class="insight-columns">
-              <section class="insight-section">
-                <div class="insight-section-title">
-                  <span class="mark mark-warn"></span>需要留意<span class="count">{{ warningInsights.length }}</span>
-                </div>
-                <div v-for="(item, index) in warningProse" :key="'warn-' + item.code + index" class="insight-item">
-                  <el-tag type="warning" size="small" effect="light">警示</el-tag>
-                  <div class="insight-body">
-                    <div class="insight-text">
-                      <span v-for="(segment, segmentIndex) in insightSegments(item)" :key="segmentIndex" :class="segmentTone(segment)">{{ segment.text }}</span>
-                    </div>
-                    <div v-if="item.code === 'abnormal_month'" class="insight-samples">
-                      <div v-for="(sample, sampleIndex) in sampleList(item.evidence.samples)" :key="sampleIndex" class="sample-line">
-                        {{ sample.date }}　{{ sample.typeName }}　{{ moneyText(sample.money) }}
+                <section class="insight-section">
+                  <div class="insight-section-title">
+                    <span class="mark mark-warn"></span>需要留意<span class="count">{{ warningInsights.length }}</span>
+                  </div>
+                  <div v-for="(item, index) in warningProse" :key="'warn-' + item.code + index" class="insight-item">
+                    <el-tag type="warning" size="small" effect="light">警示</el-tag>
+                    <div class="insight-body">
+                      <div class="insight-text">
+                        <span v-for="(segment, segmentIndex) in insightSegments(item)" :key="segmentIndex" :class="segmentTone(segment)">{{ segment.text }}</span>
+                      </div>
+                      <div v-if="item.code === 'abnormal_month'" class="insight-samples">
+                        <div v-for="(sample, sampleIndex) in sampleList(item.evidence.samples)" :key="sampleIndex" class="sample-line">
+                          {{ sample.date }}　{{ sample.typeName }}　{{ moneyText(sample.money) }}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-                <div v-for="group in warningMetricGroups" :key="'warn-' + group.code" class="insight-subgroup">
-                  <div class="subgroup-label">{{ group.title }}</div>
-                  <div class="insight-chips">
-                    <el-tooltip v-for="chip in group.chips" :key="chip.key" :content="chip.text" placement="top" :show-after="300" popper-class="annual-insight-tip">
-                      <span class="insight-chip">
-                        <span class="chip-name">{{ chip.label }}</span>
-                        <span class="chip-change" :class="changeTone(chip.delta, 'expense')">{{ chip.change }}</span>
-                      </span>
-                    </el-tooltip>
-                  </div>
-                </div>
-                <div v-if="warningInsights.length === 0" class="insight-empty">没有需要留意的变化</div>
-              </section>
-              <section class="insight-section">
-                <div class="insight-section-title">
-                  <span class="mark mark-good"></span>有所改善<span class="count">{{ improvementInsights.length }}</span>
-                </div>
-                <div v-for="(item, index) in improvementProse" :key="'good-' + item.code + index" class="insight-item">
-                  <el-tag type="success" size="small" effect="light">改善</el-tag>
-                  <div class="insight-body">
-                    <div class="insight-text">
-                      <span v-for="(segment, segmentIndex) in insightSegments(item)" :key="segmentIndex" :class="segmentTone(segment)">{{ segment.text }}</span>
+                  <div v-for="group in warningMetricGroups" :key="'warn-' + group.code" class="insight-subgroup">
+                    <div class="subgroup-label">{{ group.title }}</div>
+                    <div class="insight-chips">
+                      <el-tooltip v-for="chip in group.chips" :key="chip.key" :content="chip.text" placement="top" :show-after="300" popper-class="annual-insight-tip">
+                        <span class="insight-chip">
+                          <span class="chip-name">{{ chip.label }}</span>
+                          <span class="chip-change" :class="changeTone(chip.delta, 'expense')">{{ chip.change }}</span>
+                        </span>
+                      </el-tooltip>
                     </div>
                   </div>
-                </div>
-                <div v-for="group in improvementMetricGroups" :key="'good-' + group.code" class="insight-subgroup">
-                  <div class="subgroup-label">{{ group.title }}</div>
-                  <div class="insight-chips">
-                    <el-tooltip v-for="chip in group.chips" :key="chip.key" :content="chip.text" placement="top" :show-after="300" popper-class="annual-insight-tip">
-                      <span class="insight-chip">
-                        <span class="chip-name">{{ chip.label }}</span>
-                        <span class="chip-change" :class="changeTone(chip.delta, 'expense')">{{ chip.change }}</span>
-                      </span>
-                    </el-tooltip>
+                  <div v-if="warningInsights.length === 0" class="insight-empty">没有需要留意的变化</div>
+                </section>
+                <section class="insight-section">
+                  <div class="insight-section-title">
+                    <span class="mark mark-good"></span>有所改善<span class="count">{{ improvementInsights.length }}</span>
                   </div>
-                </div>
-                <div v-if="improvementInsights.length === 0" class="insight-empty">没有比上年变好的项目</div>
-              </section>
+                  <div v-for="(item, index) in improvementProse" :key="'good-' + item.code + index" class="insight-item">
+                    <el-tag type="success" size="small" effect="light">改善</el-tag>
+                    <div class="insight-body">
+                      <div class="insight-text">
+                        <span v-for="(segment, segmentIndex) in insightSegments(item)" :key="segmentIndex" :class="segmentTone(segment)">{{ segment.text }}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div v-for="group in improvementMetricGroups" :key="'good-' + group.code" class="insight-subgroup">
+                    <div class="subgroup-label">{{ group.title }}</div>
+                    <div class="insight-chips">
+                      <el-tooltip v-for="chip in group.chips" :key="chip.key" :content="chip.text" placement="top" :show-after="300" popper-class="annual-insight-tip">
+                        <span class="insight-chip">
+                          <span class="chip-name">{{ chip.label }}</span>
+                          <span class="chip-change" :class="changeTone(chip.delta, 'expense')">{{ chip.change }}</span>
+                        </span>
+                      </el-tooltip>
+                    </div>
+                  </div>
+                  <div v-if="improvementInsights.length === 0" class="insight-empty">没有比上年变好的项目</div>
+                </section>
               </div>
             </template>
           </div>
@@ -123,9 +114,7 @@
             <div class="panel-title">支出分类</div>
             <el-table :data="report.categories" class="report-table">
               <el-table-column label="分类" min-width="140">
-                <template #default="{ row }">
-                  {{ row.name }}<el-tag v-if="row.invest" class="invest-tag" size="small" type="info">投资</el-tag>
-                </template>
+                <template #default="{ row }"> {{ row.name }}<el-tag v-if="row.invest" class="invest-tag" size="small" type="info">投资</el-tag> </template>
               </el-table-column>
               <el-table-column label="金额" align="right" min-width="110">
                 <template #default="{ row }">{{ moneyText(row.money) }}</template>
@@ -173,8 +162,8 @@
             <div class="panel-hint">点击后才会生成，成功一次占用 1 次每日智能解析次数。文字只供阅读，不是权威数字，请以上面的数字为准。</div>
             <el-button type="primary" :loading="narrativeLoading" :disabled="narrativeLoading" @click="createNarrative">生成年度回顾</el-button>
             <div v-if="narrativeStale" class="stale-tip">生成期间账目有变化，文字可能与当前数字不一致。</div>
-            <div v-if="narrativeParagraphs.length" class="narrative">
-              <p v-for="(paragraph, index) in narrativeParagraphs" :key="index">{{ paragraph }}</p>
+            <div v-if="narrative" class="narrative">
+              <MarkdownRender :content="renderedNarrative" v-bind="NARRATIVE_RENDER_OPTIONS" :custom-id="NARRATIVE_CUSTOM_ID" />
             </div>
           </div>
         </template>
@@ -185,24 +174,19 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { MarkdownRender } from 'markstream-vue'
 import { useAnnualReport } from './hooks/use-annual-report'
 import { categoryYoyText, changeTone, segmentTone, signedPercent } from './change-style'
+import { NARRATIVE_CUSTOM_ID, NARRATIVE_RENDER_OPTIONS, normalizeNarrativeMarks, registerNarrativeRender } from './narrative-render'
 import type { AnnualInsight, InsightSample, InsightSegment } from './type'
 
 const chartColors = ['#1f6f5b', '#c4893a', '#3a6ea8']
-const {
-  report,
-  loading,
-  selectedYear,
-  narrativeLoading,
-  narrativeStale,
-  narrativeParagraphs,
-  monthChartEl,
-  changeYear,
-  disabledYear,
-  createNarrative,
-  yoyText,
-} = useAnnualReport({ colorOptions: chartColors })
+const { report, loading, selectedYear, narrativeLoading, narrative, narrativeStale, monthChartEl, changeYear, disabledYear, createNarrative, yoyText } = useAnnualReport({ colorOptions: chartColors })
+
+// 年度文字的覆盖组件只在专属 custom-id 下注册一次
+registerNarrativeRender()
+// 两种高亮写法统一成 ==…==，交给内置 HighlightNode 渲染
+const renderedNarrative = computed(() => normalizeNarrativeMarks(narrative.value))
 
 /** 金额保留两位小数 */
 const moneyText = (value: number) => Number(value || 0).toFixed(2)
@@ -214,8 +198,7 @@ const shareChangeText = (value: number | null) => {
 }
 
 /** 洞察按片段渲染；旧响应没有 segments 时回退成一个纯文字片段 */
-const insightSegments = (item: AnnualInsight): InsightSegment[] =>
-  item.segments && item.segments.length ? item.segments : [{ text: item.text }]
+const insightSegments = (item: AnnualInsight): InsightSegment[] => (item.segments && item.segments.length ? item.segments : [{ text: item.text }])
 
 /** 异常月洞察附带的大额支出 */
 const sampleList = (value: unknown) => (Array.isArray(value) ? (value as InsightSample[]) : [])
@@ -267,9 +250,7 @@ const metricGroups = (items: AnnualInsight[], improved: boolean) =>
   METRIC_GROUPS.map((group) => ({
     code: group.code,
     title: improved ? group.good : group.warn,
-    chips: items
-      .filter((item) => item.code === group.code)
-      .map((item, index) => ({ key: `${group.code}-${index}`, text: item.text, ...insightBrief(item) })),
+    chips: items.filter((item) => item.code === group.code).map((item, index) => ({ key: `${group.code}-${index}`, text: item.text, ...insightBrief(item) })),
   })).filter((group) => group.chips.length > 0)
 
 const warningInsights = computed(() => (report.value?.insights ?? []).filter((item) => item.level !== 'good'))
@@ -507,8 +488,20 @@ const improvementMetricGroups = computed(() => metricGroups(improvementInsights.
     margin-top: 12px;
     font-size: 14px;
     line-height: 24px;
-    p {
+    color: var(--ledger-ink);
+    /* 覆盖组件输出的 span 不带本页面的作用域属性，必须用 :deep */
+    :deep(p) {
       margin: 0 0 10px;
+      border: 1px dotted #eee;
+      padding: 0px 10px;
+      background: #fefefe;
+      border-radius: 4px;
+    }
+    :deep(.narrative-expense) {
+      color: var(--ledger-expense);
+    }
+    :deep(.narrative-income) {
+      color: var(--ledger-income);
     }
   }
 }

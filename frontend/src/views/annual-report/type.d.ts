@@ -94,9 +94,9 @@ export interface AnnualReport {
   insights: AnnualInsight[]
 }
 
-/** 年度文字接口成功后的数据 */
+/** 年度文字接口成功后的数据。report 只含页面对照用的三项总额 */
 export interface AnnualNarrativeResult {
   year: number
   narrative: string
-  report: AnnualReport
+  report: Pick<AnnualReport, 'totalExpense' | 'totalConsumption' | 'totalIncome'>
 }

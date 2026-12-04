@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useBillStore } from '@/store'
 import * as echarts from 'echarts'
@@ -104,14 +104,6 @@ export const useAnnualReport = (options: { colorOptions: string[] }) => {
     }
   }
 
-  /** 把年度文字拆成段落展示 */
-  const narrativeParagraphs = computed(() =>
-    narrative.value
-      .split(/\r?\n\s*\r?\n/)
-      .map((item) => item.trim())
-      .filter(Boolean),
-  )
-
   /** 同比文字。差额和比率都为空写「上年不可比」，只有差额时不写百分比 */
   const yoyText = (item: YoyItem | undefined) => {
     if (!item || item.delta === null) return '上年不可比'
@@ -182,7 +174,6 @@ export const useAnnualReport = (options: { colorOptions: string[] }) => {
     narrative,
     narrativeLoading,
     narrativeStale,
-    narrativeParagraphs,
     monthChartEl,
     changeYear,
     disabledYear,

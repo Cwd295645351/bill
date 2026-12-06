@@ -258,23 +258,22 @@ const attachImages = async ({
     await tx.update(transactionImages).set({ viewable: false }).where(inArray(transactionImages.id, droppedIds))
   }
 
-  // 顺序就是数组下标。下标是这里生成的整数，可以写进 SQL；id 走参数绑定
+  // 顺序就是数组下标。下标由本函数生成（0–8），可内联为整型字面量；id 仍走参数绑定。
+  // SET 目标列必须用 update().set()，不能把列对象直接插进 sql`SET ${col}`，
+  // 否则会生成 "表"."列"，PostgreSQL 不允许对 SET 目标加关系名前缀。
   if (ids.length) {
     const whens = sql.join(
-      ids.map((id, index) => sql`WHEN ${id} THEN ${index}`),
+      ids.map((id, index) => sql`WHEN ${id} THEN ${sql.raw(String(index))}`),
       sql` `
     )
-    const idList = sql.join(
-      ids.map((id) => sql`${id}`),
-      sql`, `
-    )
-    await tx.execute(sql`
-      UPDATE ${transactionImages}
-      SET ${transactionImages.transactionId} = ${transactionId},
-          ${transactionImages.viewable} = true,
-          ${transactionImages.sort} = CASE ${transactionImages.id} ${whens} END
-      WHERE ${transactionImages.id} IN (${idList})
-    `)
+    await tx
+      .update(transactionImages)
+      .set({
+        transactionId: transactionId as string,
+        viewable: true,
+        sort: sql`CASE ${transactionImages.id} ${whens} END`
+      })
+      .where(inArray(transactionImages.id, ids))
   }
 
   return dropped.map((row) => row.objectKey)

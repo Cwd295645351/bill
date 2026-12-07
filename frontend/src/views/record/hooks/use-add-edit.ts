@@ -337,19 +337,33 @@ export const useAddEdit = (options: { search: () => void; type: Ref<InformationT
 
   /** 批量新增交易明细（不传 imageIds） */
   const batchSaving = ref(false)
-  const batchAdd = async (list: Array<{ costTypeId: string; money: number; date: number; remark: string; belongUserId: string }>) => {
+  const batchAdd = async (
+    list: Array<{
+      type?: number
+      costTypeId?: string
+      incomesTypeId?: string
+      money: number
+      date: number
+      remark: string
+      belongUserId: string
+    }>,
+  ) => {
     const billId = (bill.value as Bill).id
-    const data = list.map((item) => ({
-      billId,
-      type: type.value,
-      date: item.date,
-      money: item.money,
-      belongUserIds: item.belongUserId ? [item.belongUserId] : [],
-      remark: item.remark,
-      costTypeId: item.costTypeId,
-      payMethodId: '',
-      reimbursement: 0,
-    }))
+    const data = list.map((item) => {
+      const rowType = Number(item.type) === 2 ? 2 : 1
+      return {
+        billId,
+        type: rowType,
+        date: item.date,
+        money: item.money,
+        belongUserIds: item.belongUserId ? [item.belongUserId] : [],
+        remark: item.remark,
+        costTypeId: rowType === 1 ? item.costTypeId || '' : '',
+        incomesTypeId: rowType === 2 ? item.incomesTypeId || '' : '',
+        payMethodId: '',
+        reimbursement: 0,
+      }
+    })
     batchSaving.value = true
     const [err, res] = await batchAddTransaction({ data: { list: data } })
     batchSaving.value = false

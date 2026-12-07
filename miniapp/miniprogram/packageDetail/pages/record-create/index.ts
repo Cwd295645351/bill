@@ -1,8 +1,20 @@
-import { addTransaction, getBillDetail } from '../../../apis/index'
+import { addTransaction, getBillDetail, parseOne, readClientTimeZone } from '../../../apis/index'
 import { appShareBehavior } from '../../../behaviors/app-share'
 import { guardPage } from '../../../utils/auth'
 import { setBillDict, setLastBillId, setLastPref } from '../../../utils/storage'
 import { hideSaveLoading, showSaveLoading, uploadPendingPhotos } from '../../../utils/upload-photos'
+
+const PREFILL_HINT = '已预填，请确认后保存；归属沿用默认，请手改'
+
+/** 把草稿收成列表展示字段 */
+function toDraftView(item: any) {
+  const type = Number(item?.type) === 2 ? 2 : 1
+  return {
+    ...item,
+    type,
+    typeName: type === 2 ? item?.incomesTypeName || '' : item?.costTypeName || ''
+  }
+}
 
 /** 从账本详情进入的记账页，保留页面栈，未保存也可以返回 */
 Page({
@@ -11,7 +23,17 @@ Page({
     billId: '',
     bill: null as any,
     billName: '',
-    saving: false
+    saving: false,
+    /** 默认进入手工记账；一句话解析是另一页，用顶部按钮切换 */
+    entryMode: 'manual' as 'manual' | 'sentence',
+    sentenceText: '',
+    parsing: false,
+    prefillHint: '',
+    showDraftList: false,
+    draftList: [] as any[],
+    draftQueue: [] as any[],
+    queueHint: '',
+    canSkip: false
   },
 
   onLoad(query: Record<string, string>) {
@@ -32,6 +54,89 @@ Page({
     setLastBillId(this.data.billId)
     wx.setNavigationBarTitle({ title: res.data.name || '记一笔' })
     this.setData({ bill: res.data, billName: res.data.name || '' })
+  },
+
+  onSentenceInput(e: WechatMiniprogram.CustomEvent) {
+    this.setData({ sentenceText: String(e.detail.value || '') })
+  },
+
+  /** 在手工记账和一句话解析两页之间切换 */
+  onSwitchMode(e: WechatMiniprogram.TouchEvent) {
+    const mode = e.currentTarget.dataset.mode === 'sentence' ? 'sentence' : 'manual'
+    this.setData({ entryMode: mode })
+  },
+
+  applyDraft(item: any, remain: number) {
+    const form = this.selectComponent('#form') as any
+    if (form && form.applyAiDraft) form.applyAiDraft(item)
+    this.setData({
+      entryMode: 'manual',
+      prefillHint: PREFILL_HINT,
+      queueHint: remain > 0 ? `还剩 ${remain} 条待确认` : '',
+      canSkip: true
+    })
+  },
+
+  async onParseSentence() {
+    if (this.data.parsing) return
+    if (!this.data.bill || !this.data.bill.id) {
+      wx.showToast({ title: '请选择账本', icon: 'none' })
+      return
+    }
+    const text = String(this.data.sentenceText || '').trim()
+    if (!text) {
+      wx.showToast({ title: '请输入一句话', icon: 'none' })
+      return
+    }
+    this.setData({ parsing: true })
+    try {
+      const res = await parseOne({
+        billId: this.data.bill.id,
+        text,
+        timezone: readClientTimeZone()
+      })
+      if (res.retCode !== 0 || !res.data || !Array.isArray(res.data.items) || !res.data.items.length) {
+        wx.showToast({ title: res.message || '解析失败，可继续手填', icon: 'none' })
+        return
+      }
+      const items = res.data.items.map(toDraftView)
+      if (items.length === 1) {
+        this.setData({ draftQueue: [], showDraftList: false, draftList: [], canSkip: false })
+        this.applyDraft(items[0], 0)
+        return
+      }
+      this.setData({ showDraftList: true, draftList: items, draftQueue: [], canSkip: false, queueHint: '' })
+    } finally {
+      this.setData({ parsing: false })
+    }
+  },
+
+  onCloseDraftList() {
+    this.setData({ showDraftList: false, draftList: [] })
+  },
+
+  onPickDraft(e: WechatMiniprogram.TouchEvent) {
+    const index = Number(e.currentTarget.dataset.index)
+    const list = this.data.draftList || []
+    const picked = list[index]
+    if (!picked) return
+    const queue = list.filter((_, i) => i !== index)
+    this.setData({ showDraftList: false, draftList: [], draftQueue: queue })
+    this.applyDraft(picked, queue.length)
+  },
+
+  /** 跳过当前预填条：不保存、丢弃，有后续则预填下一条，没有后续则回到可手填 */
+  onSkipDraft() {
+    const queue = (this.data.draftQueue || []).slice()
+    if (!queue.length) {
+      const form = this.selectComponent('#form') as any
+      if (form && form.discardAiDraft) form.discardAiDraft()
+      this.setData({ canSkip: false, queueHint: '', prefillHint: '', draftQueue: [] })
+      return
+    }
+    const next = queue.shift()
+    this.setData({ draftQueue: queue })
+    this.applyDraft(next, queue.length)
   },
 
   async onSubmit(e: WechatMiniprogram.CustomEvent) {
@@ -61,10 +166,18 @@ Page({
       setLastPref(pref)
       hideSaveLoading()
       wx.showToast({ title: '已保存' })
-      // 再记一笔：留在本页并重置表单；完成：返回上一页
       if (again) {
         if (form && form.resetForAgain) form.resetForAgain()
+        const queue = (this.data.draftQueue || []).slice()
+        if (queue.length) {
+          const next = queue.shift()
+          this.setData({ draftQueue: queue, sentenceText: '' })
+          this.applyDraft(next, queue.length)
+        } else {
+          this.setData({ sentenceText: '', prefillHint: '', queueHint: '', canSkip: false, draftQueue: [] })
+        }
       } else {
+        this.setData({ draftQueue: [], queueHint: '', canSkip: false, prefillHint: '', sentenceText: '' })
         wx.navigateBack()
       }
     } finally {

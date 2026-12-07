@@ -1,5 +1,43 @@
 <view class="page">
   <view wx:if="{{ bill }}" class="form-wrap">
-    <record-form id="form" mode="add" bill="{{ bill }}" bind:submit="onSubmit" />
+    <view class="mode-switch">
+      <view class="mode {{ entryMode === 'manual' ? 'on' : '' }}" data-mode="manual" bindtap="onSwitchMode">手工记账</view>
+      <view class="mode {{ entryMode === 'sentence' ? 'on' : '' }}" data-mode="sentence" bindtap="onSwitchMode">一句话解析</view>
+    </view>
+    <view wx:if="{{ entryMode === 'sentence' }}" class="sentence-bar">
+      <textarea
+        class="sentence-input"
+        maxlength="2000"
+        placeholder="用一句话描述花费、收入或混合内容，例如今天午饭 35、工资到账 12000"
+        value="{{ sentenceText }}"
+        bindinput="onSentenceInput"
+      />
+      <view class="sentence-actions">
+        <van-button size="small" type="primary" color="#1f6f5b" loading="{{ parsing }}" disabled="{{ parsing }}" bind:click="onParseSentence">
+          {{ parsing ? '解析中' : '解析' }}
+        </van-button>
+      </view>
+      <view class="sentence-tip">解析只预填草稿，确认后才保存。解析失败仍可切回手工记账。</view>
+    </view>
+    <view class="manual-wrap" hidden="{{ entryMode !== 'manual' }}">
+      <view wx:if="{{ prefillHint || queueHint || canSkip }}" class="draft-status">
+        <text wx:if="{{ queueHint }}" class="queue-hint">{{ queueHint }}</text>
+        <text wx:if="{{ canSkip }}" class="skip" bindtap="onSkipDraft">跳过当前条</text>
+        <view wx:if="{{ prefillHint }}" class="prefill-hint">{{ prefillHint }}</view>
+      </view>
+      <record-form id="form" mode="add" bill="{{ bill }}" bind:submit="onSubmit" />
+    </view>
   </view>
+  <van-popup show="{{ showDraftList }}" position="bottom" bind:close="onCloseDraftList">
+    <view class="draft-sheet">
+      <view class="draft-title">请选择要记的一条</view>
+      <view class="draft-item" wx:for="{{ draftList }}" wx:key="index" data-index="{{ index }}" bindtap="onPickDraft">
+        <text class="draft-type">{{ item.type === 2 ? '收入' : '支出' }}</text>
+        <text class="draft-name">{{ item.typeName || '类型待选' }}</text>
+        <text class="draft-money">{{ item.money }}</text>
+        <text class="draft-date">{{ item.date }}</text>
+      </view>
+      <view class="draft-cancel" bindtap="onCloseDraftList">关闭并放弃</view>
+    </view>
+  </van-popup>
 </view>

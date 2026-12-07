@@ -89,6 +89,26 @@ export function addTransaction(data: any) {
   return request({ url: `${V}/transaction`, method: 'POST', data })
 }
 
+/** 读取客户端 IANA 时区，供一句话解析裁定日期 */
+export function readClientTimeZone() {
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return typeof timeZone === 'string' && timeZone ? timeZone : undefined
+  } catch (e) {
+    return undefined
+  }
+}
+
+/** 一句话解析记账草稿。解析本身不写账 */
+export function parseOne(data: { billId: string; text: string; timezone?: string }) {
+  return request<{ items: any[] }>({
+    url: `${V}/ai/parse-one`,
+    method: 'POST',
+    data,
+    silent: true
+  })
+}
+
 /** 上传一张记账照片，返回未挂接的照片 id */
 export async function uploadTransactionImage(billId: string, filePath: string): Promise<ApiBody<{ id: string }>> {
   if (isExpired()) {

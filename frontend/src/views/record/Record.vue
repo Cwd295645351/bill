@@ -123,7 +123,7 @@
             <el-button @click="search">查询</el-button>
             <el-button @click="exportExcel">导出</el-button>
             <el-button v-show="!showAdd" @click="changeAddContainer">新增</el-button>
-            <el-button v-show="type === 1" @click="batchDialog = true">批量解析</el-button>
+            <el-button @click="batchDialog = true">批量解析</el-button>
           </el-form-item>
         </el-form>
         <!-- 新增交易 -->
@@ -298,9 +298,22 @@
             <el-input v-model="row.remark" size="small" />
           </template>
         </el-table-column>
-        <el-table-column label="支出类型" width="150">
+        <el-table-column label="收支" width="90">
           <template #default="{ row }">
-            <el-select v-model="row.costTypeId" filterable size="small" placeholder="请选择">
+            <el-select v-model="row.type" size="small" @change="onBatchTypeChange(row as BatchDraftRow)">
+              <el-option label="支出" :value="1" />
+              <el-option label="收入" :value="2" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="150">
+          <template #default="{ row }">
+            <el-select v-if="row.type === 2" v-model="row.incomesTypeId" filterable size="small" placeholder="请选择">
+              <template v-for="item in incomesTypes" :key="item.id">
+                <el-option v-if="!item?.hidden" :label="item.name" :value="item.id" />
+              </template>
+            </el-select>
+            <el-select v-else v-model="row.costTypeId" filterable size="small" placeholder="请选择">
               <template v-for="item in costTypes" :key="item.id">
                 <el-option v-if="!item?.hidden" :label="item.name" :value="item.id" />
               </template>
@@ -319,15 +332,15 @@
         </el-table-column>
         <el-table-column label="归属人" width="140">
           <template #default="{ row }">
-            <el-select v-model="row.belongUserId" filterable size="small" placeholder="请选择" :empty-values="[null, undefined]" :value-on-clear="null" clearable>
-              <el-option label="全部" value="" />
+            <el-select v-model="row.belongUserId" filterable size="small" placeholder="请选择" :empty-values="[null, undefined]" :value-on-clear="null" :clearable="row.type !== 2">
+              <el-option v-if="row.type !== 2" label="全部" value="" />
               <el-option v-for="item in users" :key="item.id" :label="item.name" :value="item.id" />
             </el-select>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="70" align="center">
           <template #default="{ $index }">
-            <el-button type="danger" link size="small" @click="batchResults.splice($index, 1)">删除</el-button>
+            <el-button type="danger" link size="small" @click="removeBatchRow($index)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -465,7 +478,43 @@ const belongBg = (belongUserIds: string[] = []) => {
 /** 批量解析相关 */
 const batchDialog = ref(false)
 const batchText = ref('')
-const batchResults = ref<Array<{ remark: string; costTypeId: string; money: number; date: number; belongUserId: string }>>([])
+type BatchDraftRow = {
+  remark: string
+  type: 1 | 2
+  costTypeId: string
+  incomesTypeId: string
+  money: number
+  date: number
+  belongUserId: string
+}
+
+const batchResults = ref<BatchDraftRow[]>([])
+
+/** 切到收入时清掉支出类型；收入归属不能是「全部」 */
+const onBatchTypeChange = (row: BatchDraftRow) => {
+  if (row.type === 2) {
+    row.costTypeId = ''
+    if (!row.belongUserId) {
+      row.belongUserId = String(userInfo.value?.userId || users.value[0]?.id || '')
+    }
+    return
+  }
+  row.incomesTypeId = ''
+}
+
+/** 删除结果表草稿前先确认，不影响已保存明细 */
+const removeBatchRow = async (index: number) => {
+  try {
+    await ElMessageBox.confirm('确定删除该行解析结果？', '删除确认', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    batchResults.value.splice(index, 1)
+  } catch {
+    // 取消时保留该行及已改字段
+  }
+}
 
 const handleBatchParse = async () => {
   if (!batchText.value.trim()) {
@@ -473,10 +522,24 @@ const handleBatchParse = async () => {
     return
   }
   const results = await parseBatch(batchText.value)
-  batchResults.value = results
+  batchResults.value = results.map((row) => {
+    const next: BatchDraftRow = {
+      ...row,
+      type: row.type === 2 ? 2 : 1,
+    }
+    if (next.type === 2 && !next.belongUserId) {
+      next.belongUserId = String(userInfo.value?.userId || users.value[0]?.id || '')
+    }
+    return next
+  })
 }
 
 const handleBatchSave = async () => {
+  const invalidIncome = batchResults.value.some((row) => row.type === 2 && !row.belongUserId)
+  if (invalidIncome) {
+    ElMessage.warning('收入行只能归属一名成员')
+    return
+  }
   const success = await batchAdd(batchResults.value)
   if (success) {
     batchDialog.value = false

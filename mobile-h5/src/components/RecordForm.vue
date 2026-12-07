@@ -294,6 +294,9 @@ const maxDate = new Date()
 
 const mode = computed(() => props.mode || 'add')
 const saving = computed(() => !!props.saving)
+/** 预填后锁住，避免随后的账本同步用偏好分类盖掉草稿 */
+const draftLocked = ref(false)
+const draftBillId = ref('')
 
 const canEdit = computed(() => {
   if (props.mode !== 'edit') return true
@@ -389,6 +392,8 @@ function setType(next: number) {
 function syncFromProps() {
   const bill = props.bill
   if (!bill?.id) return
+  if (draftLocked.value && props.mode !== 'edit' && String(bill.id) === draftBillId.value) return
+  draftLocked.value = false
   const initial = props.initial
   const users: BillMember[] = bill.users || []
   const me = session.userInfo?.userId || ''
@@ -634,7 +639,41 @@ function setPhotoServerIds(ids: Array<string | undefined>) {
   photos.value = photos.value.map((p, i) => (ids[i] ? { ...p, serverId: ids[i] } : p))
 }
 
-defineExpose({ setPhotoServerIds, resetForAgain, images, photos })
+/**
+ * 用解析草稿预填新增表单。
+ * 不改归属人；先切收支再写备注，避免切类型清空备注。
+ */
+function applyAiDraft(draft: {
+  type?: number
+  money?: number
+  date?: string
+  remark?: string
+  costTypeId?: string
+  costTypeName?: string
+  incomesTypeId?: string
+  incomesTypeName?: string
+}) {
+  if (mode.value !== 'add') return
+  draftLocked.value = true
+  draftBillId.value = String(props.bill?.id || '')
+  const nextType = Number(draft.type) === 2 ? 2 : 1
+  if (type.value !== nextType) {
+    type.value = nextType
+    onTypeChange()
+  }
+  const money = Number(draft.money)
+  amount.value = Number.isFinite(money) ? String(money) : ''
+  date.value = draft.date || today()
+  const list = visibleTypes(nextType === 2 ? props.bill?.incomesTypes : props.bill?.costTypes)
+  const catId = nextType === 2 ? String(draft.incomesTypeId || '') : String(draft.costTypeId || '')
+  const catName = nextType === 2 ? String(draft.incomesTypeName || '') : String(draft.costTypeName || '')
+  const matched = list.find((item: any) => String(item.id) === catId)
+  refreshSuggestions(matched ? catId : '', matched ? catName || matched.name : '', '')
+  remark.value = String(draft.remark || '').slice(0, 150)
+  showKeyboard.value = false
+}
+
+defineExpose({ setPhotoServerIds, resetForAgain, applyAiDraft, discardAiDraft, images, photos })
 
 function mergePref(): RecordPref {
   const prev = getLastPref() || emptyPref()
@@ -721,6 +760,7 @@ function onAgain() {
 
 /** 保存成功后清空金额、内容与照片，保留日期/分类/归属人，继续记下一笔 */
 function resetForAgain() {
+  draftLocked.value = false
   refreshSuggestions(categoryId.value, categoryName.value, '')
   amount.value = ''
   remark.value = ''
@@ -729,6 +769,14 @@ function resetForAgain() {
   })
   photos.value = []
   showKeyboard.value = true
+}
+
+/** 跳过当前草稿且没有后续时，丢掉预填内容，回到可手填的新增态 */
+function discardAiDraft() {
+  if (mode.value !== 'add') return
+  draftLocked.value = false
+  draftBillId.value = ''
+  syncFromProps()
 }
 
 function onDelete() {

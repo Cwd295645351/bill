@@ -107,6 +107,7 @@ Component({
       const key = `${bill.id}|${(initial && initial.id) || ''}|${this.data.mode}`
       if ((this as any)._synced === key) return
       ;(this as any)._synced = key
+      ;(this as any)._aiDraftLocked = false
 
       const users: BillMember[] = bill.users || []
       const patch: any = {}
@@ -506,8 +507,99 @@ Component({
 
     /** 保存成功后清空金额、内容与照片，保留日期/分类/归属人，继续记下一笔 */
     resetForAgain() {
+      ;(this as any)._aiDraftLocked = false
       this.refreshSuggestions(this.data.categoryId, this.data.categoryName, '')
       this.setData({ amount: '', remark: '', photos: [], showKeyboard: true })
+    },
+
+    /** 跳过当前草稿且没有后续时，丢掉预填内容，回到可手填的新增态 */
+    discardAiDraft() {
+      if (this.data.mode !== 'add') return
+      const bill = this.data.bill as any
+      if (!bill || !bill.id) return
+      ;(this as any)._aiDraftLocked = false
+      const users: BillMember[] = bill.users || []
+      const pref = getLastPref()
+      const me = getUser()
+      const selfId = me ? String(me.userId) : ''
+      const type = 1
+      const prefIds = pref ? pref.belongUserIds : undefined
+      const ids = prefIds ? prefIds : incomeDefault(users, undefined, selfId)
+      const belong = normalizeBelong(users, ids)
+      const categories = visibleTypes(bill.costTypes)
+      let categoryId = pref ? pref.costTypeId : ''
+      let categoryName = pref ? pref.costTypeName : ''
+      if (categoryId && !categories.some((item: any) => String(item.id) === String(categoryId))) {
+        categoryId = ''
+        categoryName = ''
+      }
+      // 不依赖 setData 完成后再读 this.data，避免跳过后仍留下已丢弃草稿的金额和备注
+      ;(this as any)._synced = `${bill.id}||add`
+      this.setData({
+        type,
+        amount: '',
+        date: today(),
+        remark: '',
+        contentTag: '',
+        photos: [],
+        categoryId,
+        categoryName,
+        categories,
+        suggestions: suggestionChips(categoryId, categoryName, ''),
+        belongUserIds: belong.belongUserIds,
+        belongUserName: belong.belongUserName,
+        belongTags: belongTags(users, belong.belongUserIds, type),
+        showKeyboard: true,
+        recordId: '',
+        removingSuggestion: false
+      })
+    },
+
+    /**
+     * 用解析草稿预填新增表单。
+     * 不走编辑回填，不改归属人；切到收入时只走现有单人归属规则。
+     */
+    applyAiDraft(draft: {
+      type?: number
+      money?: number
+      date?: string
+      remark?: string
+      costTypeId?: string
+      costTypeName?: string
+      incomesTypeId?: string
+      incomesTypeName?: string
+    }) {
+      if (this.data.mode !== 'add') return
+      const bill = this.data.bill as any
+      if (!bill || !bill.id) return
+      const type = Number(draft.type) === 2 ? 2 : 1
+      const categories = visibleTypes(type === 2 ? bill.incomesTypes : bill.costTypes)
+      let categoryId = type === 2 ? String(draft.incomesTypeId || '') : String(draft.costTypeId || '')
+      let categoryName = type === 2 ? String(draft.incomesTypeName || '') : String(draft.costTypeName || '')
+      if (!categories.some((item: any) => String(item.id) === categoryId)) {
+        categoryId = ''
+        categoryName = ''
+      }
+      const money = Number(draft.money)
+      ;(this as any)._aiDraftLocked = true
+      ;(this as any)._synced = `${bill.id}||add`
+      this.setData({
+        type,
+        amount: Number.isFinite(money) && money > 0 ? String(money) : money === 0 ? '0' : '',
+        date: draft.date || today(),
+        remark: String(draft.remark || '').slice(0, 150),
+        contentTag: '',
+        categoryId,
+        categoryName,
+        categories,
+        suggestions: suggestionChips(categoryId, categoryName, ''),
+        showKeyboard: false
+      })
+      if (type === 2) this.applyTypeToBelong(2)
+      else {
+        const users: BillMember[] = bill.users || []
+        this.setData({ belongTags: belongTags(users, this.data.belongUserIds, type) })
+      }
     },
 
     onDelete() {

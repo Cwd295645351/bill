@@ -16,9 +16,22 @@ const readClientTimeZone = () => {
 
 interface ParsedItem {
   index: number
+  type?: number
   costTypeId: string
+  incomesTypeId?: string
+  incomesTypeName?: string
   money: number
   date: string
+}
+
+export interface BatchDraftRow {
+  remark: string
+  type: 1 | 2
+  costTypeId: string
+  incomesTypeId: string
+  money: number
+  date: number
+  belongUserId: string
 }
 
 export const useParse = () => {
@@ -31,13 +44,15 @@ export const useParse = () => {
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean)
-    if (lines.length === 0) return []
+    if (lines.length === 0) return [] as BatchDraftRow[]
 
     const todayTs = dayjs().startOf('day').valueOf()
-    const fallbackResults = () =>
+    const fallbackResults = (): BatchDraftRow[] =>
       lines.map((line) => ({
         remark: line,
+        type: 1,
         costTypeId: '',
+        incomesTypeId: '',
         money: 0,
         date: todayTs,
         belongUserId: '',
@@ -64,11 +79,14 @@ export const useParse = () => {
       return lines.map((line, index) => {
         const info = parsedMap.get(index + 1)
         if (!info) {
-          return { remark: line, costTypeId: '', money: 0, date: todayTs, belongUserId: '' }
+          return { remark: line, type: 1 as const, costTypeId: '', incomesTypeId: '', money: 0, date: todayTs, belongUserId: '' }
         }
+        const type = Number(info.type) === 2 ? 2 : 1
         return {
           remark: line,
-          costTypeId: info.costTypeId || '',
+          type,
+          costTypeId: type === 1 ? info.costTypeId || '' : '',
+          incomesTypeId: type === 2 ? info.incomesTypeId || '' : '',
           money: info.money || 0,
           // 转为毫秒时间戳，与日期组件及后端接口保持一致
           date: info.date ? dayjs(info.date).startOf('day').valueOf() : todayTs,

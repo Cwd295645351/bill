@@ -2,11 +2,11 @@ import { currentUserId } from '../../http/current-user'
 import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
-import { parseBatch, resolveParseTimeZone } from './parse-service'
+import { parseBatch, parseOne, resolveParseTimeZone } from './parse-service'
 import { generateAnnualNarrative } from './narrative-service'
 import { getAnnualReport, isValidReportYear } from '../overview'
 import { resolveTimeZone } from '../../utils/timezone'
-import type { ParseBatchInput, ParseBatchResult } from './types'
+import type { ParseBatchInput, ParseBatchResult, ParseOneInput, ParseOneResult } from './types'
 import { loadTypeLists } from '../catalog/service'
 import VERSION from '../../config/version'
 import { readBillRole } from '../access'
@@ -27,6 +27,21 @@ const MAX_TEXT_LENGTH = 20000
 const MAX_LINE_COUNT = 100
 /** 单行记录字符上限 */
 const MAX_LINE_LENGTH = 500
+/** 一句话原文去空白后的长度上限 */
+const MAX_PARSE_ONE_LENGTH = 2000
+
+/** 把账本类型名单收成未隐藏白名单 */
+const normalizeVisibleTypes = (list: unknown) => {
+  const rows = (Array.isArray(list) ? list : []) as {
+    id?: string
+    name?: string
+    hidden?: boolean | null
+  }[]
+  return rows
+    .filter((item) => item && !item.hidden && item.id != null && typeof item.name === 'string')
+    .map((item) => ({ id: String(item.id), name: String(item.name || '').trim() }))
+    .filter((item) => item.id && item.name)
+}
 
 /**
  * 批量解析支出记录。
@@ -104,19 +119,11 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
     return
   }
 
-  const { costTypes } = await loadTypeLists(billId)
-  // 查询结果在模型层是宽松类型，这里收成解析白名单要用的字段
-  const ledgerCostTypes = (Array.isArray(costTypes) ? costTypes : []) as {
-    id?: string
-    name?: string
-    hidden?: boolean | null
-  }[]
-  const normalizedCostTypes = ledgerCostTypes
-    .filter((item) => item && !item.hidden && item.id != null && typeof item.name === 'string')
-    .map((item) => ({ id: String(item.id), name: String(item.name || '').trim() }))
-    .filter((item) => item.id && item.name)
-  if (normalizedCostTypes.length === 0) {
-    ctx.body = new ResModel(null, '没有可用的支出类型', 'error')
+  const { costTypes, incomesTypes } = await loadTypeLists(billId)
+  const normalizedCostTypes = normalizeVisibleTypes(costTypes)
+  const normalizedIncomeTypes = normalizeVisibleTypes(incomesTypes)
+  if (normalizedCostTypes.length === 0 && normalizedIncomeTypes.length === 0) {
+    ctx.body = new ResModel(null, '当前账本没有可解析的类型', 'error')
     return
   }
 
@@ -152,7 +159,7 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
   }
 
   // ⑤ 上游调用（经 AiClient）
-  const outcome = await parseBatch(lines, normalizedCostTypes, timeZone.timeZone)
+  const outcome = await parseBatch(lines, normalizedCostTypes, normalizedIncomeTypes, timeZone.timeZone)
 
   // ⑥ 审计
   if (outcome.ok) {
@@ -165,6 +172,132 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
     })
     const data: ParseBatchResult = outcome.data
     ctx.body = new ResModel(data, '批量解析成功')
+    return
+  }
+
+  audit({
+    upstreamRequested: outcome.upstreamRequested,
+    outcome: 'error',
+    errorCategory: outcome.errorCategory,
+    usage: outcome.usage,
+    dailyCount
+  })
+  ctx.body = new ResModel(null, outcome.message, 'error')
+})
+
+/**
+ * 一句话解析记账草稿。
+ * 编排顺序（不得颠倒）：① 原文、长度、时区 → ② billId 必填与成员校验
+ * → 按账本加载未隐藏类型 → ③ 未配置检测 → ④ Redis 日额度占用 → ⑤ 上游调用 → ⑥ 审计
+ */
+router.post('/parse-one', async (ctx: HttpContext) => {
+  const started = Date.now()
+  const userId = currentUserId(ctx) || ''
+  const body = readBody<ParseOneInput>(ctx)
+  const { text, billId: rawBillId, timezone } = body
+  const billId =
+    rawBillId === undefined || rawBillId === null || rawBillId === '' ? '' : String(rawBillId)
+  const trimmed = typeof text === 'string' ? text.trim() : ''
+
+  const durationMs = () => Date.now() - started
+  const audit = (fields: {
+    upstreamRequested: boolean
+    outcome: 'success' | 'error'
+    errorCategory: AiErrorCategory
+    usage?: unknown
+    dailyCount?: number
+  }) => {
+    writeAiAudit({
+      userId,
+      billId: billId || null,
+      capability: 'parse-one',
+      durationMs: durationMs(),
+      ...fields
+    })
+  }
+
+  // ① 输入校验（不计次、可不打审计）
+  if (!trimmed) {
+    ctx.body = new ResModel(null, '解析内容不能为空', 'error')
+    return
+  }
+  if (trimmed.length > MAX_PARSE_ONE_LENGTH) {
+    ctx.body = new ResModel(null, `解析内容不能超过 ${MAX_PARSE_ONE_LENGTH} 个字符`, 'error')
+    return
+  }
+  const timeZone = resolveParseTimeZone(timezone)
+  if (!timeZone.ok) {
+    ctx.body = new ResModel(null, '时区不正确', 'error')
+    return
+  }
+
+  // ② billId 必填与成员校验（缺账本不计次）
+  if (!billId) {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, '请选择账本', 'error')
+    return
+  }
+  if (!userId) {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, messageFor('forbidden_bill'), 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, messageFor('forbidden_bill'), 'error')
+    return
+  }
+
+  const { costTypes, incomesTypes } = await loadTypeLists(billId)
+  const normalizedCostTypes = normalizeVisibleTypes(costTypes)
+  const normalizedIncomeTypes = normalizeVisibleTypes(incomesTypes)
+  if (normalizedCostTypes.length === 0 && normalizedIncomeTypes.length === 0) {
+    ctx.body = new ResModel(null, '当前账本没有可解析的类型', 'error')
+    return
+  }
+
+  // ③ 未配置检测（不计次、不打上游）
+  if (!AI_CONFIG.apiKey) {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'not_configured' })
+    ctx.body = new ResModel(null, messageFor('not_configured'), 'error')
+    return
+  }
+
+  // ④ Redis 日额度占用（每次请求计 1 次；不可用则失败关闭）
+  let dailyCount: number | undefined
+  try {
+    const acquired = await acquireDailyQuota(userId)
+    if (!acquired.ok) {
+      audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'rate_limited' })
+      ctx.body = new ResModel(null, messageFor('rate_limited'), 'error')
+      return
+    }
+    dailyCount = acquired.count
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      console.error('AI 日额度存储不可用：', err.message)
+      audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'rate_limit_unavailable' })
+      ctx.body = new ResModel(null, messageFor('rate_limit_unavailable'), 'error')
+      return
+    }
+    throw err
+  }
+
+  // ⑤ 上游调用（经 AiClient）
+  const outcome = await parseOne(trimmed, normalizedCostTypes, normalizedIncomeTypes, timeZone.timeZone)
+
+  // ⑥ 审计（不含密钥、提示词和正文）
+  if (outcome.ok) {
+    audit({
+      upstreamRequested: true,
+      outcome: 'success',
+      errorCategory: 'none',
+      usage: outcome.usage,
+      dailyCount
+    })
+    const data: ParseOneResult = { items: outcome.data }
+    ctx.body = new ResModel(data, '解析成功')
     return
   }
 

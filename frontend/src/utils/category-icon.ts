@@ -1,0 +1,47 @@
+/** 分类名称 → iconfont class。与 specs/036 contracts/category-icon-map 保持一致。 */
+
+export interface CategoryIconResult {
+  /** 匹配成功时为 icon-* class，否则为空 */
+  iconClass: string
+  /** 名称首字，表单无图标时回退 */
+  short: string
+}
+
+/** 精确匹配表：种子名 + 扩展名「社保」。不含「其他/兼职」别名 */
+const NAME_TO_ICON: Record<string, string> = {
+  餐饮买菜: 'icon-canyinmaicai',
+  交通: 'icon-jiaotong',
+  衣服鞋帽: 'icon-yifuxiemao',
+  日用品: 'icon-riyongpin',
+  通讯网费: 'icon-tongxunwangfei',
+  休闲娱乐: 'icon-xiuxianyule',
+  医疗: 'icon-yiliao',
+  家居: 'icon-jiaju',
+  零食饮料: 'icon-linshiyinliao',
+  学习: 'icon-xuexi',
+  护肤彩妆: 'icon-hufucaizhuang',
+  住房: 'icon-zhufang',
+  数码: 'icon-shuma',
+  孝顺: 'icon-xiaoshun',
+  基金: 'icon-jijin',
+  爱的基金: 'icon-aidejijin',
+  人情往来: 'icon-renqingwanglai',
+  出游: 'icon-chuyou',
+  其它支出: 'icon-qitazhichu',
+  工资: 'icon-gongzi',
+  生活费: 'icon-shenghuofei',
+  兼职外快: 'icon-jianzhiwaikuai',
+  投资收入: 'icon-touzishouru',
+  奖金: 'icon-jiangjin',
+  福利: 'icon-fuli',
+  其它收入: 'icon-qitashouru',
+  社保: 'icon-shebao'
+}
+
+/** 按类型名称解析图标；匹配前去首尾空白 */
+export function resolveCategoryIcon(name: string): CategoryIconResult {
+  const trimmed = String(name || '').trim()
+  const short = trimmed ? trimmed.slice(0, 1) : '?'
+  const iconClass = NAME_TO_ICON[trimmed] || ''
+  return { iconClass, short }
+}

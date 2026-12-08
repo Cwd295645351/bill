@@ -1,4 +1,10 @@
-const COLORS = ['#1f6f5b', '#c4893a', '#c2413a', '#3d8b74', '#6b7280', '#8a6a3b', '#4d6b62', '#1f7a4d']
+import {
+  chunkCategories,
+  pageIndexForCategoryId,
+  resolveCategoryIcon
+} from '../../utils/category-icon'
+
+const PAGE_SIZE = 12
 
 Component({
   properties: {
@@ -6,17 +12,32 @@ Component({
     current: { type: String, value: '' }
   },
   data: {
-    view: [] as any[],
-    colors: COLORS
+    pages: [] as any[][],
+    swiperCurrent: 0,
+    showIndicator: false,
+    /** 三行完整高度（图标+文案），指示点在 swiper 外，避免挡住第三行 */
+    swiperHeight: 520
   },
   observers: {
-    list(list: any[]) {
-      const view = (list || []).map((item) => ({
-        id: item.id,
-        name: item.name,
-        short: (item.name || '?').slice(0, 1)
-      }))
-      this.setData({ view })
+    'list, current'(list: any[], current: string) {
+      const raw = list || []
+      const view = raw.map((item) => {
+        const icon = resolveCategoryIcon(item.name || '')
+        return {
+          id: item.id,
+          name: item.name,
+          short: icon.short,
+          iconClass: icon.iconClass,
+          iconChar: icon.iconChar
+        }
+      })
+      const pages = chunkCategories(view, PAGE_SIZE)
+      const swiperCurrent = pageIndexForCategoryId(raw, current, PAGE_SIZE)
+      this.setData({
+        pages,
+        swiperCurrent,
+        showIndicator: pages.length > 1
+      })
     }
   },
   methods: {
@@ -24,6 +45,9 @@ Component({
       const id = e.currentTarget.dataset.id
       const name = e.currentTarget.dataset.name
       this.triggerEvent('select', { id, name })
+    },
+    onSwiperChange(e: WechatMiniprogram.SwiperChange | { detail: { current: number } }) {
+      this.setData({ swiperCurrent: e.detail.current })
     }
   }
 })

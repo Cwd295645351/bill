@@ -78,9 +78,19 @@
           :style="record.belongBg ? { backgroundColor: record.belongBg } : undefined"
           @click="onEdit(record)"
         >
+          <div class="cat-badge">
+            <i
+              v-if="record.categoryIconClass"
+              class="iconfont"
+              :class="record.categoryIconClass"
+            />
+            <span v-else>{{ record.categoryShort }}</span>
+          </div>
           <div class="row-main">
             <div class="title">
-              <span>{{ record.belongUserName || '全部' }} · {{ record.category }}</span>
+              <span class="cat-name">{{ record.category }}</span>
+              <span class="sep">·</span>
+              <span class="belong">{{ record.belongUserName || '全部' }}</span>
               <span v-if="record.mine" class="mine-tag">我</span>
             </div>
             <div v-if="record.remark" class="remark">{{ record.remark }}</div>
@@ -425,6 +435,25 @@ onMounted(async () => {
 .row.mine {
   box-shadow: inset 3px 0 0 #1f6f5b;
 }
+.cat-badge {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin-right: 10px;
+  border-radius: 18px;
+  border: 1px solid #d1d5db;
+  color: #4b5563;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: #f3f4f6;
+  box-sizing: border-box;
+}
+.cat-badge .iconfont {
+  font-size: 16px;
+  line-height: 1;
+}
 .row-main {
   min-width: 0;
   flex: 1;
@@ -433,8 +462,22 @@ onMounted(async () => {
 .title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   font-size: 14px;
   color: #323233;
+  line-height: 1.35;
+}
+.cat-name,
+.belong {
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sep {
+  margin: 0 4px;
+  color: #9aa193;
+  font-weight: 400;
 }
 .mine-tag {
   flex-shrink: 0;
@@ -445,6 +488,7 @@ onMounted(async () => {
   line-height: 16px;
   background: #e7f3ef;
   border-radius: 4px;
+  font-weight: 400;
 }
 .remark {
   margin-top: 3px;

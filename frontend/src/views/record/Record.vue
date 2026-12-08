@@ -35,11 +35,22 @@
           <div class="detail">
             <div class="detail-item" v-for="detail in item.arr" :style="{ '--belong-bg': belongBg(detail.belongUserIds) }" :class="{ 'gray-background': detail.reimbursement !== 0 }" :key="detail.id">
               <div class="top">
-                <span>
-                  <span class="belong-user">{{ detail.belongUserName }}</span>
-                  <span class="tips">{{ detail[typeName] }}</span>
-                  <span v-if="type === 1" class="tips">{{ detail.payMethodName }}</span>
-                </span>
+                <div class="top-main">
+                  <div class="cat-badge">
+                    <i
+                      v-if="categoryIconClass(detail[typeName])"
+                      class="iconfont"
+                      :class="categoryIconClass(detail[typeName])"
+                    />
+                    <span v-else>{{ categoryShort(detail[typeName]) }}</span>
+                  </div>
+                  <div class="top-text">
+                    <span class="cat-name">{{ detail[typeName] }}</span>
+                    <span class="sep">·</span>
+                    <span class="belong-user">{{ detail.belongUserName }}</span>
+                    <span v-if="type === 1" class="pay-tip">{{ detail.payMethodName }}</span>
+                  </div>
+                </div>
                 <div class="money">{{ detail.money }}</div>
               </div>
               <div class="remark-container">
@@ -362,6 +373,16 @@ import { useRecord } from './hooks/use-record'
 import { useParse } from './hooks/use-parse'
 import { PUBLIC_OPTION } from './hooks/use-belong-select'
 import type { Information } from './type'
+import { resolveCategoryIcon } from '@/utils/category-icon'
+
+/** 流水明细行分类图标 class；无匹配返回空串 */
+function categoryIconClass(name: string | undefined) {
+  return resolveCategoryIcon(String(name || '')).iconClass
+}
+
+function categoryShort(name: string | undefined) {
+  return resolveCategoryIcon(String(name || '')).short
+}
 
 const {
   loadingDirection,
@@ -700,21 +721,67 @@ const handleBatchSave = async () => {
           }
           .top {
             display: flex;
+            align-items: center;
             font-size: 16px;
             font-weight: 650;
             justify-content: space-between;
+            gap: 12px;
+            .top-main {
+              display: flex;
+              align-items: center;
+              min-width: 0;
+              flex: 1;
+            }
+            .cat-badge {
+              flex-shrink: 0;
+              width: 36px;
+              height: 36px;
+              margin-right: 10px;
+              border-radius: 18px;
+              border: 1px solid #d1d5db;
+              color: #4b5563;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-size: 16px;
+              font-weight: 400;
+              background: #f3f4f6;
+              box-sizing: border-box;
+              .iconfont {
+                font-size: 16px;
+                line-height: 1;
+              }
+            }
+            .top-text {
+              min-width: 0;
+              display: flex;
+              align-items: center;
+              flex-wrap: wrap;
+              line-height: 1.35;
+            }
+            .cat-name {
+              color: var(--ledger-muted);
+              white-space: nowrap;
+            }
             .belong-user {
               color: var(--ledger-accent);
+              white-space: nowrap;
             }
-            .tips {
+            .sep {
+              margin: 0 6px;
+              color: var(--ledger-faint);
+              font-weight: 400;
+            }
+            .pay-tip {
+              margin-left: 8px;
               color: var(--ledger-muted);
-              margin-left: 16px;
-              font-size: 16px;
-              font-weight: 700;
+              font-size: 14px;
+              font-weight: 500;
             }
             .money {
               color: var(--ledger-expense);
               font-variant-numeric: tabular-nums;
+              flex-shrink: 0;
             }
           }
 

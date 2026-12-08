@@ -8,6 +8,7 @@ import App from './App.vue'
 import 'element-plus/dist/index.css'
 import 'markstream-vue/index.css'
 import './styles/ledger.scss'
+import './assets/iconfont/iconfont.css'
 
 const app = createApp(App)
 

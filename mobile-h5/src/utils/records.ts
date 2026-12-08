@@ -1,4 +1,5 @@
 import { formatDayLabel, weekLabel } from './date'
+import { resolveCategoryIcon } from './category-icon'
 
 export interface RecordImage {
   id: string
@@ -23,6 +24,10 @@ export interface RecordItem {
   reimbursement: number
   userId?: string
   category?: string
+  /** 分类图标 class，无匹配时为空 */
+  categoryIconClass?: string
+  /** 无图标时圆标内回退首字 */
+  categoryShort?: string
   moneyText?: string
   mine?: boolean
   /** 本人记账，或创建者处理记账人已离开的流水 */
@@ -98,6 +103,11 @@ export function groupRecords(
     }
     const row = map[key]
     item.category = item.type === 1 ? item.costTypeName || '未分类' : item.incomesTypeName || '未分类'
+    const catIcon = resolveCategoryIcon(
+      item.type === 1 ? item.costTypeName || '' : item.incomesTypeName || '',
+    )
+    item.categoryIconClass = catIcon.iconClass
+    item.categoryShort = catIcon.short
     item.moneyText = moneyText(item.money)
     item.mine = !!userId && String(item.userId) === String(userId)
     item.canManage = item.mine || (isCreator && !memberIds.has(String(item.userId || '')))

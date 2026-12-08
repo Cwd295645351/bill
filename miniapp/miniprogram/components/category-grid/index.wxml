@@ -1,13 +1,36 @@
-<view class="grid">
-  <view
-    class="item {{ current === item.id ? 'on' : '' }}"
-    wx:for="{{ view }}"
-    wx:key="id"
-    data-id="{{ item.id }}"
-    data-name="{{ item.name }}"
-    bindtap="onTap"
+<view class="cat-wrap">
+  <swiper
+    class="cat-swiper"
+    style="height: {{ swiperHeight }}rpx;"
+    current="{{ swiperCurrent }}"
+    indicator-dots="{{ false }}"
+    bindchange="onSwiperChange"
   >
-    <view class="icon" style="background: {{ colors[index % 8] }}">{{ item.short }}</view>
-    <view class="name">{{ item.name }}</view>
+    <swiper-item wx:for="{{ pages }}" wx:for-item="page" wx:key="index">
+      <view class="grid">
+        <view
+          class="item {{ current === item.id ? 'on' : '' }}"
+          wx:for="{{ page }}"
+          wx:key="id"
+          data-id="{{ item.id }}"
+          data-name="{{ item.name }}"
+          bindtap="onTap"
+        >
+          <view class="icon">
+            <text wx:if="{{ item.iconChar }}" class="iconfont">{{ item.iconChar }}</text>
+            <view wx:elif="{{ item.iconClass }}" class="iconfont {{ item.iconClass }}"></view>
+            <text wx:else>{{ item.short }}</text>
+          </view>
+          <view class="name">{{ item.name }}</view>
+        </view>
+      </view>
+    </swiper-item>
+  </swiper>
+  <view class="dots" wx:if="{{ showIndicator }}">
+    <view
+      class="dot {{ swiperCurrent === index ? 'on' : '' }}"
+      wx:for="{{ pages }}"
+      wx:key="index"
+    />
   </view>
 </view>

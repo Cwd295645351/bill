@@ -23,9 +23,16 @@
     <block wx:for="{{ groups }}" wx:key="date">
       <view class="day">{{ item.date }} {{ item.week }}　收 {{ item.incomes }}　支 {{ item.cost }}</view>
       <view class="row {{ record.mine ? 'mine' : '' }}" style="{{ record.belongBg ? 'background-color:' + record.belongBg : '' }}" wx:for="{{ item.arr }}" wx:for-item="record" wx:key="id" data-id="{{ record.id }}" bindtap="onEdit">
-        <view>
+        <view class="cat-badge">
+          <text wx:if="{{ record.categoryIconChar }}" class="iconfont">{{ record.categoryIconChar }}</text>
+          <view wx:elif="{{ record.categoryIconClass }}" class="iconfont {{ record.categoryIconClass }}"></view>
+          <text wx:else>{{ record.categoryShort }}</text>
+        </view>
+        <view class="meta">
           <view class="title">
-            <text>{{ record.belongUserName || '全部' }} · {{ record.category }}</text>
+            <text class="cat-name">{{ record.category }}</text>
+            <text class="sep">·</text>
+            <text class="belong">{{ record.belongUserName || '全部' }}</text>
             <text wx:if="{{ record.mine }}" class="mine-tag">我</text>
           </view>
           <view class="remark">{{ record.remark }}</view>

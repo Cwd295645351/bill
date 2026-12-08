@@ -1,7 +1,23 @@
+/* 组件样式隔离，须在组件内引入字体，否则表单圆内只显示方框 */
+@import "../../assets/iconfont/iconfont.wxss";
+
+.cat-wrap {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cat-swiper {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 8rpx 12rpx 20rpx;
+  align-content: flex-start;
+  padding: 8rpx 12rpx 4rpx;
+  box-sizing: border-box;
+  height: 100%;
 }
 
 .item {
@@ -9,21 +25,39 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12rpx 0;
+  padding: 10rpx 0 6rpx;
+  box-sizing: border-box;
 }
 
 .icon {
   width: 84rpx;
   height: 84rpx;
   border-radius: 42rpx;
-  color: #fff;
+  border: 2rpx solid #d1d5db;
+  color: #4b5563;
   text-align: center;
-  line-height: 84rpx;
-  font-size: 32rpx;
+  line-height: 80rpx;
+  font-size: 36rpx;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.icon .iconfont {
+  display: inline-block;
+  font-family: "iconfont" !important;
+  font-size: 36rpx;
+  line-height: 80rpx;
+  vertical-align: top;
 }
 
 .item.on .icon {
-  box-shadow: 0 0 0 4rpx #fff, 0 0 0 8rpx #1f6f5b;
+  border-color: #1f6f5b;
+  border-width: 3rpx;
+  color: #1f6f5b;
+}
+
+.item.on .name {
+  color: #1f6f5b;
 }
 
 .name {
@@ -33,9 +67,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 22rpx;
+  line-height: 1.3;
   color: #666;
 }
 
-.item.on .name {
-  color: #1f6f5b;
+.dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 0 4rpx;
+}
+
+.dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.dot.on {
+  background: #1f6f5b;
 }

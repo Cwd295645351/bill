@@ -31,25 +31,38 @@
         <span>{{ amount || '0.00' }}</span>
       </div>
 
-      <!-- 分类：与小程序 category-grid 一致 -->
+      <!-- 分类：与小程序 category-grid 一致，三行四列轮播 -->
       <div class="cat-section">
         <div v-if="!categories.length" class="cat-empty muted">暂无可用分类</div>
-        <div v-else class="cat-grid">
-          <button
-            v-for="(item, index) in categories"
-            :key="item.id"
-            type="button"
-            class="cat-item"
-            :class="{ on: categoryId === item.id }"
-            :disabled="!canEdit"
-            @click="onSelectCat(item)"
-          >
-            <span class="cat-icon" :style="{ background: COLORS[index % COLORS.length] }">
-              {{ (item.name || '?').slice(0, 1) }}
-            </span>
-            <span class="cat-name">{{ item.name }}</span>
-          </button>
-        </div>
+        <van-swipe
+          v-else
+          :key="`cat-${type}-${categoryId}-${categories.length}`"
+          class="cat-swipe"
+          :loop="false"
+          :show-indicators="categoryPages.length > 1"
+          indicator-color="#1f6f5b"
+          :initial-swipe="catSwipeIndex"
+        >
+          <van-swipe-item v-for="(page, pageIndex) in categoryPages" :key="pageIndex">
+            <div class="cat-grid">
+              <button
+                v-for="item in page"
+                :key="item.id"
+                type="button"
+                class="cat-item"
+                :class="{ on: categoryId === item.id }"
+                :disabled="!canEdit"
+                @click="onSelectCat(item)"
+              >
+                <span class="cat-icon">
+                  <i v-if="item.iconClass" class="iconfont" :class="item.iconClass" />
+                  <template v-else>{{ item.short }}</template>
+                </span>
+                <span class="cat-name">{{ item.name }}</span>
+              </button>
+            </div>
+          </van-swipe-item>
+        </van-swipe>
       </div>
 
       <!-- 内容建议 chips + 描述（与小程序一致） -->
@@ -236,9 +249,14 @@ import {
 import { applyAmountKey } from '@/utils/money-key'
 import type { PendingPhoto } from '@/utils/upload-photos'
 import type { RecordImage } from '@/utils/records'
+import {
+  chunkCategories,
+  pageIndexForCategoryId,
+  resolveCategoryIcon,
+} from '@/utils/category-icon'
 
-const COLORS = ['#1f6f5b', '#c4893a', '#c2413a', '#3d8b74', '#6b7280', '#8a6a3b', '#4d6b62', '#1f7a4d']
 const MAX_PHOTOS = 9
+const CAT_PAGE_SIZE = 12
 const MAX_PHOTO_BYTES = 10485760
 
 interface BillMember {
@@ -317,6 +335,26 @@ function visibleTypes(list: any[]) {
 
 const categories = computed(() =>
   visibleTypes(type.value === 2 ? props.bill?.incomesTypes : props.bill?.costTypes),
+)
+
+/** 带图标解析结果的分类项 */
+const categoryItems = computed(() =>
+  categories.value.map((item: { id: string; name: string }) => {
+    const icon = resolveCategoryIcon(item.name || '')
+    return {
+      id: item.id,
+      name: item.name,
+      iconClass: icon.iconClass,
+      short: icon.short,
+    }
+  }),
+)
+
+const categoryPages = computed(() => chunkCategories(categoryItems.value, CAT_PAGE_SIZE))
+
+/** 打开/切收支/改选中时定位到含当前分类的页（配合 swipe 的 key 重挂） */
+const catSwipeIndex = computed(() =>
+  pageIndexForCategoryId(categories.value, categoryId.value, CAT_PAGE_SIZE),
 )
 
 function normalizeBelong(users: BillMember[], ids: string[]) {
@@ -862,10 +900,18 @@ function onDelete() {
   padding: 16px;
   text-align: center;
 }
+.cat-swipe {
+  /* 三行完整高度，底部留给指示点，避免第三行被挡 */
+  height: 258px;
+  box-sizing: border-box;
+}
 .cat-grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 4px 6px 8px;
+  align-content: flex-start;
+  height: 100%;
+  padding: 4px 6px 28px;
+  box-sizing: border-box;
 }
 .cat-item {
   display: flex;
@@ -878,18 +924,28 @@ function onDelete() {
   border: none;
 }
 .cat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 42px;
   height: 42px;
-  color: #fff;
-  font-size: 16px;
-  line-height: 42px;
+  color: #4b5563;
+  font-size: 18px;
+  line-height: 40px;
   text-align: center;
+  border: 1px solid #d1d5db;
   border-radius: 21px;
+  background: transparent;
+  box-sizing: border-box;
+}
+.cat-icon .iconfont {
+  font-size: 18px;
+  line-height: 1;
 }
 .cat-item.on .cat-icon {
-  box-shadow:
-    0 0 0 2px #fff,
-    0 0 0 4px #1f6f5b;
+  color: #1f6f5b;
+  border-color: #1f6f5b;
+  border-width: 2px;
 }
 .cat-name {
   max-width: 72px;

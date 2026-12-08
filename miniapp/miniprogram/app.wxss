@@ -1,3 +1,5 @@
+@import "./assets/iconfont/iconfont.wxss";
+
 /* 清账主题：与 Web、H5 同一套松绿变量 */
 page {
   --ledger-paper: #f6f5f2;

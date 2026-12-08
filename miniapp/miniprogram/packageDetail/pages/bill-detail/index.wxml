@@ -52,9 +52,16 @@
       </view>
       <van-swipe-cell wx:for="{{ item.arr }}" wx:for-item="record" wx:key="id" right-width="{{ record.canManage ? 72 : 0 }}">
         <view class="row {{ record.mine ? 'mine' : '' }}" style="{{ record.belongBg ? 'background-color:' + record.belongBg : '' }}" data-id="{{ record.id }}" bindtap="onEdit">
+          <view class="cat-badge">
+            <text wx:if="{{ record.categoryIconChar }}" class="iconfont">{{ record.categoryIconChar }}</text>
+            <view wx:elif="{{ record.categoryIconClass }}" class="iconfont {{ record.categoryIconClass }}"></view>
+            <text wx:else>{{ record.categoryShort }}</text>
+          </view>
           <view class="meta">
             <view class="title">
-              <text>{{ record.belongUserName || '全部' }} · {{ record.category }}</text>
+              <text class="cat-name">{{ record.category }}</text>
+              <text class="sep">·</text>
+              <text class="belong">{{ record.belongUserName || '全部' }}</text>
               <text wx:if="{{ record.mine }}" class="mine-tag">我</text>
             </view>
             <view class="remark">{{ record.remark }}</view>

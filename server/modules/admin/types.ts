@@ -53,7 +53,7 @@ export interface OverviewResult {
   newBillCount: number
   /** 实际使用的窗口天数 */
   range: 7 | 30
-  /** 按日的记账趋势 */
+  /** 按日的记账趋势（日期倒序，最新在前） */
   transactionTrend: OverviewTransactionDay[]
   /** 窗口内解析调用次数 */
   aiTotal: number
@@ -67,7 +67,7 @@ export interface OverviewResult {
   completionTokens: number
   /** 合计 token */
   totalTokens: number
-  /** 按日的解析趋势 */
+  /** 按日的解析趋势（日期倒序，最新在前） */
   aiTrend: OverviewAiDay[]
 }
 

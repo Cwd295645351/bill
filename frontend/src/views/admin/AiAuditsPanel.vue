@@ -18,28 +18,28 @@
       <div class="table-title"><div><strong>调用记录</strong><span>共 {{ total }} 条审计记录</span></div></div>
       <div class="table-body">
         <el-table :data="list" height="100%" table-layout="fixed" v-loading="loading">
-          <el-table-column label="时间" show-overflow-tooltip>
-            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          <el-table-column label="时间" width="176">
+            <template #default="{ row }"><span class="time-text">{{ fmtTime(row.createdAt) }}</span></template>
           </el-table-column>
-          <el-table-column prop="userName" label="用户" show-overflow-tooltip />
-          <el-table-column prop="billName" label="账本" show-overflow-tooltip />
-          <el-table-column prop="capability" label="能力" show-overflow-tooltip />
-          <el-table-column label="结果">
+          <el-table-column prop="userName" label="用户" min-width="88" show-overflow-tooltip />
+          <el-table-column prop="billName" label="账本" min-width="100" show-overflow-tooltip />
+          <el-table-column prop="capability" label="能力" min-width="96" show-overflow-tooltip />
+          <el-table-column label="结果" width="72">
             <template #default="{ row }"><el-tag size="small" :type="row.outcome === 'success' ? 'success' : 'danger'" effect="light">{{ row.outcome === 'success' ? '成功' : '失败' }}</el-tag></template>
           </el-table-column>
-          <el-table-column prop="errorCategory" label="错误分类" show-overflow-tooltip>
+          <el-table-column prop="errorCategory" label="错误分类" min-width="88" show-overflow-tooltip>
             <template #default="{ row }">{{ row.errorCategory || '—' }}</template>
           </el-table-column>
-          <el-table-column label="耗时">
+          <el-table-column label="耗时" width="88">
             <template #default="{ row }">{{ row.durationMs == null ? '—' : `${row.durationMs} ms` }}</template>
           </el-table-column>
-          <el-table-column label="当日序号">
+          <el-table-column label="当日序号" width="88">
             <template #default="{ row }">{{ row.dailyCount == null || row.dailyCount === '' ? '—' : row.dailyCount }}</template>
           </el-table-column>
-          <el-table-column prop="promptTokens" label="Prompt" />
-          <el-table-column prop="completionTokens" label="Completion" />
-          <el-table-column prop="totalTokens" label="Tokens" />
-          <el-table-column label="上游">
+          <el-table-column prop="promptTokens" label="Prompt" width="88" />
+          <el-table-column prop="completionTokens" label="Completion" width="104" />
+          <el-table-column prop="totalTokens" label="Tokens" width="80" />
+          <el-table-column label="上游" width="72">
             <template #default="{ row }"><span class="upstream" :class="{ active: row.upstreamRequested }"><i></i>{{ row.upstreamRequested ? '是' : '否' }}</span></template>
           </el-table-column>
         </el-table>
@@ -71,10 +71,13 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 20
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
 const fmtTime = (v: string | null | undefined) => {
   if (!v) return '—'
   const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString()
+  if (Number.isNaN(d.getTime())) return String(v)
+  // 固定紧凑格式，避免 toLocaleString 过长导致列宽撑爆
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }
 
 const load = async () => {
@@ -177,6 +180,11 @@ onMounted(load)
   display: flex;
   justify-content: flex-end;
   border-top: 1px solid var(--ledger-line);
+}
+.time-text {
+  display: inline-block;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .upstream {
   display: inline-flex;

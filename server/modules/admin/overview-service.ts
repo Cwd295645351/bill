@@ -105,6 +105,9 @@ const getOverview = async (range: 7 | 30) => {
     bucket.totalTokens += Number(row.totalTokens) || 0
   }
 
+  // 趋势按日期倒序：最新自然日在前
+  const trendKeysDesc = [...window.keys].reverse()
+
   return {
     userCount: activeUserIds.length,
     billCount: Number(billCounted[0]?.total) || 0,
@@ -115,14 +118,14 @@ const getOverview = async (range: 7 | 30) => {
     newUserCount: Number(newUserCounted[0]?.total) || 0,
     newBillCount: Number(newBillCounted[0]?.total) || 0,
     range,
-    transactionTrend: window.keys.map((key) => txTrendMap.get(key)!),
+    transactionTrend: trendKeysDesc.map((key) => txTrendMap.get(key)!),
     aiTotal,
     aiSuccess,
     successRate: aiTotal === 0 ? null : aiSuccess / aiTotal,
     promptTokens,
     completionTokens,
     totalTokens,
-    aiTrend: window.keys.map((key) => aiTrendMap.get(key)!)
+    aiTrend: trendKeysDesc.map((key) => aiTrendMap.get(key)!)
   }
 }
 

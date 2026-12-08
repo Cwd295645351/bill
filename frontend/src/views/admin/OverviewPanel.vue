@@ -60,25 +60,29 @@
     <div class="tables" v-if="data">
       <div class="table-wrap">
         <div class="table-heading"><div><div class="section-title">记账趋势</div><div class="section-subtitle">按自然日汇总</div></div></div>
-        <el-table :data="data.transactionTrend" size="small" table-layout="fixed" max-height="280">
-          <el-table-column prop="date" label="日期" />
-          <el-table-column prop="count" label="笔数" />
-          <el-table-column label="支出">
-            <template #default="{ row }">{{ fmtMoney(row.expenseSum) }}</template>
-          </el-table-column>
-          <el-table-column label="收入">
-            <template #default="{ row }">{{ fmtMoney(row.incomeSum) }}</template>
-          </el-table-column>
-        </el-table>
+        <div class="table-body">
+          <el-table :data="data.transactionTrend" size="small" table-layout="fixed" height="100%">
+            <el-table-column prop="date" label="日期" />
+            <el-table-column prop="count" label="笔数" />
+            <el-table-column label="支出">
+              <template #default="{ row }">{{ fmtMoney(row.expenseSum) }}</template>
+            </el-table-column>
+            <el-table-column label="收入">
+              <template #default="{ row }">{{ fmtMoney(row.incomeSum) }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
       </div>
       <div class="table-wrap">
         <div class="table-heading"><div><div class="section-title">AI 调用趋势</div><div class="section-subtitle">调用次数与 Token 用量</div></div></div>
-        <el-table :data="data.aiTrend" size="small" table-layout="fixed" max-height="280">
-          <el-table-column prop="date" label="日期" />
-          <el-table-column prop="total" label="调用" />
-          <el-table-column prop="success" label="成功" />
-          <el-table-column prop="totalTokens" label="tokens" />
-        </el-table>
+        <div class="table-body">
+          <el-table :data="data.aiTrend" size="small" table-layout="fixed" height="100%">
+            <el-table-column prop="date" label="日期" />
+            <el-table-column prop="total" label="调用" />
+            <el-table-column prop="success" label="成功" />
+            <el-table-column prop="totalTokens" label="tokens" />
+          </el-table>
+        </div>
       </div>
     </div>
   </div>
@@ -137,14 +141,17 @@ onMounted(load)
 .admin-overview {
   height: 100%;
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .panel-toolbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .toolbar-title,
 .section-title {
@@ -154,22 +161,23 @@ onMounted(load)
 }
 .toolbar-subtitle,
 .section-subtitle {
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--ledger-muted);
   font-size: 12px;
 }
 .stat-grid {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: 28px;
+  margin-bottom: 16px;
   border-top: 1px solid var(--ledger-line);
   border-bottom: 1px solid var(--ledger-line);
 }
 .stat-item {
-  padding: 16px 18px 16px 0;
+  padding: 12px 16px 12px 0;
   &:nth-child(3n + 2),
   &:nth-child(3n) {
-    padding-left: 18px;
+    padding-left: 16px;
     border-left: 1px solid var(--ledger-line);
   }
   &:nth-child(n + 4) {
@@ -180,16 +188,16 @@ onMounted(load)
     font-size: 12px;
   }
   .num {
-    margin-top: 6px;
+    margin-top: 4px;
     color: var(--ledger-ink);
-    font-size: 30px;
+    font-size: 26px;
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
   .meta {
-    margin-top: 6px;
+    margin-top: 4px;
     color: var(--ledger-faint);
     font-size: 12px;
   }
@@ -201,10 +209,11 @@ onMounted(load)
   }
 }
 .ai-block {
-  margin-bottom: 28px;
+  flex: 0 0 auto;
+  margin-bottom: 16px;
 }
 .ai-stats {
-  margin-top: 14px;
+  margin-top: 10px;
   display: grid;
   grid-template-columns: repeat(6, minmax(74px, 1fr));
   > div {
@@ -224,29 +233,42 @@ onMounted(load)
     font-size: 12px;
   }
   strong {
-    margin-top: 6px;
+    margin-top: 4px;
     color: var(--ledger-ink);
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
   }
 }
 .tables {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 12px;
 }
 .table-wrap {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--ledger-line);
   border-radius: 12px;
   background: var(--ledger-surface);
 }
 .table-heading {
-  padding: 14px 16px 12px;
+  flex: 0 0 auto;
+  padding: 12px 14px 10px;
   border-bottom: 1px solid var(--ledger-line);
 }
+.table-body {
+  flex: 1;
+  min-height: 0;
+}
 @media (max-width: 960px) {
+  .admin-overview {
+    overflow: auto;
+  }
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -257,7 +279,7 @@ onMounted(load)
       border-left: 0;
     }
     &:nth-child(even) {
-      padding-left: 18px;
+      padding-left: 16px;
       border-left: 1px solid var(--ledger-line);
     }
     &:nth-child(n + 3) {
@@ -266,14 +288,19 @@ onMounted(load)
   }
   .ai-stats {
     grid-template-columns: repeat(3, 1fr);
-    row-gap: 16px;
+    row-gap: 12px;
     > div:nth-child(4) {
       padding-left: 0;
       border-left: 0;
     }
   }
   .tables {
+    flex: none;
     grid-template-columns: 1fr;
+    min-height: 420px;
+  }
+  .table-wrap {
+    min-height: 200px;
   }
 }
 @media (max-width: 560px) {

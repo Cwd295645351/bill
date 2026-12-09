@@ -3,9 +3,6 @@ import { AiClientError, chatCompletions, DEFAULT_TIMEOUT_MS, messageFor } from '
 import { resolveTimeZone } from '../../utils/timezone'
 import type { ParseDraftItem } from './types'
 
-/** 批量解析可能含多行文本，与 Nginx proxy_read_timeout 对齐为 5 分钟 */
-const REQUEST_TIMEOUT = DEFAULT_TIMEOUT_MS
-
 /**
  * 解析批量解析使用的 IANA 时区。
  * 空值回落到东八区；非法时区返回失败，由路由按输入错误拒绝。
@@ -213,7 +210,7 @@ const parseBatch = async (
   try {
     const { content, usage } = await chatCompletions({
       messages: [{ role: 'user', content: buildBatchPrompt(lines, costTypes, incomeTypes, timeZone) }],
-      timeoutMs: REQUEST_TIMEOUT
+      timeoutMs: DEFAULT_TIMEOUT_MS
     })
     const parsed = parseModelResponse(content)
     return {
@@ -244,8 +241,6 @@ const parseBatch = async (
   }
 }
 
-/** 一句话解析上游超时，须短于 H5 现有 30 秒请求超时 */
-const PARSE_ONE_TIMEOUT_MS = 25000
 /** 一句话最多拆出的草稿条数 */
 const MAX_PARSE_ONE_ITEMS = 20
 
@@ -385,7 +380,7 @@ const parseOne = async (
   try {
     const { content, usage } = await chatCompletions({
       messages: [{ role: 'user', content: buildParseOnePrompt(text, costTypes, incomeTypes, timeZone) }],
-      timeoutMs: PARSE_ONE_TIMEOUT_MS
+      timeoutMs: DEFAULT_TIMEOUT_MS
     })
     const parsed = parseOneModelResponse(content)
     const items = normalizeParseOneItems(parsed, text, costTypes, incomeTypes, timeZone)
@@ -426,5 +421,151 @@ const parseOne = async (
   }
 }
 
+/** 账单列表 OCR 文本结构化提示词（忽略汇总/划线价/顶栏） */
+const buildBillListPrompt = (
+  ocrText: string,
+  costTypes: TypeItem[],
+  incomeTypes: TypeItem[],
+  timeZone: string
+) => {
+  const today = getCurrentDate(timeZone)
+  return `
+请把下面这段「账单列表截图」经 OCR 得到的文字，整理成记账草稿数组。
+文字可能来自一张或多张截图按阅读顺序拼接；请抽出每一笔明细行，忽略月汇总、划线价、顶栏控件、余额、筛选栏等非明细。
+
+OCR 文本：
+${ocrText}
+
+请严格按以下 JSON 数组格式输出：
+[
+  {
+    "type": 1,
+    "costTypeId": "支出类型id",
+    "costTypeName": "支出类型名称",
+    "incomesTypeId": "",
+    "incomesTypeName": "",
+    "money": 0,
+    "date": "YYYY-MM-DD",
+    "remark": "对应行摘要"
+  }
+]
+
+## 解析规则：
+1. type 为 1 表示支出，2 表示收入。
+2. 支出从以下支出类型中选择最匹配的一项，收入侧留空：
+${JSON.stringify(costTypes)}
+3. 收入从以下收入类型中选择最匹配的一项，支出侧留空：
+${JSON.stringify(incomeTypes)}
+4. 金额只取该条自己的数字。无法确定时用 0。
+5. 每条草稿的 date 必须是 YYYY-MM-DD，不得留空。当前日期是 ${today}（时区 ${timeZone}）。只写了月日时年份用今年。
+6. remark 用对应行摘要（商家名/说明），不要编造归属人，不要输出把握度。
+7. 无法确定的类型使用空字符串，不得编造类型。
+8. 有多少条合法明细就输出多少条，不要人为截断条数。
+---
+只输出 JSON 数组，不要添加解释、Markdown 标记或其他内容。
+`.trim()
+}
+
+/** 收敛账单列表草稿：与 parse-one 同源字段规则，但**不截断条数** */
+const normalizeBillListItems = (
+  parsed: Array<Record<string, unknown>>,
+  costTypes: TypeItem[],
+  incomeTypes: TypeItem[],
+  timeZone: string
+): ParseDraftItem[] => {
+  const today = getCurrentDate(timeZone)
+  const usable = parsed.filter((raw) => raw && typeof raw === 'object')
+  const items: ParseDraftItem[] = []
+  usable.forEach((raw) => {
+    const inferredIncome = raw.type == null && (raw.incomesTypeId || raw.incomesTypeName)
+    const type: 1 | 2 = Number(raw.type) === 2 || inferredIncome ? 2 : 1
+    const money = Number(raw.money)
+    const remarkRaw = typeof raw.remark === 'string' ? raw.remark.trim() : ''
+    const remark = remarkRaw || ''
+    const date = isValidDate(raw.date) ? String(raw.date) : today
+    if (type === 2) {
+      const matched = matchType(incomeTypes, raw.incomesTypeId, raw.incomesTypeName)
+      items.push({
+        type,
+        costTypeId: '',
+        costTypeName: '',
+        incomesTypeId: matched.id,
+        incomesTypeName: matched.name,
+        money: Number.isFinite(money) ? money : 0,
+        date,
+        remark
+      })
+      return
+    }
+    const matched = matchType(costTypes, raw.costTypeId, raw.costTypeName)
+    items.push({
+      type: 1,
+      costTypeId: matched.id,
+      costTypeName: matched.name,
+      incomesTypeId: '',
+      incomesTypeName: '',
+      money: Number.isFinite(money) ? money : 0,
+      date,
+      remark
+    })
+  })
+  return items
+}
+
+/**
+ * 对 OCR 拼接全文做账单列表结构化。
+ * 调用方须已完成未配置检测与日额度占用；本函数假定将请求上游。
+ * 与 parse-one 差异：不做 20 条截断。
+ */
+const parseBillListText = async (
+  ocrText: string,
+  costTypes: TypeItem[],
+  incomeTypes: TypeItem[],
+  timeZone: string
+): Promise<ParseOneOutcome> => {
+  try {
+    const { content, usage } = await chatCompletions({
+      messages: [{ role: 'user', content: buildBillListPrompt(ocrText, costTypes, incomeTypes, timeZone) }],
+      timeoutMs: DEFAULT_TIMEOUT_MS
+    })
+    const parsed = parseOneModelResponse(content)
+    const items = normalizeBillListItems(parsed, costTypes, incomeTypes, timeZone)
+    if (!items.length) {
+      return {
+        ok: false,
+        message: messageFor('upstream_invalid'),
+        usage,
+        errorCategory: 'upstream_invalid',
+        upstreamRequested: true
+      }
+    }
+    return {
+      ok: true,
+      data: items,
+      usage,
+      errorCategory: 'none',
+      upstreamRequested: true
+    }
+  } catch (err: unknown) {
+    if (err instanceof AiClientError) {
+      return {
+        ok: false,
+        message: err.message,
+        usage: null,
+        errorCategory: err.category,
+        upstreamRequested: err.category !== 'not_configured'
+      }
+    }
+    console.error('账单列表 AI 解析失败：', err instanceof Error ? err.message : err)
+    return {
+      ok: false,
+      message: messageFor('upstream_invalid'),
+      usage: null,
+      errorCategory: 'upstream_invalid',
+      upstreamRequested: true
+    }
+  }
+}
+
 export type { ParseBatchOutcome, ParseOneOutcome }
-export { parseBatch, parseOne, resolveParseTimeZone }
+export { parseBatch, parseOne, parseBillListText, resolveParseTimeZone }

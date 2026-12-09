@@ -25,8 +25,8 @@ export type HttpContext = RouterContext & {
   request: RouterContext['request'] & {
     /** JSON 请求体。具体字段由 readBody 写出 */
     body?: unknown
-    /** multipart 上传。路由只读 file */
-    files?: { file?: UploadFile }
+    /** multipart 上传。同名字段多份时为数组 */
+    files?: { file?: UploadFile | UploadFile[] }
   }
 }
 

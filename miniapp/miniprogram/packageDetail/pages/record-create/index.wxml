@@ -3,6 +3,7 @@
     <view class="mode-switch">
       <view class="mode {{ entryMode === 'manual' ? 'on' : '' }}" data-mode="manual" bindtap="onSwitchMode">手工记账</view>
       <view class="mode {{ entryMode === 'sentence' ? 'on' : '' }}" data-mode="sentence" bindtap="onSwitchMode">一句话解析</view>
+      <view class="mode {{ entryMode === 'screenshot' ? 'on' : '' }}" data-mode="screenshot" bindtap="onSwitchMode">账单截图</view>
     </view>
     <view wx:if="{{ entryMode === 'sentence' }}" class="sentence-bar">
       <textarea
@@ -18,6 +19,22 @@
         </van-button>
       </view>
       <view class="sentence-tip">解析只预填草稿，确认后才保存。解析失败仍可切回手工记账。</view>
+    </view>
+    <view wx:if="{{ entryMode === 'screenshot' }}" class="sentence-bar">
+      <view class="sentence-tip">从相册选择 1～9 张账单列表截图（jpeg/png/webp），一次解析；截图不会保存为附图。</view>
+      <view class="shot-actions">
+        <view class="shot-row {{ screenshotPaths.length ? 'is-pair' : '' }}">
+          <view class="shot-cell">
+            <van-button custom-class="shot-btn" size="small" block plain color="#1f6f5b" bind:click="onChooseScreenshot">选图（{{ screenshotPaths.length }}/9）</van-button>
+          </view>
+          <view wx:if="{{ screenshotPaths.length }}" class="shot-cell">
+            <van-button custom-class="shot-btn" size="small" block plain bind:click="onClearScreenshots">清空</van-button>
+          </view>
+        </view>
+        <van-button custom-class="shot-btn" size="small" block type="primary" color="#1f6f5b" loading="{{ parsing }}" disabled="{{ parsing }}" bind:click="onParseScreenshot">
+          {{ parsing ? '解析中' : '解析' }}
+        </van-button>
+      </view>
     </view>
     <view class="manual-wrap" hidden="{{ entryMode !== 'manual' }}">
       <view wx:if="{{ prefillHint || queueHint || canSkip }}" class="draft-status">

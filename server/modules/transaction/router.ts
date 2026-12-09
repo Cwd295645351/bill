@@ -57,7 +57,8 @@ router.post('/list', async (ctx: HttpContext, next: Next) => {
 router.post('/image', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx)
   const billId = readBody<UploadTransactionImageBody>(ctx).billId
-  const file = ctx.request.files && ctx.request.files.file
+  const uploaded = ctx.request.files && ctx.request.files.file
+  const file = Array.isArray(uploaded) ? uploaded[0] : uploaded
   if (!userId) {
     ctx.body = new ResModel(null, 'userId不能为空', 'error')
     return
@@ -214,7 +215,8 @@ router.post('/export', async (ctx: HttpContext, next: Next) => {
 
 // 导入交易明细
 router.post('/const', async (ctx: HttpContext, next: Next) => {
-  const file = ctx.request.files && ctx.request.files.file // 获取上传文件
+  const uploaded = ctx.request.files && ctx.request.files.file // 获取上传文件
+  const file = Array.isArray(uploaded) ? uploaded[0] : uploaded
   const billId = readBody<ImportTransactionBody>(ctx).billId || ''
   const userId = currentUserId(ctx) || ''
 

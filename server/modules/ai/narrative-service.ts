@@ -1,10 +1,8 @@
 import type { AnnualReportResult, AnnualYoyItem } from '../overview/types'
 import type { AiErrorCategory } from '../../utils/ai'
-import { AiClientError, chatCompletions, messageFor } from '../../utils/ai'
+import { AiClientError, chatCompletions, DEFAULT_TIMEOUT_MS, messageFor } from '../../utils/ai'
 import { fixMoney } from '../../utils/money'
 
-/** 年度文字单次补全的超时，约 1 分钟 */
-const NARRATIVE_TIMEOUT_MS = 60 * 1000
 /** 事实类文本用较低温度，减少随意发挥 */
 const NARRATIVE_TEMPERATURE = 0.4
 /** 事实清单里列出的分类个数上限 */
@@ -304,7 +302,7 @@ export const generateAnnualNarrative = async (report: AnnualReportResult): Promi
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: buildUserMessage(report, facts) }
       ],
-      timeoutMs: NARRATIVE_TIMEOUT_MS,
+      timeoutMs: DEFAULT_TIMEOUT_MS,
       temperature: NARRATIVE_TEMPERATURE
     })
     const paragraphs = parseParagraphs(content)

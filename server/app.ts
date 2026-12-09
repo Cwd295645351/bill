@@ -163,12 +163,14 @@ app.use(
   })
 )
 
-// 单张照片上限 10MB；超过时由上传接口返回「单张照片不能超过 10MB」
+// formidable@2 的 maxFileSize 是请求内累计文件字节（非单张）。
+// 设为 9×10MB，以覆盖账单截图最多 9 张合法图；单张 ≤10MB 仍由各业务层校验。
+const MAX_MULTIPART_TOTAL_BYTES = 9 * 10485760
 app.use(
   koaBody({
     multipart: true,
     formidable: {
-      maxFileSize: 10485760
+      maxFileSize: MAX_MULTIPART_TOTAL_BYTES
     },
     onError: (err: { message?: string }, ctx: Context) => {
       const msg = (err && err.message) || ''
@@ -176,7 +178,7 @@ app.use(
         ctx.status = 200
         ctx.body = {
           retCode: 1,
-          message: '单张照片不能超过 10MB',
+          message: '上传总大小超限，请缩小图片或减少张数',
           data: null
         }
         return

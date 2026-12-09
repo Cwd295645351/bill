@@ -3,10 +3,17 @@ import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
 import { parseBatch, parseOne, resolveParseTimeZone } from './parse-service'
+import { runParseImage } from './parse-image-service'
 import { generateAnnualNarrative } from './narrative-service'
 import { getAnnualReport, isValidReportYear } from '../overview'
 import { resolveTimeZone } from '../../utils/timezone'
-import type { ParseBatchInput, ParseBatchResult, ParseOneInput, ParseOneResult } from './types'
+import type {
+  ParseBatchInput,
+  ParseBatchResult,
+  ParseImageResult,
+  ParseOneInput,
+  ParseOneResult
+} from './types'
 import { loadTypeLists } from '../catalog/service'
 import VERSION from '../../config/version'
 import { readBillRole } from '../access'
@@ -308,6 +315,125 @@ router.post('/parse-one', async (ctx: HttpContext) => {
     usage: outcome.usage,
     dailyCount
   })
+  ctx.body = new ResModel(null, outcome.message, 'error')
+})
+
+/**
+ * 账单列表截图解析。
+ * 编排顺序（不得颠倒，且与 parse-one 占次时机不同）：
+ * ① 文件/时区 → ② billId 与成员 → ③ 类型 → ④ OCR 配置 → ⑤ AI 配置
+ * → ⑥ 按序 OCR 拼接 → ⑦ 日额度占用 → ⑧ 文本结构化 → ⑨ 审计
+ * OCR 及此前失败不计次；仅第 ⑦ 步成功后进入文本模型才计 1 次（与张数无关）。
+ */
+router.post('/parse-image', async (ctx: HttpContext) => {
+  const started = Date.now()
+  const userId = currentUserId(ctx) || ''
+  const body = readBody<{ billId?: string | null; timezone?: string | null }>(ctx)
+  const billId =
+    body.billId === undefined || body.billId === null || body.billId === '' ? '' : String(body.billId)
+  const fileField = ctx.request.files && ctx.request.files.file
+
+  const durationMs = () => Date.now() - started
+  const audit = (fields: {
+    upstreamRequested: boolean
+    outcome: 'success' | 'error'
+    errorCategory: AiErrorCategory
+    usage?: unknown
+    dailyCount?: number
+  }) => {
+    writeAiAudit({
+      userId,
+      billId: billId || null,
+      capability: 'parse-image',
+      durationMs: durationMs(),
+      ...fields
+    })
+  }
+
+  // ① 至少有文件字段（细校验在 service；缺文件不计次、可不打审计）
+  if (!fileField || (Array.isArray(fileField) && !fileField.length)) {
+    ctx.body = new ResModel(null, '请选择 1～9 张图片', 'error')
+    return
+  }
+
+  // ② billId 与成员（缺账本不计次）
+  if (!billId) {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, '请选择账本', 'error')
+    return
+  }
+  if (!userId) {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, messageFor('forbidden_bill'), 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
+    ctx.body = new ResModel(null, messageFor('forbidden_bill'), 'error')
+    return
+  }
+
+  // ③ 类型
+  const { costTypes, incomesTypes } = await loadTypeLists(billId)
+  const normalizedCostTypes = normalizeVisibleTypes(costTypes)
+  const normalizedIncomeTypes = normalizeVisibleTypes(incomesTypes)
+  if (normalizedCostTypes.length === 0 && normalizedIncomeTypes.length === 0) {
+    ctx.body = new ResModel(null, '当前账本没有可解析的类型', 'error')
+    return
+  }
+
+  const outcome = await runParseImage({
+    files: fileField,
+    billId,
+    timezone: body.timezone,
+    costTypes: normalizedCostTypes,
+    incomeTypes: normalizedIncomeTypes,
+    acquireQuota: async () => {
+      try {
+        const acquired = await acquireDailyQuota(userId)
+        if (!acquired.ok) {
+          return { ok: false as const, message: messageFor('rate_limited'), category: 'rate_limited' as const }
+        }
+        return { ok: true as const, count: acquired.count }
+      } catch (err) {
+        if (err instanceof RateLimitUnavailableError) {
+          console.error('AI 日额度存储不可用：', err.message)
+          return {
+            ok: false as const,
+            message: messageFor('rate_limit_unavailable'),
+            category: 'rate_limit_unavailable' as const
+          }
+        }
+        throw err
+      }
+    }
+  })
+
+  if (outcome.ok) {
+    audit({
+      upstreamRequested: true,
+      outcome: 'success',
+      errorCategory: 'none',
+      usage: outcome.usage,
+      dailyCount: outcome.dailyCount
+    })
+    const data: ParseImageResult = { items: outcome.items }
+    ctx.body = new ResModel(data, '解析成功')
+    return
+  }
+
+  if (!outcome.skipAudit) {
+    const category: AiErrorCategory =
+      outcome.errorCategory === 'validation' ? 'upstream_invalid' : outcome.errorCategory
+    audit({
+      upstreamRequested: outcome.upstreamRequested,
+      outcome: 'error',
+      errorCategory: category,
+      usage: outcome.usage,
+      dailyCount: outcome.dailyCount
+    })
+  }
   ctx.body = new ResModel(null, outcome.message, 'error')
 })
 

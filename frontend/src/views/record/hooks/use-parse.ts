@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import dayjs from 'dayjs'
 import { storeToRefs } from 'pinia'
 import { useBillStore } from '@/store'
-import { parseBatchTransactions } from '../api'
+import { parseBatchTransactions, parseImageTransactions } from '../api'
 
 /** 读取浏览器 IANA 时区，供服务端补全「今天」 */
 const readClientTimeZone = () => {
@@ -76,12 +76,12 @@ export const useParse = () => {
 
       const parsed = response.data as ParsedItem[]
       const parsedMap = new Map(parsed.map((item) => [item.index, item]))
-      return lines.map((line, index) => {
+      return lines.map((line, index): BatchDraftRow => {
         const info = parsedMap.get(index + 1)
         if (!info) {
-          return { remark: line, type: 1 as const, costTypeId: '', incomesTypeId: '', money: 0, date: todayTs, belongUserId: '' }
+          return { remark: line, type: 1, costTypeId: '', incomesTypeId: '', money: 0, date: todayTs, belongUserId: '' }
         }
-        const type = Number(info.type) === 2 ? 2 : 1
+        const type: 1 | 2 = Number(info.type) === 2 ? 2 : 1
         return {
           remark: line,
           type,
@@ -101,5 +101,58 @@ export const useParse = () => {
     }
   }
 
-  return { parseBatch, loading }
+  /** 账单截图解析：结果写入与批量解析同形的草稿行，不截断条数 */
+  const parseImage = async (files: File[]) => {
+    const list = (files || []).slice(0, 9)
+    if (!list.length) {
+      ElMessage.warning('请选择 1～9 张图片')
+      return [] as BatchDraftRow[]
+    }
+    const billId = bill.value?.id
+    if (!billId) {
+      ElMessage.warning('请选择账本')
+      return [] as BatchDraftRow[]
+    }
+    const todayTs = dayjs().startOf('day').valueOf()
+    loading.value = true
+    try {
+      const timezone = readClientTimeZone()
+      const [requestError, response] = await parseImageTransactions({
+        billId,
+        files: list,
+        ...(timezone ? { timezone } : {}),
+      })
+      if (requestError || response?.retCode !== 0 || !response?.data?.items?.length) {
+        ElMessage.error(response?.message || '账单截图解析失败')
+        return [] as BatchDraftRow[]
+      }
+      const items = response.data.items as Array<{
+        type?: number
+        costTypeId?: string
+        incomesTypeId?: string
+        money?: number
+        date?: string
+        remark?: string
+      }>
+      return items.map((info): BatchDraftRow => {
+        const type: 1 | 2 = Number(info.type) === 2 ? 2 : 1
+        return {
+          remark: String(info.remark || ''),
+          type,
+          costTypeId: type === 1 ? info.costTypeId || '' : '',
+          incomesTypeId: type === 2 ? info.incomesTypeId || '' : '',
+          money: Number(info.money) || 0,
+          date: info.date ? dayjs(info.date).startOf('day').valueOf() : todayTs,
+          belongUserId: '',
+        }
+      })
+    } catch {
+      ElMessage.error('账单截图解析失败')
+      return [] as BatchDraftRow[]
+    } finally {
+      loading.value = false
+    }
+  }
+
+  return { parseBatch, parseImage, loading }
 }

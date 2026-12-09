@@ -7,6 +7,7 @@
       <div class="mode-switch">
         <button type="button" class="mode" :class="{ on: entryMode === 'manual' }" @click="entryMode = 'manual'">手工记账</button>
         <button type="button" class="mode" :class="{ on: entryMode === 'sentence' }" @click="entryMode = 'sentence'">一句话解析</button>
+        <button type="button" class="mode" :class="{ on: entryMode === 'screenshot' }" @click="entryMode = 'screenshot'">账单截图</button>
       </div>
       <div v-show="entryMode === 'sentence'" class="sentence-bar">
         <van-field
@@ -23,6 +24,24 @@
           </van-button>
         </div>
         <div class="sentence-tip">解析只预填草稿，确认后才保存。解析失败仍可切回手工记账。</div>
+      </div>
+      <div v-show="entryMode === 'screenshot'" class="sentence-bar">
+        <div class="sentence-tip">从相册选择 1～9 张账单列表截图（jpeg/png/webp），一次解析；截图不会保存为附图。</div>
+        <input
+          ref="shotInputRef"
+          class="shot-input"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          @change="onShotFilesChange"
+        />
+        <div class="sentence-actions">
+          <van-button size="small" plain color="#1f6f5b" @click="shotInputRef?.click()">选图（{{ shotFiles.length }}/9）</van-button>
+          <van-button v-if="shotFiles.length" size="small" plain @click="shotFiles = []">清空</van-button>
+          <van-button size="small" type="primary" color="#1f6f5b" :loading="parsing" :disabled="parsing" @click="onParseScreenshot">
+            {{ parsing ? '解析中' : '解析' }}
+          </van-button>
+        </div>
       </div>
       <div v-show="entryMode === 'manual'" class="manual-wrap">
         <div v-if="prefillHint || queueHint || canSkip" class="draft-status">
@@ -67,7 +86,7 @@ import { showToast } from 'vant'
 import RecordForm from '@/components/RecordForm.vue'
 import { getBillDetail } from '@/api/bill'
 import { addTransaction } from '@/api/transaction'
-import { parseOne, readClientTimeZone, type ParseDraftItem } from '@/api/ai'
+import { parseImage, parseOne, readClientTimeZone, type ParseDraftItem } from '@/api/ai'
 import { useBillContextStore } from '@/stores/bill-context'
 import { setLastPref, type RecordPref } from '@/utils/record-pref'
 import {
@@ -89,7 +108,9 @@ const loading = ref(false)
 const saving = ref(false)
 const formRef = ref<InstanceType<typeof RecordForm> | null>(null)
 /** 默认进入手工记账；一句话解析是另一页，用顶部按钮切换 */
-const entryMode = ref<'manual' | 'sentence'>('manual')
+const entryMode = ref<'manual' | 'sentence' | 'screenshot'>('manual')
+const shotFiles = ref<File[]>([])
+const shotInputRef = ref<HTMLInputElement | null>(null)
 const sentenceText = ref('')
 const parsing = ref(false)
 const prefillHint = ref('')
@@ -146,6 +167,49 @@ async function onParseSentence() {
     const res = await parseOne({
       billId: bill.value.id,
       text,
+      timezone: readClientTimeZone(),
+    })
+    if (res.retCode !== 0 || !res.data || !Array.isArray(res.data.items) || !res.data.items.length) {
+      showToast(res.message || '解析失败，可继续手填')
+      return
+    }
+    const items = res.data.items
+    if (items.length === 1) {
+      draftQueue.value = []
+      applyDraft(items[0], 0)
+      return
+    }
+    pickedDraft.value = false
+    draftList.value = items
+    showDraftList.value = true
+  } catch {
+    showToast('解析失败，可继续手填')
+  } finally {
+    parsing.value = false
+  }
+}
+
+function onShotFilesChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  shotFiles.value = Array.from(input.files || []).slice(0, 9)
+  input.value = ''
+}
+
+async function onParseScreenshot() {
+  if (parsing.value) return
+  if (!bill.value?.id) {
+    showToast('请选择账本')
+    return
+  }
+  if (!shotFiles.value.length) {
+    showToast('请选择 1～9 张图片')
+    return
+  }
+  parsing.value = true
+  try {
+    const res = await parseImage({
+      billId: bill.value.id,
+      files: shotFiles.value,
       timezone: readClientTimeZone(),
     })
     if (res.retCode !== 0 || !res.data || !Array.isArray(res.data.items) || !res.data.items.length) {
@@ -279,20 +343,23 @@ onMounted(load)
 }
 .mode-switch {
   display: flex;
-  width: 220px;
-  margin: 10px auto 4px;
+  width: auto;
+  max-width: 100%;
+  margin: 10px 12px 4px;
   overflow: hidden;
   background: #f2f3f5;
   border-radius: 16px;
 }
 .mode {
   flex: 1;
+  min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: 0 4px;
   color: #8a9692;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 32px;
   text-align: center;
+  white-space: nowrap;
   background: transparent;
   border: none;
 }
@@ -320,12 +387,16 @@ onMounted(load)
   color: #5b6b66;
   line-height: 1.4;
 }
+.shot-input {
+  display: none;
+}
 .sentence-bar {
   padding: 8px 12px 0;
   background: #f7faf8;
 }
 .sentence-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 4px;

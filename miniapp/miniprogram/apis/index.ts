@@ -109,6 +109,138 @@ export function parseOne(data: { billId: string; text: string; timezone?: string
   })
 }
 
+/** 把字符串写成 UTF-8 ArrayBuffer */
+function encodeUtf8(text: string): ArrayBuffer {
+  const bytes = [] as number[]
+  for (let i = 0; i < text.length; i += 1) {
+    let code = text.charCodeAt(i)
+    if (code < 0x80) bytes.push(code)
+    else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f))
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
+        i += 1
+        bytes.push(
+          0xf0 | (code >> 18),
+          0x80 | ((code >> 12) & 0x3f),
+          0x80 | ((code >> 6) & 0x3f),
+          0x80 | (code & 0x3f)
+        )
+        continue
+      }
+      bytes.push(0xef, 0xbf, 0xbd)
+    } else {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f))
+    }
+  }
+  return new Uint8Array(bytes).buffer
+}
+
+function concatArrayBuffers(parts: ArrayBuffer[]): ArrayBuffer {
+  let total = 0
+  for (const p of parts) total += p.byteLength
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const p of parts) {
+    out.set(new Uint8Array(p), offset)
+    offset += p.byteLength
+  }
+  return out.buffer
+}
+
+/**
+ * 账单截图解析：一次请求提交 1～9 张图。
+ * 因 wx.uploadFile 仅单文件，自建 multipart 后经 wx.request 提交。
+ */
+export async function parseImage(data: {
+  billId: string
+  filePaths: string[]
+  timezone?: string
+}): Promise<ApiBody<{ items: any[] }>> {
+  if (isExpired()) {
+    const status = await ensureLogin()
+    if (status !== 'ok') {
+      showTip('登录已失效')
+      return { retCode: 401, message: '登录已失效', data: null as any }
+    }
+  }
+  const paths = (data.filePaths || []).filter(Boolean).slice(0, 9)
+  if (!paths.length) {
+    return { retCode: 1, message: '请选择 1～9 张图片', data: null as any }
+  }
+
+  const boundary = `----billParse${Date.now()}`
+  const fs = wx.getFileSystemManager()
+  const parts: ArrayBuffer[] = []
+  const pushText = (text: string) => {
+    parts.push(encodeUtf8(text))
+  }
+
+  const appendField = (name: string, value: string) => {
+    pushText(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
+  }
+  appendField('billId', data.billId)
+  if (data.timezone) appendField('timezone', data.timezone)
+
+  for (let i = 0; i < paths.length; i += 1) {
+    const filePath = paths[i]
+    let fileBuf: ArrayBuffer
+    try {
+      fileBuf = fs.readFileSync(filePath) as ArrayBuffer
+    } catch (e) {
+      showTip('读取图片失败')
+      return { retCode: -1, message: '读取图片失败', data: null as any }
+    }
+    const lower = filePath.toLowerCase()
+    const contentType = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/jpeg'
+    const filename = `shot-${i}${lower.endsWith('.png') ? '.png' : lower.endsWith('.webp') ? '.webp' : '.jpg'}`
+    pushText(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`
+    )
+    parts.push(fileBuf)
+    pushText('\r\n')
+  }
+  pushText(`--${boundary}--\r\n`)
+
+  const body = concatArrayBuffers(parts)
+  const url = `${getBaseURL()}${V}/ai/parse-image`
+  return new Promise((resolve) => {
+    wx.request({
+      url,
+      method: 'POST',
+      header: {
+        ...authHeader(),
+        'Content-Type': `multipart/form-data; boundary=${boundary}`
+      },
+      data: body,
+      timeout: 5 * 60 * 1000,
+      success: (res) => {
+        let bodyRes: ApiBody<{ items: any[] }>
+        try {
+          bodyRes = typeof res.data === 'string' ? JSON.parse(res.data) : (res.data as any)
+        } catch (e) {
+          bodyRes = { retCode: -1, message: '解析失败', data: null as any }
+        }
+        if (!bodyRes || bodyRes.retCode == null) {
+          bodyRes = { retCode: -1, message: '解析失败', data: null as any }
+        }
+        if (bodyRes.retCode !== 0) showTip(bodyRes.message || '解析失败')
+        resolve(bodyRes)
+      },
+      fail: () => {
+        showTip('网络异常')
+        resolve({ retCode: -1, message: '网络异常', data: null as any })
+      }
+    })
+  })
+}
+
 /** 上传一张记账照片，返回未挂接的照片 id */
 export async function uploadTransactionImage(billId: string, filePath: string): Promise<ApiBody<{ id: string }>> {
   if (isExpired()) {

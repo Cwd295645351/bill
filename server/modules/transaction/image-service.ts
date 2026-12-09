@@ -14,8 +14,9 @@ import { v4 as uuidv4 } from 'uuid'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { db, transactionImages, transactions, type DbTransaction } from '../../database'
 import VERSION from '../../config/version'
+import { getOssClientConfig, urlSecret as ossUrlSecret } from '../../config/aliyun'
 
-/** 单张上限 10MB，与入口 koa-body 的 maxFileSize 一致 */
+/** 单张上限 10MB（入口 multipart 累计上限见 app.ts，单张仍在此校验） */
 const MAX_IMAGE_SIZE = 10485760
 /** 查看地址有效期：2 小时 */
 const VIEW_URL_TTL_SEC = 2 * 60 * 60
@@ -47,21 +48,10 @@ const detectImageType = (buf: Buffer | null | undefined) => {
   return null
 }
 
-const getOssConfig = () => {
-  const region = process.env.OSS_REGION
-  const bucket = process.env.OSS_BUCKET
-  const accessKeyId = process.env.OSS_ACCESS_KEY_ID
-  const accessKeySecret = process.env.OSS_ACCESS_KEY_SECRET
-  if (!region || !bucket || !accessKeyId || !accessKeySecret) {
-    return null
-  }
-  return { region, bucket, accessKeyId, accessKeySecret }
-}
-
-const getUrlSecret = () => process.env.OSS_URL_SECRET || ''
+const getUrlSecret = () => ossUrlSecret || ''
 
 const createOssClient = () => {
-  const conf = getOssConfig()
+  const conf = getOssClientConfig()
   if (!conf) return null
   // 强制 HTTPS；默认 http/80 在部分网络下会 socket hang up
   return new OSS({ ...conf, secure: true })

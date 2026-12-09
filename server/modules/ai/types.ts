@@ -69,5 +69,11 @@ export interface ParseOneResult {
   items: ParseDraftItem[]
 }
 
+/** 账单截图解析成功时放进 data 的对象。条数不设上限。 */
+export interface ParseImageResult {
+  /** 草稿列表。成功时至少 1 条，不做截断 */
+  items: ParseDraftItem[]
+}
+
 /** 解析成功时放进 data 的列表。 */
 export type ParseBatchResult = ParsedExpenseItem[]

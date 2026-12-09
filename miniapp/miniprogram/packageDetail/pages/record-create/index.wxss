@@ -11,8 +11,9 @@
 
 .mode-switch {
   display: flex;
-  width: 360rpx;
-  margin: 16rpx auto 8rpx;
+  width: auto;
+  max-width: 100%;
+  margin: 16rpx 24rpx 8rpx;
   overflow: hidden;
   background: #f2f3f5;
   border-radius: 32rpx;
@@ -20,10 +21,13 @@
 
 .mode {
   flex: 1;
+  min-width: 0;
+  padding: 0 8rpx;
   text-align: center;
   line-height: 64rpx;
-  font-size: 26rpx;
+  font-size: 24rpx;
   color: #8a9692;
+  white-space: nowrap;
 }
 
 .mode.on {
@@ -80,9 +84,49 @@
 
 .sentence-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16rpx;
   margin-top: 12rpx;
+}
+
+/* 选图行：两格各 50%，用内边距做出间隙，避免 flex+margin 把总宽撑出屏幕 */
+.shot-actions {
+  display: block;
+  width: 100%;
+  margin-top: 12rpx;
+  box-sizing: border-box;
+}
+
+.shot-row {
+  display: flex;
+  width: 100%;
+  margin-bottom: 16rpx;
+  box-sizing: border-box;
+}
+
+.shot-cell {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.shot-row.is-pair .shot-cell {
+  width: 50%;
+}
+
+.shot-row.is-pair .shot-cell:first-child {
+  padding-right: 8rpx;
+}
+
+.shot-row.is-pair .shot-cell:last-child {
+  padding-left: 8rpx;
+}
+
+/* 压过开发者工具/基础库注入的 wx-button { width: 184px } */
+.shot-btn {
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .queue-hint,

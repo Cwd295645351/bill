@@ -7,75 +7,72 @@
         <el-button type="primary" @click="locateToDate">定位</el-button>
       </div>
       <div class="timeline-scroll">
-      <el-scrollbar ref="scrollbarRef" view-class="list-container" @scroll="onScroll" height="100%">
-        <div v-show="loadingDirection === 'newer'" class="tips-label">正在加载数据...</div>
-        <div class="month-group" v-for="month in monthGroups" :key="month.month">
-          <div class="month-header" @click="toggleMonth(month.month)">
-            <span class="month-label">{{ month.label }}</span>
-            <span class="month-summary">{{ month.count }} 笔 · {{ Number(month.money).toFixed(2) }}</span>
-            <el-icon>
-              <ArrowDown v-if="!collapsedMonths.has(month.month)" />
-              <ArrowRight v-else />
-            </el-icon>
-          </div>
-          <template v-if="!collapsedMonths.has(month.month)">
-        <div class="list-item" v-for="item in month.days" :key="item.date" :data-date="item.date" :class="{ 'is-reverse': item.reverse }">
-          <div class="decorate">
-            <div class="line"></div>
-            <div class="circle"></div>
-          </div>
-          <div class="date">{{ item.date }} {{ item.week }}</div>
-          <div class="date-overview">
-            <div class="types">
-              <div class="type-item" v-for="typeData in item.types" :key="typeData.name">
-                {{ typeData.name }}: <span>{{ typeData.money.toFixed(2) }}</span>
-              </div>
+        <el-scrollbar ref="scrollbarRef" view-class="list-container" @scroll="onScroll" height="100%">
+          <div v-show="loadingDirection === 'newer'" class="tips-label">正在加载数据...</div>
+          <div class="month-group" v-for="month in monthGroups" :key="month.month">
+            <div class="month-header" @click="toggleMonth(month.month)">
+              <span class="month-label">{{ month.label }}</span>
+              <span class="month-summary">{{ month.count }} 笔 · {{ Number(month.money).toFixed(2) }}</span>
+              <el-icon>
+                <ArrowDown v-if="!collapsedMonths.has(month.month)" />
+                <ArrowRight v-else />
+              </el-icon>
             </div>
-          </div>
-          <div class="detail">
-            <div class="detail-item" v-for="detail in item.arr" :style="{ '--belong-bg': belongBg(detail.belongUserIds) }" :class="{ 'gray-background': detail.reimbursement !== 0 }" :key="detail.id">
-              <div class="top">
-                <div class="top-main">
-                  <div class="cat-badge">
-                    <i
-                      v-if="categoryIconClass(detail[typeName])"
-                      class="iconfont"
-                      :class="categoryIconClass(detail[typeName])"
-                    />
-                    <span v-else>{{ categoryShort(detail[typeName]) }}</span>
-                  </div>
-                  <div class="top-text">
-                    <span class="cat-name">{{ detail[typeName] }}</span>
-                    <span class="sep">·</span>
-                    <span class="belong-user">{{ detail.belongUserName }}</span>
-                    <span v-if="type === 1" class="pay-tip">{{ detail.payMethodName }}</span>
+            <template v-if="!collapsedMonths.has(month.month)">
+              <div class="list-item" v-for="item in month.days" :key="item.date" :data-date="item.date" :class="{ 'is-reverse': item.reverse }">
+                <div class="decorate">
+                  <div class="line"></div>
+                  <div class="circle"></div>
+                </div>
+                <div class="date">{{ item.date }} {{ item.week }}</div>
+                <div class="date-overview">
+                  <div class="types">
+                    <div class="type-item" v-for="typeData in item.types" :key="typeData.name">
+                      {{ typeData.name }}: <span>{{ typeData.money.toFixed(2) }}</span>
+                    </div>
                   </div>
                 </div>
-                <div class="money">{{ detail.money }}</div>
-              </div>
-              <div class="remark-container">
-                <div class="remark">
-                  <span>{{ detail.remark }}</span>
-                  <el-link
-                    v-if="detail.images && detail.images.length"
-                    type="primary"
-                    class="photo-link"
-                    @click.stop="previewImages(detail)"
-                  >查看照片 {{ detail.images.length }}</el-link>
+                <div class="detail">
+                  <div
+                    class="detail-item"
+                    v-for="detail in item.arr"
+                    :style="{ '--belong-bg': belongBg(detail.belongUserIds) }"
+                    :class="{ 'gray-background': detail.reimbursement !== 0 }"
+                    :key="detail.id"
+                  >
+                    <div class="top">
+                      <div class="top-main">
+                        <div class="cat-badge">
+                          <i v-if="categoryIconClass(detail[typeName])" class="iconfont" :class="categoryIconClass(detail[typeName])" />
+                          <span v-else>{{ categoryShort(detail[typeName]) }}</span>
+                        </div>
+                        <div class="top-text">
+                          <span class="cat-name">{{ detail[typeName] }}</span>
+                          <span class="sep">·</span>
+                          <span class="belong-user">{{ detail.belongUserName }}</span>
+                          <span v-if="type === 1" class="pay-tip">{{ detail.payMethodName }}</span>
+                        </div>
+                      </div>
+                      <div class="money">{{ detail.money }}</div>
+                    </div>
+                    <div class="remark-container">
+                      <div class="remark">
+                        <span>{{ detail.remark }}</span>
+                        <el-link v-if="detail.images && detail.images.length" type="primary" class="photo-link" @click.stop="previewImages(detail)">查看照片 {{ detail.images.length }}</el-link>
+                      </div>
+                      <div class="operate" v-if="canManage(detail)">
+                        <el-link type="info" @click="showEditDialog(detail)">编辑</el-link>
+                        <el-link type="danger" @click="showDeleteDialog(detail)">删除</el-link>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="operate" v-if="canManage(detail)">
-                  <el-link type="info" @click="showEditDialog(detail)">编辑</el-link>
-                  <el-link type="danger" @click="showDeleteDialog(detail)">删除</el-link>
-                </div>
               </div>
-            </div>
+            </template>
           </div>
-        </div>
-          </template>
-        </div>
-        <div v-show="loadingDirection === 'older'" class="tips-label">正在加载数据...</div>
-        <div v-show="listFetchedOnce && !hasOlder" class="tips-label">没有更多了</div>
-      </el-scrollbar>
+          <div v-show="loadingDirection === 'older'" class="tips-label">正在加载数据...</div>
+          <div v-show="listFetchedOnce && !hasOlder" class="tips-label">没有更多了</div>
+        </el-scrollbar>
       </div>
     </div>
     <div class="header">
@@ -134,7 +131,10 @@
             <el-button @click="search">查询</el-button>
             <el-button @click="exportExcel">导出</el-button>
             <el-button v-show="!showAdd" @click="changeAddContainer">新增</el-button>
+          </el-form-item>
+          <el-form-item class="form-item form-actions form-actions-parse" size="large">
             <el-button @click="batchDialog = true">批量解析</el-button>
+            <el-button @click="openImageParse">账单截图解析</el-button>
           </el-form-item>
         </el-form>
         <!-- 新增交易 -->
@@ -157,7 +157,17 @@
               <el-input-number v-model="addInformation.money" :controls="false" :precision="2" :step="0.01" :min="0" placeholder="请输入" />
             </el-form-item>
             <el-form-item class="form-item width-300" size="large" label="归属人">
-              <el-select v-if="type === 1" :model-value="addBelong" @update:model-value="onAddBelongChange" multiple collapse-tags collapse-tags-tooltip filterable placeholder="请选择" automatic-dropdown>
+              <el-select
+                v-if="type === 1"
+                :model-value="addBelong"
+                @update:model-value="onAddBelongChange"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                filterable
+                placeholder="请选择"
+                automatic-dropdown
+              >
                 <el-option label="全部" :value="PUBLIC_OPTION"></el-option>
                 <el-option v-for="item in users" :key="item.id" :label="item.name" :value="item.id"></el-option>
               </el-select>
@@ -189,14 +199,7 @@
                   </button>
                 </div>
                 <label v-if="addImages.length < 9" class="edit-photo-add">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/gif,image/webp"
-                    multiple
-                    hidden
-                    :disabled="photoUploading || saveLoading"
-                    @change="onPickAddPhotos"
-                  />
+                  <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden :disabled="photoUploading || saveLoading" @change="onPickAddPhotos" />
                   <span>{{ photoUploading ? '上传中…' : '+' }}</span>
                 </label>
               </div>
@@ -232,7 +235,17 @@
           </el-select>
         </el-form-item>
         <el-form-item class="form-item" size="large" label="归属人">
-          <el-select v-if="type === 1" :model-value="editBelong" @update:model-value="onEditBelongChange" multiple collapse-tags collapse-tags-tooltip filterable placeholder="请选择" automatic-dropdown>
+          <el-select
+            v-if="type === 1"
+            :model-value="editBelong"
+            @update:model-value="onEditBelongChange"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            filterable
+            placeholder="请选择"
+            automatic-dropdown
+          >
             <el-option label="全部" :value="PUBLIC_OPTION"></el-option>
             <el-option v-for="item in users" :key="item.id" :label="item.name" :value="item.id"></el-option>
           </el-select>
@@ -271,14 +284,7 @@
               </button>
             </div>
             <label v-if="editImages.length < 9" class="edit-photo-add">
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                multiple
-                hidden
-                :disabled="photoUploading || btnLoading"
-                @change="onPickEditPhotos"
-              />
+              <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden :disabled="photoUploading || btnLoading" @change="onPickEditPhotos" />
               <span>{{ photoUploading ? '上传中…' : '+' }}</span>
             </label>
           </div>
@@ -292,12 +298,19 @@
         </div>
       </template>
     </el-dialog>
-    <el-image-viewer
-      v-if="previewVisible"
-      :url-list="previewUrls"
-      :initial-index="previewIndex"
-      @close="previewVisible = false"
-    />
+    <el-image-viewer v-if="previewVisible" :url-list="previewUrls" :initial-index="previewIndex" @close="previewVisible = false" />
+    <el-dialog title="账单截图解析" class="batch-parse-dialog" v-model="imageParseDialog" :close-on-click-modal="false" width="480px">
+      <p style="margin: 0 0 12px; color: #5b6b66; font-size: 13px; line-height: 1.5">选择 1～9 张账单列表截图（jpeg/png/webp），一次识别；结果进入下方批量表核对，截图不会保存为附图。</p>
+      <input ref="imageParseInputRef" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display: none" @change="onImageParseFiles" />
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+        <el-button @click="imageParseInputRef?.click()">选图（{{ imageParseFiles.length }}/9）</el-button>
+        <el-button v-if="imageParseFiles.length" plain @click="imageParseFiles = []">清空</el-button>
+        <el-button type="primary" :loading="loading" @click="handleImageParse">解析</el-button>
+      </div>
+      <ul v-if="imageParseFiles.length" style="margin: 12px 0 0; padding-left: 18px; font-size: 12px; color: #5b6b66">
+        <li v-for="(f, i) in imageParseFiles" :key="i">{{ f.name }}</li>
+      </ul>
+    </el-dialog>
     <el-dialog title="批量解析" class="batch-parse-dialog" v-model="batchDialog" :close-on-click-modal="false">
       <div class="batch-input-area">
         <el-input v-model="batchText" type="textarea" :rows="6" placeholder="请输入内容，每行一条记录..." />
@@ -450,7 +463,7 @@ const {
   addAddImages,
 } = useAddEdit({ search, type })
 
-const { parseBatch, loading } = useParse()
+const { parseBatch, parseImage, loading } = useParse()
 
 const previewVisible = ref(false)
 const previewUrls = ref<string[]>([])
@@ -499,6 +512,10 @@ const belongBg = (belongUserIds: string[] = []) => {
 /** 批量解析相关 */
 const batchDialog = ref(false)
 const batchText = ref('')
+/** 账单截图解析选图 */
+const imageParseDialog = ref(false)
+const imageParseFiles = ref<File[]>([])
+const imageParseInputRef = ref<HTMLInputElement | null>(null)
 type BatchDraftRow = {
   remark: string
   type: 1 | 2
@@ -510,6 +527,42 @@ type BatchDraftRow = {
 }
 
 const batchResults = ref<BatchDraftRow[]>([])
+
+const openImageParse = () => {
+  imageParseFiles.value = []
+  imageParseDialog.value = true
+}
+
+const onImageParseFiles = (e: Event) => {
+  const input = e.target as HTMLInputElement
+  imageParseFiles.value = Array.from(input.files || []).slice(0, 9)
+  input.value = ''
+}
+
+const applyBatchRows = (results: BatchDraftRow[]) => {
+  batchResults.value = results.map((row) => {
+    const next: BatchDraftRow = {
+      ...row,
+      type: row.type === 2 ? 2 : 1,
+    }
+    if (next.type === 2 && !next.belongUserId) {
+      next.belongUserId = String(userInfo.value?.userId || users.value[0]?.id || '')
+    }
+    return next
+  })
+}
+
+const handleImageParse = async () => {
+  if (!imageParseFiles.value.length) {
+    ElMessage.warning('请选择 1～9 张图片')
+    return
+  }
+  const results = await parseImage(imageParseFiles.value)
+  if (!results.length) return
+  applyBatchRows(results)
+  imageParseDialog.value = false
+  batchDialog.value = true
+}
 
 /** 切到收入时清掉支出类型；收入归属不能是「全部」 */
 const onBatchTypeChange = (row: BatchDraftRow) => {
@@ -543,16 +596,7 @@ const handleBatchParse = async () => {
     return
   }
   const results = await parseBatch(batchText.value)
-  batchResults.value = results.map((row) => {
-    const next: BatchDraftRow = {
-      ...row,
-      type: row.type === 2 ? 2 : 1,
-    }
-    if (next.type === 2 && !next.belongUserId) {
-      next.belongUserId = String(userInfo.value?.userId || users.value[0]?.id || '')
-    }
-    return next
-  })
+  applyBatchRows(results)
 }
 
 const handleBatchSave = async () => {
@@ -942,15 +986,20 @@ const handleBatchSave = async () => {
   }
   .form-actions {
     .el-form-item__content {
+      display: flex;
+      width: 100%;
       flex-wrap: nowrap;
       gap: 8px;
     }
     .el-button {
       flex: 1;
       margin-left: 0;
-      padding-left: 0;
-      padding-right: 0;
+      white-space: nowrap;
     }
+  }
+  /* 解析按钮独占第二行，同样铺满 300 宽 */
+  .form-actions-parse {
+    display: flex;
   }
   .el-radio {
     margin-right: 10px;

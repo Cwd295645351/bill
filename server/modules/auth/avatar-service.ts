@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { and, eq } from 'drizzle-orm'
 import { db, users } from '../../database'
 import VERSION from '../../config/version'
+import { getOssClientConfig, urlSecret as ossUrlSecret } from '../../config/aliyun'
 
 const MAX_IMAGE_SIZE = 10485760
 const VIEW_URL_TTL_SEC = 7 * 24 * 60 * 60
@@ -38,19 +39,10 @@ const detectImageType = (buf: Buffer | null | undefined) => {
   return null
 }
 
-const getOssConfig = () => {
-  const region = process.env.OSS_REGION
-  const bucket = process.env.OSS_BUCKET
-  const accessKeyId = process.env.OSS_ACCESS_KEY_ID
-  const accessKeySecret = process.env.OSS_ACCESS_KEY_SECRET
-  if (!region || !bucket || !accessKeyId || !accessKeySecret) return null
-  return { region, bucket, accessKeyId, accessKeySecret }
-}
-
-const getUrlSecret = () => process.env.OSS_URL_SECRET || ''
+const getUrlSecret = () => ossUrlSecret || ''
 
 const createOssClient = () => {
-  const conf = getOssConfig()
+  const conf = getOssClientConfig()
   if (!conf) return null
   return new OSS({ ...conf, secure: true })
 }

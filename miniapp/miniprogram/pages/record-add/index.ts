@@ -1,4 +1,11 @@
-import { addTransaction, getBillDetail, getBillList, parseOne, readClientTimeZone } from '../../apis/index'
+import {
+  addTransaction,
+  getBillDetail,
+  getBillList,
+  parseImage,
+  parseOne,
+  readClientTimeZone
+} from '../../apis/index'
 import { appShareBehavior } from '../../behaviors/app-share'
 import { guardPage } from '../../utils/auth'
 import { getLastBillId, setBillDict, setLastBillId, setLastPref } from '../../utils/storage'
@@ -25,9 +32,10 @@ Page({
     billName: '请选择账本',
     showBills: false,
     saving: false,
-    /** 默认进入手工记账；一句话解析是另一页，用顶部按钮切换 */
-    entryMode: 'manual' as 'manual' | 'sentence',
+    /** 默认进入手工记账；一句话 / 账单截图用顶部切换 */
+    entryMode: 'manual' as 'manual' | 'sentence' | 'screenshot',
     sentenceText: '',
+    screenshotPaths: [] as string[],
     parsing: false,
     prefillHint: '',
     showDraftList: false,
@@ -40,10 +48,7 @@ Page({
   async onShow() {
     const ok = await guardPage()
     if (!ok) return
-    // tab 页再次打开时回到手工记账；不清理队列和表单，避免选图回来丢掉待确认草稿
-    if (this.data.entryMode !== 'manual') {
-      this.setData({ entryMode: 'manual' })
-    }
+    // 不在 onShow 强制回手工：wx.chooseMedia 返回也会触发 onShow，否则会丢掉账单截图态
     await this.loadBills()
   },
 
@@ -73,6 +78,7 @@ Page({
       billName: name || res.data.name,
       entryMode: 'manual',
       sentenceText: '',
+      screenshotPaths: [],
       prefillHint: '',
       showDraftList: false,
       draftList: [],
@@ -82,10 +88,66 @@ Page({
     })
   },
 
-  /** 在手工记账和一句话解析两页之间切换 */
+  /** 手工 / 一句话 / 账单截图三态切换 */
   onSwitchMode(e: WechatMiniprogram.TouchEvent) {
-    const mode = e.currentTarget.dataset.mode === 'sentence' ? 'sentence' : 'manual'
+    const raw = String(e.currentTarget.dataset.mode || 'manual')
+    const mode = raw === 'sentence' || raw === 'screenshot' ? raw : 'manual'
     this.setData({ entryMode: mode })
+  },
+
+  /** 仅相册多选，最多 9 张；不提供拍照 */
+  onChooseScreenshot() {
+    wx.chooseMedia({
+      count: 9,
+      mediaType: ['image'],
+      sourceType: ['album'],
+      success: (res) => {
+        const paths = (res.tempFiles || [])
+          .map((f) => f.tempFilePath)
+          .filter(Boolean)
+          .slice(0, 9)
+        // 显式留在账单截图，避免选图回调与 onShow 竞态后看起来像丢了解析入口
+        this.setData({ screenshotPaths: paths, entryMode: 'screenshot' })
+      }
+    })
+  },
+
+  onClearScreenshots() {
+    this.setData({ screenshotPaths: [] })
+  },
+
+  async onParseScreenshot() {
+    if (this.data.parsing) return
+    if (!this.data.bill || !this.data.bill.id) {
+      wx.showToast({ title: '请选择账本', icon: 'none' })
+      return
+    }
+    const paths = this.data.screenshotPaths || []
+    if (!paths.length) {
+      wx.showToast({ title: '请选择 1～9 张图片', icon: 'none' })
+      return
+    }
+    this.setData({ parsing: true })
+    try {
+      const res = await parseImage({
+        billId: this.data.bill.id,
+        filePaths: paths,
+        timezone: readClientTimeZone()
+      })
+      if (res.retCode !== 0 || !res.data || !Array.isArray(res.data.items) || !res.data.items.length) {
+        wx.showToast({ title: res.message || '解析失败，可继续手填', icon: 'none' })
+        return
+      }
+      const items = res.data.items.map(toDraftView)
+      if (items.length === 1) {
+        this.setData({ draftQueue: [], showDraftList: false, draftList: [], canSkip: false })
+        this.applyDraft(items[0], 0)
+        return
+      }
+      this.setData({ showDraftList: true, draftList: items, draftQueue: [], canSkip: false, queueHint: '' })
+    } finally {
+      this.setData({ parsing: false })
+    }
   },
 
   openBills() {

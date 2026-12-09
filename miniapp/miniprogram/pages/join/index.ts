@@ -1,7 +1,8 @@
 import { joinBill } from '../../apis/index'
 import { appShareBehavior } from '../../behaviors/app-share'
-import { ensureLogin } from '../../utils/auth'
+import { startLogin, trySilentLogin } from '../../utils/auth'
 import { getManualLogout, getUser, isExpired } from '../../utils/storage'
+import { showTip } from '../../utils/tip'
 
 Page({
   behaviors: [appShareBehavior],
@@ -10,7 +11,9 @@ Page({
     code: '',
     name: '共享账本',
     message: '',
-    joined: false
+    joined: false,
+    needLogin: false,
+    loggingIn: false
   },
 
   onLoad(query: Record<string, string>) {
@@ -23,19 +26,22 @@ Page({
   async onShow() {
     if (this.data.joined) return
     if (getManualLogout()) {
-      wx.switchTab({ url: '/pages/mine/index' })
+      this.setData({ needLogin: true, message: '请先登录后再加入账本' })
       return
     }
-    const status = getUser() && !isExpired() ? 'ok' : await ensureLogin()
-    if (status === 'bind') {
-      const redirect = `/pages/join/index?code=${encodeURIComponent(this.data.code)}&name=${encodeURIComponent(this.data.name)}`
-      wx.reLaunch({ url: `/pages/bind/index?redirect=${encodeURIComponent(redirect)}` })
+    const status = getUser() && !isExpired() ? 'ok' : await trySilentLogin()
+    if (status === 'ok') {
+      this.setData({ needLogin: false })
+      this.promptJoin()
       return
     }
-    if (status !== 'ok') {
-      this.setData({ message: '请先登录后再加入账本' })
-      return
-    }
+    this.setData({
+      needLogin: true,
+      message: status === 'bind' ? '登录并绑定账号后即可加入账本' : '请先登录后再加入账本'
+    })
+  },
+
+  promptJoin() {
     if (this.prompted) return
     this.prompted = true
     wx.showModal({
@@ -48,24 +54,44 @@ Page({
     })
   },
 
+  async onLogin() {
+    if (this.data.loggingIn) return
+    this.setData({ loggingIn: true })
+    const redirect = `/pages/join/index?code=${encodeURIComponent(this.data.code)}&name=${encodeURIComponent(this.data.name)}`
+    const ret = await startLogin(redirect)
+    this.setData({ loggingIn: false })
+    if (ret.status === 'ok') {
+      this.setData({ needLogin: false, message: '' })
+      this.promptJoin()
+      return
+    }
+    if (ret.status === 'fail') showTip(ret.message || '登录失败，请稍后重试')
+  },
+
   async doJoin() {
-    if (!this.data.code) {
-      this.setData({ message: '邀请码无效' })
-      return
-    }
-    wx.showLoading({ title: '加入中' })
-    const res = await joinBill(this.data.code)
-    wx.hideLoading()
-    if (res.retCode === 0) {
+    const ret = await joinBill(this.data.code)
+    if (ret.retCode === 0) {
       this.setData({ joined: true, message: '已加入账本' })
+      wx.showToast({ title: '已加入' })
+      setTimeout(() => wx.switchTab({ url: '/pages/bills/index' }), 500)
       return
     }
-    const raw = res.message || '加入失败'
-    const message = raw.indexOf('失效') >= 0 ? '邀请已失效，请让创建者重新分享' : raw
+    const message =
+      ret.message && ret.message.indexOf('失效') >= 0 ? '邀请已失效，请让创建者重新分享' : ret.message || '加入失败'
     this.setData({ message })
+  },
+
+  onRetry() {
+    if (this.data.needLogin) {
+      void this.onLogin()
+      return
+    }
+    this.prompted = false
+    this.promptJoin()
   },
 
   goBills() {
     wx.switchTab({ url: '/pages/bills/index' })
   }
 })
+

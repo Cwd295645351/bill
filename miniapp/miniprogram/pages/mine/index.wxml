@@ -15,7 +15,7 @@
     <van-cell wx:if="{{ !loggedOut }}" title="通过邀请码加入" is-link bind:click="onJoin" />
     <van-cell wx:if="{{ !loggedOut }}" title="退出登录" is-link bind:click="onLogout" />
     <view wx:else class="relogin">
-      <van-button type="primary" block color="#1f6f5b" bind:click="onRelogin">重新进入</van-button>
+      <van-button type="primary" block color="#1f6f5b" bind:click="onRelogin">微信登录</van-button>
     </view>
   </view>
 

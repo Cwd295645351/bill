@@ -1,7 +1,7 @@
 import { joinBill, updateProfile, changePassword, uploadAvatar, getLoginConfig } from '../../apis/index'
 import { appShareBehavior } from '../../behaviors/app-share'
-import { ensureLogin } from '../../utils/auth'
-import { clearManualLogout, getManualLogout, getUser, patchUser, setManualLogout } from '../../utils/storage'
+import { startLogin, trySilentLogin } from '../../utils/auth'
+import { getManualLogout, getUser, patchUser, setManualLogout } from '../../utils/storage'
 import { encryptPassword } from '../../utils/rsa'
 import { showTip } from '../../utils/tip'
 
@@ -32,8 +32,9 @@ Page({
       return
     }
     this.renderUser()
-    ensureLogin().then((status) => {
+    trySilentLogin().then((status) => {
       if (status === 'ok') this.renderUser()
+      else if (status !== 'bind') this.setData({ loggedOut: true, avatarUrl: '' })
     })
   },
 
@@ -276,7 +277,7 @@ Page({
   onLogout() {
     wx.showModal({
       title: '退出登录',
-      content: '退出后需要手动重新进入。微信绑定仍会保留。',
+      content: '退出后可继续浏览首页，记账需重新登录。微信绑定仍会保留。',
       success: (res) => {
         if (!res.confirm) return
         setManualLogout()
@@ -286,18 +287,13 @@ Page({
   },
 
   async onRelogin() {
-    clearManualLogout()
     wx.showLoading({ title: '登录中' })
-    const status = await ensureLogin()
+    const ret = await startLogin('/pages/mine/index')
     wx.hideLoading()
-    if (status === 'ok') {
+    if (ret.status === 'ok') {
       this.renderUser()
       return
     }
-    if (status === 'bind') {
-      wx.reLaunch({ url: '/pages/bind/index' })
-      return
-    }
-    showTip('登录失败')
+    if (ret.status === 'fail') showTip(ret.message || '登录失败')
   }
 })

@@ -26,3 +26,50 @@
   padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
   background: #fff;
 }
+
+.guest {
+  flex: 1;
+  padding: 96rpx 48rpx 48rpx;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(31, 111, 91, 0.1), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(154, 161, 147, 0.16), transparent 36%),
+    linear-gradient(180deg, #fffcf8 0%, #f6f5f2 100%);
+}
+
+.guest-brand {
+  font-size: 56rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  color: #1f6f5b;
+}
+
+.guest-desc {
+  margin-top: 20rpx;
+  font-size: 28rpx;
+  line-height: 1.7;
+  color: #6f776c;
+}
+
+.guest-points {
+  margin: 56rpx 0 64rpx;
+}
+
+.guest-point {
+  position: relative;
+  padding: 18rpx 0 18rpx 28rpx;
+  font-size: 28rpx;
+  color: #2c3330;
+  line-height: 1.5;
+}
+
+.guest-point::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 32rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #1f6f5b;
+}

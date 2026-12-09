@@ -7,8 +7,17 @@ import {
   readClientTimeZone
 } from '../../apis/index'
 import { appShareBehavior } from '../../behaviors/app-share'
-import { guardPage } from '../../utils/auth'
-import { getLastBillId, setBillDict, setLastBillId, setLastPref } from '../../utils/storage'
+import { startLogin, trySilentLogin } from '../../utils/auth'
+import {
+  getLastBillId,
+  getManualLogout,
+  getUser,
+  isExpired,
+  setBillDict,
+  setLastBillId,
+  setLastPref
+} from '../../utils/storage'
+import { showTip } from '../../utils/tip'
 import { hideSaveLoading, showSaveLoading, uploadPendingPhotos } from '../../utils/upload-photos'
 
 const PREFILL_HINT = '已预填，请确认后保存；归属沿用默认，请手改'
@@ -26,6 +35,8 @@ function toDraftView(item: any) {
 Page({
   behaviors: [appShareBehavior],
   data: {
+    needLogin: false,
+    loggingIn: false,
     bills: [] as any[],
     billNames: [] as string[],
     bill: null as any,
@@ -46,10 +57,37 @@ Page({
   },
 
   async onShow() {
-    const ok = await guardPage()
-    if (!ok) return
     // 不在 onShow 强制回手工：wx.chooseMedia 返回也会触发 onShow，否则会丢掉账单截图态
+    if (getManualLogout()) {
+      this.setData({ needLogin: true })
+      return
+    }
+    if (!(getUser() && !isExpired())) {
+      const status = await trySilentLogin()
+      if (status === 'ok') {
+        this.setData({ needLogin: false })
+        await this.loadBills()
+        return
+      }
+      // 未登录不自动跳绑定，避免审核视为强制授权；展示登录入口
+      this.setData({ needLogin: true })
+      return
+    }
+    this.setData({ needLogin: false })
     await this.loadBills()
+  },
+
+  async onLogin() {
+    if (this.data.loggingIn) return
+    this.setData({ loggingIn: true })
+    const ret = await startLogin('/pages/record-add/index')
+    this.setData({ loggingIn: false })
+    if (ret.status === 'ok') {
+      this.setData({ needLogin: false })
+      await this.loadBills()
+      return
+    }
+    if (ret.status === 'fail') showTip(ret.message || '登录失败，请稍后重试')
   },
 
   async loadBills() {

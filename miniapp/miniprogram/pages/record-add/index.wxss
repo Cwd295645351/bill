@@ -5,6 +5,16 @@
   background: #fff;
 }
 
+.login-gate {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+  gap: 24rpx;
+}
+
 .bill-bar {
   display: flex;
   align-items: center;

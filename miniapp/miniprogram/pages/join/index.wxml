@@ -1,6 +1,16 @@
 <view class="page">
   <view class="name">《{{ name }}》</view>
   <view class="message">{{ message || '正在确认邀请…' }}</view>
-  <van-button wx:if="{{ !joined }}" type="primary" block color="#1f6f5b" bind:click="doJoin">确认加入</van-button>
+  <van-button
+    wx:if="{{ needLogin }}"
+    type="primary"
+    block
+    color="#1f6f5b"
+    loading="{{ loggingIn }}"
+    bind:click="onLogin"
+  >
+    微信登录
+  </van-button>
+  <van-button wx:elif="{{ !joined }}" type="primary" block color="#1f6f5b" bind:click="onRetry">确认加入</van-button>
   <van-button wx:else type="primary" block color="#1f6f5b" bind:click="goBills">去账本</van-button>
 </view>

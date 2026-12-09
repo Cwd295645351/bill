@@ -71,6 +71,13 @@ export function clearUser() {
   wx.removeStorageSync(EXPIRE_KEY)
 }
 
+/** 更新本地会话里的用户展示字段（昵称、头像、收支汇总等） */
+export function patchUser(partial: Partial<SessionUser>) {
+  const user = getUser()
+  if (!user) return
+  wx.setStorageSync(USER_KEY, Object.assign({}, user, partial))
+}
+
 /** 主动退出后不再静默登录，直到用户点击重新进入 */
 export function setManualLogout() {
   clearUser()

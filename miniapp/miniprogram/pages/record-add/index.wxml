@@ -1,4 +1,11 @@
 <view class="page">
+  <view wx:if="{{ needLogin }}" class="login-gate">
+    <van-empty description="登录后即可记一笔" />
+    <van-button type="primary" round color="#1f6f5b" loading="{{ loggingIn }}" bind:click="onLogin">
+      微信登录
+    </van-button>
+  </view>
+  <block wx:else>
   <view class="bill-bar" bindtap="openBills">
     <text class="name">{{ billName }}</text>
     <text class="switch">{{ bills.length ? '切换' : '去账本' }}</text>
@@ -68,4 +75,5 @@
       <view class="draft-cancel" bindtap="onCloseDraftList">关闭并放弃</view>
     </view>
   </van-popup>
+  </block>
 </view>

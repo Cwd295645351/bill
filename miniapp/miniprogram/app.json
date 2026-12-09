@@ -4,7 +4,8 @@
     "pages/record-add/index",
     "pages/mine/index",
     "pages/bind/index",
-    "pages/join/index"
+    "pages/join/index",
+    "pages/launch/index"
   ],
   "subPackages": [
     {

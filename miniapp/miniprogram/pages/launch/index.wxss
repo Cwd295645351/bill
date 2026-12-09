@@ -1,0 +1,38 @@
+.page {
+  min-height: 100vh;
+  padding: 160rpx 48rpx 80rpx;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(31, 111, 91, 0.12), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(154, 161, 147, 0.18), transparent 36%),
+    linear-gradient(180deg, #fffcf8 0%, #f6f5f2 100%);
+}
+
+.brand {
+  font-size: 64rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  color: #1f6f5b;
+}
+
+.subtitle {
+  margin-top: 16rpx;
+  font-size: 28rpx;
+  line-height: 1.6;
+  color: #6f776c;
+}
+
+.status {
+  margin-top: 96rpx;
+  font-size: 28rpx;
+  color: #888;
+  line-height: 1.6;
+}
+
+.action {
+  margin-top: 48rpx;
+}
+
+.browse {
+  margin-top: 24rpx;
+}

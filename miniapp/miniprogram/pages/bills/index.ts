@@ -1,7 +1,8 @@
 import { createBill, deleteBill, getBillList, quitBill } from '../../apis/index'
 import { appShareBehavior } from '../../behaviors/app-share'
-import { guardPage } from '../../utils/auth'
-import { getUser, setLastBillId } from '../../utils/storage'
+import { startLogin, trySilentLogin } from '../../utils/auth'
+import { getManualLogout, getUser, isExpired, setLastBillId } from '../../utils/storage'
+import { showTip } from '../../utils/tip'
 
 const NAME_REG = /^[\u4E00-\u9FA5A-Za-z0-9_]{3,10}$/
 
@@ -10,15 +11,41 @@ Page({
   data: {
     bills: [] as any[],
     loading: true,
+    loggedIn: false,
+    loggingIn: false,
     userId: ''
   },
 
   async onShow() {
-    const ok = await guardPage()
-    if (!ok) return
-    const user = getUser()
-    this.setData({ userId: user ? user.userId : '' })
-    this.load()
+    await this.bootstrap()
+  },
+
+  /** 首页可游客浏览：不强制登录/绑定；已绑定则静默拉账本 */
+  async bootstrap() {
+    this.setData({ loading: true })
+
+    if (getManualLogout()) {
+      this.setData({ loggedIn: false, bills: [], loading: false, userId: '' })
+      return
+    }
+
+    if (getUser() && !isExpired()) {
+      const user = getUser()
+      this.setData({ loggedIn: true, userId: user ? user.userId : '' })
+      await this.load()
+      return
+    }
+
+    const status = await trySilentLogin()
+    if (status === 'ok') {
+      const user = getUser()
+      this.setData({ loggedIn: true, userId: user ? user.userId : '' })
+      await this.load()
+      return
+    }
+
+    // needBind / fail：停留游客态，不打断浏览
+    this.setData({ loggedIn: false, bills: [], loading: false, userId: '' })
   },
 
   async load() {
@@ -28,13 +55,35 @@ Page({
     this.setData({ bills, loading: false })
   },
 
+  async onLogin() {
+    if (this.data.loggingIn) return
+    this.setData({ loggingIn: true })
+    const ret = await startLogin('/pages/bills/index')
+    this.setData({ loggingIn: false })
+    if (ret.status === 'ok') {
+      const user = getUser()
+      this.setData({ loggedIn: true, userId: user ? user.userId : '' })
+      await this.load()
+      return
+    }
+    if (ret.status === 'fail') showTip(ret.message || '登录失败，请稍后重试')
+  },
+
   onOpen(e: WechatMiniprogram.TouchEvent) {
+    if (!this.data.loggedIn) {
+      void this.onLogin()
+      return
+    }
     const id = e.currentTarget.dataset.id
     setLastBillId(id)
     wx.navigateTo({ url: `/packageDetail/pages/bill-detail/index?id=${id}` })
   },
 
   onCreate() {
+    if (!this.data.loggedIn) {
+      void this.onLogin()
+      return
+    }
     wx.showModal({
       title: '新建账本',
       editable: true,

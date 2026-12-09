@@ -1,0 +1,16 @@
+<view class="page">
+  <view class="brand">记账</view>
+  <view class="subtitle">家庭账本，一笔一笔记清楚</view>
+
+  <view wx:if="{{ phase === 'checking' }}" class="status">正在进入…</view>
+  <view wx:elif="{{ message }}" class="status">{{ message }}</view>
+
+  <view wx:if="{{ phase !== 'checking' }}" class="action">
+    <van-button type="primary" block round color="#1f6f5b" loading="{{ loggingIn }}" bind:click="onLogin">
+      微信登录
+    </van-button>
+    <view class="browse">
+      <van-button block round bind:click="onBrowse">先浏览首页</van-button>
+    </view>
+  </view>
+</view>

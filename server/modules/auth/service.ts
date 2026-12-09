@@ -158,14 +158,22 @@ const wxLogin = async (
   code: string
 ): Promise<[string | null, { needBind: true; bindTicket: string } | { needBind: false; user: UserRecord } | null]> => {
   const [err, session] = await code2session(code)
-  if (err || !session) return [err || '微信登录失败', null]
+  if (err || !session) {
+    console.warn('[wx.login] 失败', { reason: err || '微信登录失败' })
+    return [err || '微信登录失败', null]
+  }
   const bind = await findWechatByOpenid(session.openid)
   if (!bind) {
     const bindTicket = await createBindTicket(session.openid)
+    console.info('[wx.login] 需要绑定', { hasTicket: Boolean(bindTicket) })
     return [null, { needBind: true, bindTicket }]
   }
   const user = await findUserById(bind.userId)
-  if (!user) return ['绑定的账号不存在', null]
+  if (!user) {
+    console.warn('[wx.login] 绑定的账号不存在')
+    return ['绑定的账号不存在', null]
+  }
+  console.info('[wx.login] 成功', { userId: user.id })
   return [null, { needBind: false, user }]
 }
 

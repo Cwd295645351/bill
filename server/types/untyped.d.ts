@@ -62,10 +62,15 @@ declare module 'koa-redis' {
   interface RedisClient {
     get(key: string): Promise<string | null>
     set(key: string, value: string, mode: string, ttl: number): Promise<unknown>
+    set(key: string, value: string, mode: string, ttl: number, flag: string): Promise<unknown>
     del(key: string): Promise<unknown>
     incr(key: string): Promise<number>
     decr(key: string): Promise<number>
     expire(key: string, seconds: number): Promise<number>
+    zadd(key: string, score: number, member: string): Promise<number>
+    zremrangebyscore(key: string, min: string | number, max: string | number): Promise<number>
+    zcard(key: string): Promise<number>
+    zrange(key: string, start: number, stop: number, withScores: string): Promise<string[]>
   }
   interface RedisStore {
     client: RedisClient

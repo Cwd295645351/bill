@@ -1,5 +1,6 @@
 import { currentUserId } from '../../http/current-user'
 import { viewOriginOf } from '../../http/view-origin'
+import { readClientSource } from '../../http/client-source'
 import { queryString, readBody, type HttpContext } from '../../types/domain'
 import type { Next } from 'koa'
 import KoaRouter from 'koa-router'
@@ -8,6 +9,17 @@ import jwt from 'jsonwebtoken'
 import { loadSecrets } from '../../config/secrets'
 import { getLoginConfig, updateEncryptionKey, assertAdmin, isAdminUser, login, register, wxLogin, wxBind, wxRegister, updateProfile, changePassword, updateAvatar, toClientUser } from './service'
 import { createCaptcha, consumeCaptcha } from '../../utils/captcha'
+import { xssData } from '../../utils/xss'
+import {
+  noteSourceWindow,
+  readLoginPause,
+  recordPasswordFail,
+  clearPasswordFail,
+  pauseMessage,
+  rateLimitMessage,
+  isPasswordMismatch,
+  type SourceWindowHit
+} from './limit'
 import { getAvatarFile } from './avatar-service'
 import type { UserRecord } from '../../types/entities'
 import type {
@@ -47,6 +59,32 @@ const readCredentials = (username: unknown, password: unknown) => {
   return { username: username as string, password }
 }
 
+/** 与验密相同的规范化登录名，供失败计数与暂停 Key 使用 */
+const normalizedLoginName = (username: string) => xssData(username)
+
+/**
+ * 滑块通过后：登录/绑定已有账号优先返回暂停文案，否则来源过频。
+ * @returns true 表示已写入拒绝响应，调用方应停止
+ */
+const rejectPausedOrRateLimited = async (
+  ctx: HttpContext,
+  loginName: string | null,
+  sourceHit: SourceWindowHit
+): Promise<boolean> => {
+  if (loginName) {
+    const pause = await readLoginPause(loginName)
+    if (pause.paused) {
+      ctx.body = new ResModel(null, pauseMessage(pause.remainingMs), 'error')
+      return true
+    }
+  }
+  if (sourceHit.over) {
+    ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
+    return true
+  }
+  return false
+}
+
 /** 签发访问凭证。刷新凭证取签名段，有效时长 24 小时 */
 const createJwt = (data: { userId?: string | null }) => {
   const EXPIRES_TIME = 24 * 60 * 60
@@ -57,6 +95,11 @@ const createJwt = (data: { userId?: string | null }) => {
 
 // 滑块验证码（登录/注册/绑定前拉取）。入参 CaptchaInput 没有字段
 router.get('/captcha', async (ctx: HttpContext) => {
+  const sourceHit = await noteSourceWindow('cap', readClientSource(ctx))
+  if (sourceHit.over) {
+    ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
+    return
+  }
   try {
     const data: CaptchaResult = await createCaptcha()
     ctx.body = new ResModel(data, '获取成功')
@@ -68,6 +111,7 @@ router.get('/captcha', async (ctx: HttpContext) => {
 
 // 登录
 router.post('/login', async (ctx: HttpContext, next: Next) => {
+  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
   const data = readBody<LoginInput>(ctx)
   const credentials = readCredentials(data.username, data.password)
   if (typeof credentials === 'string') {
@@ -75,15 +119,21 @@ router.post('/login', async (ctx: HttpContext, next: Next) => {
     return
   }
   const { username, password } = credentials
+  const loginName = normalizedLoginName(username)
   const captchaErr = await consumeCaptcha(data.captchaId, data.captchaX)
   if (captchaErr) {
     ctx.body = new ResModel(null, captchaErr, 'error')
     return
   }
+  if (await rejectPausedOrRateLimited(ctx, loginName, sourceHit)) return
   const [err, res] = await login(username, password)
   if (res) {
+    await clearPasswordFail(loginName)
     ctx.body = new ResModel(await writeLoginResult(ctx, res), '登录成功')
-  } else ctx.body = new ResModel(null, err, 'error')
+  } else {
+    if (isPasswordMismatch(err)) await recordPasswordFail(loginName)
+    ctx.body = new ResModel(null, err, 'error')
+  }
 })
 
 /** 组装与密码登录一致的令牌响应，并写入 session 供 H5 / PC 刷新令牌 */
@@ -126,6 +176,7 @@ router.post('/wxLogin', async (ctx: HttpContext) => {
 
 // 小程序首次绑定已有账号
 router.post('/wxBind', async (ctx: HttpContext) => {
+  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
   const data = readBody<WxBindInput>(ctx) || {}
   const { bindTicket } = data
   const credentials = readCredentials(data.username, data.password)
@@ -138,16 +189,20 @@ router.post('/wxBind', async (ctx: HttpContext) => {
     return
   }
   const { username, password } = credentials
+  const loginName = normalizedLoginName(username)
   const captchaErr = await consumeCaptcha(data.captchaId, data.captchaX)
   if (captchaErr) {
     ctx.body = new ResModel(null, captchaErr, 'error')
     return
   }
+  if (await rejectPausedOrRateLimited(ctx, loginName, sourceHit)) return
   const [err, user] = await wxBind({ bindTicket, username, password })
   if (!user) {
+    if (isPasswordMismatch(err)) await recordPasswordFail(loginName)
     ctx.body = new ResModel(null, err, 'error')
     return
   }
+  await clearPasswordFail(loginName)
   const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, user)), needBind: false }
   ctx.body = new ResModel(payload, '绑定成功')
 })
@@ -183,8 +238,9 @@ router.put('/refreshToken', async (ctx: HttpContext, next: Next) => {
   }
 })
 
-// 注册
+// 注册（计入来源次数，不计入登录名失败，不被登录名暂停拦截开户）
 router.post('/register', async (ctx: HttpContext, next: Next) => {
+  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
   const data = readBody<RegisterInput>(ctx)
   const credentials = readCredentials(data.username, data.password)
   const nickName = data.nickName || ''
@@ -198,6 +254,7 @@ router.post('/register', async (ctx: HttpContext, next: Next) => {
     ctx.body = new ResModel(null, captchaErr, 'error')
     return
   }
+  if (await rejectPausedOrRateLimited(ctx, null, sourceHit)) return
   // 注册密码需要校验强度（明文强度校验在controller中解密后进行）
   const [err, res] = await register(username, password, nickName)
   if (res) {
@@ -209,6 +266,7 @@ router.post('/register', async (ctx: HttpContext, next: Next) => {
 
 // 小程序注册即绑定
 router.post('/wxRegister', async (ctx: HttpContext) => {
+  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
   const data = readBody<WxRegisterInput>(ctx) || {}
   const nickName = data.nickName || ''
   const credentials = readCredentials(data.username, data.password)
@@ -227,6 +285,7 @@ router.post('/wxRegister', async (ctx: HttpContext) => {
     ctx.body = new ResModel(null, captchaErr, 'error')
     return
   }
+  if (await rejectPausedOrRateLimited(ctx, null, sourceHit)) return
   const outcome = await wxRegister({ bindTicket, username, password, nickName })
   if (outcome.status === 'ok') {
     const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, outcome.user)), needBind: false }

@@ -9,8 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ai-sdk/vue": "^4.0.194",
     "@element-plus/icons-vue": "^2.1.0",
     "@types/jsrsasign": "^10.5.8",
+    "ai": "^7.1.4",
     "axios": "^1.4.0",
     "dayjs": "^1.11.9",
     "echarts": "^5.4.2",

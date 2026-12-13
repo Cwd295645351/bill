@@ -438,6 +438,7 @@ CREATE DATABASE bill ENCODING 'UTF8';
 | Redis 相关报错 / 登录态异常 | Redis 未启动 | `redis-cli ping`，`sudo systemctl start redis-server` |
 | 登录页拉滑块失败 / 提示请重新登录 | Redis 不可用，或 `/common/captcha` 未免鉴权 | `redis-cli ping`；确认后端 JWT unless 含 captcha；重启 `bill-manage` |
 | HTTPS 证书错误 | 仍使用模板里的 localhost 证书路径 | 换成 Let's Encrypt 或自有证书 |
+| 助手提问长时间无出字 / 一次吐完整段 | Nginx 缓冲了 `/api/v1/ai/chat` 流式响应 | 确认已加载模板里 `location = /api/v1/ai/chat`（`proxy_buffering off`，超时 ≥60s），`nginx -t` 后 reload |
 
 ---
 

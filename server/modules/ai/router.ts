@@ -25,6 +25,11 @@ import {
   writeAiAudit,
   type AiErrorCategory
 } from '../../utils/ai'
+import { handleChat } from './chat-service'
+import { abortActiveStream } from './active-streams'
+import * as chatStore from './chat-store'
+import * as preferenceStore from './preference-store'
+import type { UIMessage } from 'ai'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/ai` })
 
@@ -553,6 +558,228 @@ router.post('/annual-narrative', async (ctx: HttpContext) => {
     return
   }
   ctx.body = new ResModel(null, outcome.message, 'error')
+})
+
+/**
+ * 助手问数（UI Message Stream 或短答 JSON）
+ */
+router.post('/chat', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  const body = readBody<{
+    billId?: string
+    sessionId?: string
+    timezone?: string
+    messages?: UIMessage[]
+  }>(ctx)
+  const result = await handleChat(ctx, body, userId)
+  if (result === 'streamed') return
+  ctx.body = new ResModel(
+    result.sessionId ? { sessionId: result.sessionId } : null,
+    result.message,
+    'error'
+  )
+})
+
+/**
+ * 显式中止该会话正在跑的问答（「停止」按钮、删除会话）。
+ * 与连接断开互补：不依赖代理是否传递 close，任何链路都能立刻停掉上游生成。
+ */
+router.post('/chat/abort', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const body = readBody<{ billId?: string; sessionId?: string }>(ctx)
+  const billId = body.billId ? String(body.billId) : ''
+  const sessionId = body.sessionId ? String(body.sessionId) : ''
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  if (!billId || !sessionId) {
+    ctx.body = new ResModel(null, '账本和会话不能为空', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  // 没有在跑的流也返回成功（aborted: false），前端不必关心时序
+  const aborted = abortActiveStream(userId, billId, sessionId)
+  ctx.body = new ResModel({ aborted }, 'ok')
+})
+
+/** 会话列表 */
+router.get('/chat/sessions', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const billId = String(ctx.query.billId || '')
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  if (!billId) {
+    ctx.body = new ResModel(null, '账本不能为空', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  const sessions = await chatStore.listSessions(userId, billId)
+  const groups = chatStore.groupSessions(sessions)
+  ctx.body = new ResModel({ groups }, 'ok')
+})
+
+/** 会话详情 */
+router.get('/chat/sessions/:sessionId', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const billId = String(ctx.query.billId || '')
+  const sessionId = String(ctx.params.sessionId || '')
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  const owned = await chatStore.getOwnedSession(sessionId, userId, billId)
+  if (!owned) {
+    ctx.body = new ResModel(null, '会话不存在', 'error')
+    return
+  }
+  const messages = await chatStore.listMessages(sessionId)
+  ctx.body = new ResModel(
+    { sessionId, title: owned.title, messages },
+    'ok'
+  )
+})
+
+/** 开启新对话 */
+router.post('/chat/sessions', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const body = readBody<{ billId?: string }>(ctx)
+  const billId = body.billId ? String(body.billId) : ''
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  if (!billId) {
+    ctx.body = new ResModel(null, '账本不能为空', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  const created = await chatStore.createSession(userId, billId)
+  ctx.body = new ResModel(created, 'ok')
+})
+
+/** 软删会话 */
+router.delete('/chat/sessions/:sessionId', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const billId = String(ctx.query.billId || '')
+  const sessionId = String(ctx.params.sessionId || '')
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  // 先中止在跑的流再软删（FR-012d）；没有在跑的流时 abort 为 no-op
+  abortActiveStream(userId, billId, sessionId)
+  const ok = await chatStore.softDeleteSession(sessionId, userId, billId)
+  if (!ok) {
+    ctx.body = new ResModel(null, '会话不存在', 'error')
+    return
+  }
+  ctx.body = new ResModel({ sessionId }, 'ok')
+})
+
+/** 偏好 GET */
+router.get('/chat/preferences', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const billId = String(ctx.query.billId || '')
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  const preferences = await preferenceStore.getPreferences(userId, billId)
+  ctx.body = new ResModel({ preferences }, 'ok')
+})
+
+/** 偏好 PUT */
+router.put('/chat/preferences', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const body = readBody<{
+    billId?: string
+    answerStyle?: preferenceStore.AnswerStyle
+    amountFocus?: preferenceStore.AmountFocus
+    note?: string | null
+  }>(ctx)
+  const billId = body.billId ? String(body.billId) : ''
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  if (!billId) {
+    ctx.body = new ResModel(null, '账本不能为空', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  if (
+    body.answerStyle === undefined &&
+    body.amountFocus === undefined &&
+    body.note === undefined
+  ) {
+    ctx.body = new ResModel(null, '请至少提供一项偏好', 'error')
+    return
+  }
+  const [err, preferences] = await preferenceStore.upsertPreferences(userId, billId, {
+    answerStyle: body.answerStyle,
+    amountFocus: body.amountFocus,
+    note: body.note
+  })
+  if (err) {
+    ctx.body = new ResModel(null, err, 'error')
+    return
+  }
+  ctx.body = new ResModel({ preferences }, 'ok')
+})
+
+/** 偏好清空 */
+router.delete('/chat/preferences', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  const billId = String(ctx.query.billId || '')
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  const preferences = await preferenceStore.clearPreferences(userId, billId)
+  ctx.body = new ResModel({ preferences }, 'ok')
 })
 
 export default router

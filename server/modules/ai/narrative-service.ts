@@ -1,6 +1,6 @@
 import type { AnnualReportResult, AnnualYoyItem } from '../overview/types'
 import type { AiErrorCategory } from '../../utils/ai'
-import { AiClientError, chatCompletions, DEFAULT_TIMEOUT_MS, messageFor } from '../../utils/ai'
+import { AiClientError, generateTextOnce, messageFor } from '../../utils/ai'
 import { fixMoney } from '../../utils/money'
 
 /** 事实类文本用较低温度，减少随意发挥 */
@@ -297,12 +297,9 @@ type NarrativeOutcome = NarrativeSuccess | NarrativeFailure
 export const generateAnnualNarrative = async (report: AnnualReportResult): Promise<NarrativeOutcome> => {
   try {
     const { facts } = buildNarrativeFacts(report)
-    const { content, usage } = await chatCompletions({
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: buildUserMessage(report, facts) }
-      ],
-      timeoutMs: DEFAULT_TIMEOUT_MS,
+    const { text: content, usage } = await generateTextOnce({
+      instructions: SYSTEM_PROMPT,
+      prompt: buildUserMessage(report, facts),
       temperature: NARRATIVE_TEMPERATURE
     })
     const paragraphs = parseParagraphs(content)

@@ -1,5 +1,5 @@
 import type { AiErrorCategory } from '../../utils/ai'
-import { AiClientError, chatCompletions, DEFAULT_TIMEOUT_MS, messageFor } from '../../utils/ai'
+import { AiClientError, generateTextOnce, messageFor } from '../../utils/ai'
 import { resolveTimeZone } from '../../utils/timezone'
 import type { ParseDraftItem } from './types'
 
@@ -208,9 +208,8 @@ const parseBatch = async (
   timeZone: string
 ): Promise<ParseBatchOutcome> => {
   try {
-    const { content, usage } = await chatCompletions({
-      messages: [{ role: 'user', content: buildBatchPrompt(lines, costTypes, incomeTypes, timeZone) }],
-      timeoutMs: DEFAULT_TIMEOUT_MS
+    const { text: content, usage } = await generateTextOnce({
+      prompt: buildBatchPrompt(lines, costTypes, incomeTypes, timeZone)
     })
     const parsed = parseModelResponse(content)
     return {
@@ -378,9 +377,8 @@ const parseOne = async (
   timeZone: string
 ): Promise<ParseOneOutcome> => {
   try {
-    const { content, usage } = await chatCompletions({
-      messages: [{ role: 'user', content: buildParseOnePrompt(text, costTypes, incomeTypes, timeZone) }],
-      timeoutMs: DEFAULT_TIMEOUT_MS
+    const { text: content, usage } = await generateTextOnce({
+      prompt: buildParseOnePrompt(text, costTypes, incomeTypes, timeZone)
     })
     const parsed = parseOneModelResponse(content)
     const items = normalizeParseOneItems(parsed, text, costTypes, incomeTypes, timeZone)
@@ -524,9 +522,8 @@ const parseBillListText = async (
   timeZone: string
 ): Promise<ParseOneOutcome> => {
   try {
-    const { content, usage } = await chatCompletions({
-      messages: [{ role: 'user', content: buildBillListPrompt(ocrText, costTypes, incomeTypes, timeZone) }],
-      timeoutMs: DEFAULT_TIMEOUT_MS
+    const { text: content, usage } = await generateTextOnce({
+      prompt: buildBillListPrompt(ocrText, costTypes, incomeTypes, timeZone)
     })
     const parsed = parseOneModelResponse(content)
     const items = normalizeBillListItems(parsed, costTypes, incomeTypes, timeZone)

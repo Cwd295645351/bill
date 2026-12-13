@@ -24,10 +24,11 @@ const extractTokenCounts = (usage: unknown) => {
     const n = Number(v)
     return Number.isFinite(n) ? Math.trunc(n) : null
   }
+  // AI SDK 原生 usage 字段：inputTokens / outputTokens / totalTokens
   return {
-    promptTokens: toInt(row.prompt_tokens),
-    completionTokens: toInt(row.completion_tokens),
-    totalTokens: toInt(row.total_tokens)
+    promptTokens: toInt(row.inputTokens),
+    completionTokens: toInt(row.outputTokens),
+    totalTokens: toInt(row.totalTokens)
   }
 }
 

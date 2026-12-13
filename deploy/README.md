@@ -33,6 +33,13 @@
 6. 服务端 `.env` 配置 `OSS_REGION`、`OSS_BUCKET`、`ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`、`OSS_URL_SECRET`（只放服务端，禁止提交真实密钥）。旧名 `OSS_ACCESS_KEY_*` 已作废且无回落。重启后由启动流程补齐尚未建立的 `transaction_images`。已有账本不重建。
 
 
+## 助手问数流式（`/api/v1/ai/chat`）
+
+PC「更好问」使用 UI Message Stream。Nginx 须对该路径关闭 response buffering，且读写超时 ≥ **60s**（模板已设 90s）：
+
+- `deploy/nginx-linux.conf` / `deploy/nginx.conf` 中的 `location = /api/v1/ai/chat`（`proxy_buffering off`）
+- 改完后 `nginx -t` 再 reload；否则客户端可能长时间无出字或整段缓冲后才返回
+
 ## 登录滑块校验（015）
 
 无新数据库脚本。滑块题目写在现有 Redis（TTL 约 2 分钟）。发布含 captcha 的后端后，确认：

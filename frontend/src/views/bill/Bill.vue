@@ -1,15 +1,25 @@
 <template>
   <div class="bills">
-    <div class="bill" v-for="item in bills" :key="item.id">
+    <div
+      class="bill"
+      v-for="item in bills"
+      :key="item.id"
+      role="button"
+      tabindex="0"
+      :aria-label="`进入账本：${item.name}`"
+      @click="showBillDetail(item)"
+      @keydown.enter.prevent="showBillDetail(item)"
+      @keydown.space.prevent="showBillDetail(item)"
+    >
       <div class="modal">
-        <el-icon class="item" @click="showBillDetail(item)" title="进入"><View /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click="createShareBillCode(item)" title="分享"><Share /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click="showMembersDialog(item)" title="成员"><User /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click="showTypeManager(item)" title="管理类型"><Setting /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click="showDeleteDialog(item)" title="删除"><Delete /></el-icon>
-        <el-icon class="item" v-if="item.creator !== userInfo.userId" @click="showQuitDialog(item)" title="退出账本"><SwitchButton /></el-icon>
+        <el-icon class="item" @click.stop="showBillDetail(item)" title="进入"><View /></el-icon>
+        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="createShareBillCode(item)" title="分享"><Share /></el-icon>
+        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="showMembersDialog(item)" title="成员"><User /></el-icon>
+        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="showTypeManager(item)" title="管理类型"><Setting /></el-icon>
+        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="showDeleteDialog(item)" title="删除"><Delete /></el-icon>
+        <el-icon class="item" v-if="item.creator !== userInfo.userId" @click.stop="showQuitDialog(item)" title="退出账本"><SwitchButton /></el-icon>
       </div>
-      {{ item.name }}
+      <span class="bill-name">{{ item.name }}</span>
     </div>
     <div class="bill add-bill" @click="showBillDialog">+</div>
     <el-dialog title="新增账本" class="add-bill-dialog" v-model="addBillDialog">
@@ -160,6 +170,18 @@ const rules = {
     font-size: 18px;
     font-weight: 650;
     cursor: pointer;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    &:focus-visible {
+      border-color: var(--ledger-accent);
+      box-shadow: 0 0 0 3px var(--ledger-accent-soft);
+    }
+    .bill-name {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .modal {
       position: absolute;
       top: 0;

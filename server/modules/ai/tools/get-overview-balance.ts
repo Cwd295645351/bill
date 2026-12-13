@@ -1,0 +1,37 @@
+/**
+ * 只读工具：区间汇总（与概览同源）。
+ */
+import { tool } from 'ai'
+import { z } from 'zod'
+import { getBlance } from '../../overview/query-service'
+import { resolveRelativeRange, DEFAULT_TZ } from '../relative-range'
+import type { ToolBillContext } from './list-transactions'
+
+export const createGetOverviewBalanceTool = (ctx: ToolBillContext) =>
+  tool({
+    description:
+      '查询当前账本某时间区间的收支汇总（总消费/总支出/总收入等），口径与概览页一致，只读。',
+    inputSchema: z.object({
+      relativeRange: z
+        .string()
+        .describe('查询时间，支持相对时间（今天、昨天、本周、上周、这个月、今年、近3月、近1年）或具体日期（如：12月31日、2026-12-31、去年12月31日）。账本可能含未来日期的记录，务必按用户给的日期如实查询，不要因为日期未到就判定无数据')
+    }),
+    execute: async (input) => {
+      const range = resolveRelativeRange(input.relativeRange, ctx.timeZone || DEFAULT_TZ)
+      if (!range) {
+        return { ok: false, error: '无法解析时间范围，请说明今天/本周/这个月等' }
+      }
+      const [err, res] = await getBlance(
+        { billId: ctx.billId, beginDate: range.beginDate, endDate: range.endDate },
+        ctx.userId
+      )
+      if (err) return { ok: false, error: err, rangeLabel: range.label }
+      return {
+        ok: true,
+        rangeLabel: range.label,
+        beginDate: range.beginDate,
+        endDate: range.endDate,
+        data: res
+      }
+    }
+  })

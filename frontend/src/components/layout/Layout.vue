@@ -37,6 +37,7 @@
       </el-popover>
     </header>
     <router-view @changeValue="changeTabValue"></router-view>
+    <AssistantFab v-if="routeBillId" />
     <el-dialog title="加入账本" class="join-bill-dialog" v-model="joinBillDialog">
       <el-form ref="$joinForm" :model="form" :rules="rules">
         <el-form-item label="分享码" label-width="80px" prop="name" style="margin-bottom: 0">
@@ -99,8 +100,15 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { UserFilled } from '@element-plus/icons-vue'
+import { useRoute } from 'vue-router'
+import { AssistantFab } from '@/components/assistant'
 import { useLayout } from './hooks/use-layout'
+
+/** 仅在账本子路由（带 billId）挂载助手，账本列表/后台不显示 */
+const route = useRoute()
+const routeBillId = computed(() => String(route.params.billId || ''))
 
 const {
   $joinForm,

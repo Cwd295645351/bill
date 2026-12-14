@@ -2,6 +2,10 @@
   "name": "server",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=11"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
@@ -40,11 +44,6 @@
     "uuid": "^9.0.1",
     "xss": "^1.0.14",
     "zod": "^4.6.7"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
   },
   "devDependencies": {
     "@types/debug": "^4.1.13",

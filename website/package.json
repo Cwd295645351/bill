@@ -2,6 +2,10 @@
   "name": "website",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=11"
+  },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",

@@ -66,7 +66,7 @@
 - **PostgreSQL**：业务数据（库名默认 `bill`，端口 5432。启动时若库不存在则创建，编码 UTF8；再按迁移记录建尚未应用的表）
 - **Redis**：Session 存储（源码 `~/bill/server/app.ts` 通过 `koa-redis` 连接；运行的是编译结果）
 
-Node 版本：**18 及以上**，包管理器：**pnpm**。
+Node 版本：**24 及以上**，包管理器：**pnpm 11 及以上**。
 
 ---
 
@@ -88,17 +88,17 @@ sudo apt install -y git curl wget vim unzip
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
 source ~/.bashrc
 
-# 安装 Node 18 LTS 或更高
-nvm install 18
-nvm alias default 18
+# 安装 Node 24 或更高
+nvm install 24
+nvm alias default 24
 
 # 验证
-node -v   # 应 >= v18
+node -v   # 应 >= v24
 npm -v
 
-# 安装 pnpm
+# 安装 pnpm 11 或更高
 npm install -g pnpm
-pnpm -v
+pnpm -v   # 应 >= 11
 ```
 
 ## 4. 安装 PostgreSQL

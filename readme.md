@@ -90,4 +90,4 @@ cd ~/bill/server && pnpm run prd
 
 ## node版本
 
-使用 `node18` 以上版本，使用 `pnpm` 进行安装
+使用 Node.js 24 及以上、pnpm 11 及以上进行安装

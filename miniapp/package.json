@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "description": "家庭记账微信小程序",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=11"
+  },
   "scripts": {
     "sync-env": "node script/sync-env.js"
   },

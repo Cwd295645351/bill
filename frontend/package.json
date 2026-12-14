@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=11"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc && vite build",
@@ -28,7 +32,7 @@
     "vue-router": "4"
   },
   "devDependencies": {
-    "@types/node": "^20.3.3",
+    "@types/node": "^24.19.5",
     "@vitejs/plugin-vue": "^4.1.0",
     "typescript": "5.0.2",
     "vite": "^4.5.14",

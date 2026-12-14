@@ -10,8 +10,5 @@
     "van-field": "@vant/weapp/field/index",
     "van-dialog": "@vant/weapp/dialog/index",
     "van-button": "@vant/weapp/button/index"
-  },
-  "componentPlaceholder": {
-    "ec-canvas": "view"
   }
 }

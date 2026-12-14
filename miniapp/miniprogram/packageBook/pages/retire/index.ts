@@ -183,9 +183,12 @@ Page({
       paint(this.chart)
       return
     }
-    wx.nextTick(() => {
+    const tryInit = (left: number) => {
       const comp = this.selectComponent('#retireChart') as any
-      if (!comp) return
+      if (!comp?.init) {
+        if (left > 0) setTimeout(() => tryInit(left - 1), 50)
+        return
+      }
       comp.init((canvas: any, width: number, height: number, dpr: number) => {
         const chart = echarts.init(canvas, null, { width, height, devicePixelRatio: dpr })
         canvas.setChart(chart)
@@ -193,7 +196,8 @@ Page({
         this.chart = chart
         return chart
       })
-    })
+    }
+    wx.nextTick(() => tryInit(20))
   },
   async save() {
     const now = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`

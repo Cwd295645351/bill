@@ -3,8 +3,5 @@
   "usingComponents": {
     "van-popup": "@vant/weapp/popup/index",
     "ec-canvas": "../../components/ec-canvas/ec-canvas"
-  },
-  "componentPlaceholder": {
-    "ec-canvas": "view"
   }
 }

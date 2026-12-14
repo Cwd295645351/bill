@@ -5,7 +5,7 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
-const pathResolve = (dir: string) => path.resolve(__dirname, dir)
+const pathResolve = (dir: string) => path.resolve(import.meta.dirname, dir)
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command }) => ({
@@ -39,9 +39,6 @@ export default defineConfig(({ command }) => ({
     alias: {
       '@': pathResolve('./src'),
     },
-  },
-  css: {
-    // postcss: pathResolve('./postcss.config.js'),
   },
   // History 模式：生产挂在 /pc/；本地 dev 用根路径，便于 http://localhost:4000/
   base: command === 'build' ? '/pc/' : '/',

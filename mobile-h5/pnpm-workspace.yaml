@@ -2,3 +2,6 @@ engineStrict: true
 allowBuilds:
   esbuild: true
   vue-demi: true
+minimumReleaseAgeExclude:
+  - vite@8.4.3
+

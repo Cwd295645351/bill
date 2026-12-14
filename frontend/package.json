@@ -14,28 +14,28 @@
   },
   "dependencies": {
     "@ai-sdk/vue": "^4.0.194",
-    "@element-plus/icons-vue": "^2.1.0",
-    "@types/jsrsasign": "^10.5.8",
-    "ai": "^7.1.4",
-    "axios": "^1.4.0",
-    "dayjs": "^1.11.9",
-    "echarts": "^5.4.2",
-    "element-plus": "^2.3.7",
-    "jsrsasign": "^10.8.6",
-    "markstream-vue": "^2.0.33",
-    "pinia": "^2.1.3",
-    "postcss-px-to-viewport": "^1.1.1",
-    "sass": "^1.63.6",
-    "unplugin-auto-import": "^0.16.4",
-    "unplugin-vue-components": "^0.25.1",
-    "vue": "^3.2.47",
-    "vue-router": "4"
+    "@element-plus/icons-vue": "^2.3.2",
+    "@types/jsrsasign": "^10.5.15",
+    "@vue/devtools-api": "^8.2.1",
+    "ai": "7.1.4",
+    "axios": "^1.22.0",
+    "dayjs": "^1.11.23",
+    "echarts": "^5.6.0",
+    "element-plus": "^2.14.9",
+    "jsrsasign": "^10.9.0",
+    "markstream-vue": "^2.0.37",
+    "pinia": "^4.1.0",
+    "sass": "^1.109.0",
+    "unplugin-auto-import": "^21.1.0",
+    "unplugin-vue-components": "^32.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "@vitejs/plugin-vue": "^4.1.0",
-    "typescript": "5.0.2",
-    "vite": "^4.5.14",
-    "vue-tsc": "1.4.2"
+    "@vitejs/plugin-vue": "^6.1.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.3",
+    "vue-tsc": "^3.4.1"
   }
 }

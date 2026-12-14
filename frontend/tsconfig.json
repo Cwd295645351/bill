@@ -19,15 +19,11 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
-    "baseUrl": ".",
     "paths": {
-      "@*": ["./src*"],
-      "@/views*": ["./src/views*"],
-      "@/types*": ["./src/types*"]
+      "@/*": ["./src/*"]
     },
 
     "removeComments": true, // 是否移除 TypeScript 代码中的注释
   },
-  "include": ["**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue", "auto-imports.d.ts", "components.d.ts"]
 }

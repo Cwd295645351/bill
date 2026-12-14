@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "记账",
-  "usingComponents": {}
+  "usingComponents": {
+    "van-button": "@vant/weapp/button/index"
+  }
 }

@@ -238,8 +238,8 @@ Page({
         return
       }
       const retPwd = await changePassword(
-        encryptPassword(cfg.data.publicKey, oldPwd),
-        encryptPassword(cfg.data.publicKey, newPwd)
+        await encryptPassword(cfg.data.publicKey, oldPwd),
+        await encryptPassword(cfg.data.publicKey, newPwd)
       )
       if (retPwd.retCode !== 0) return
       this.setData({ profileVisible: false })

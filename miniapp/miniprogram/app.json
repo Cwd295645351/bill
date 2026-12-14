@@ -9,40 +9,21 @@
   ],
   "subPackages": [
     {
-      "root": "packageDetail",
-      "name": "detail",
+      "root": "packageCrypto",
+      "name": "crypto",
+      "pages": ["pages/keep/index"]
+    },
+    {
+      "root": "packageBook",
+      "name": "book",
       "pages": [
         "pages/bill-detail/index",
         "pages/record-create/index",
         "pages/record-edit/index",
-        "pages/record-search/index"
-      ]
-    },
-    {
-      "root": "packageOverview",
-      "name": "overview",
-      "pages": [
-        "pages/overview/index"
-      ]
-    },
-    {
-      "root": "packageBudget",
-      "name": "budget",
-      "pages": [
-        "pages/budget/index"
-      ]
-    },
-    {
-      "root": "packagePlan",
-      "name": "plan",
-      "pages": [
-        "pages/plan/index"
-      ]
-    },
-    {
-      "root": "packageAsset",
-      "name": "asset",
-      "pages": [
+        "pages/record-search/index",
+        "pages/overview/index",
+        "pages/budget/index",
+        "pages/plan/index",
         "pages/asset/index",
         "pages/four/index",
         "pages/month/index",
@@ -56,12 +37,16 @@
   ],
   "preloadRule": {
     "pages/bills/index": {
-      "network": "wifi",
-      "packages": ["detail"]
+      "network": "all",
+      "packages": ["book"]
     },
-    "packageDetail/pages/bill-detail/index": {
-      "network": "wifi",
-      "packages": ["overview", "budget", "plan", "asset"]
+    "pages/bind/index": {
+      "network": "all",
+      "packages": ["crypto"]
+    },
+    "pages/mine/index": {
+      "network": "all",
+      "packages": ["crypto"]
     }
   },
   "window": {
@@ -95,17 +80,6 @@
         "selectedIconPath": "assets/tab/mine-on.png"
       }
     ]
-  },
-  "usingComponents": {
-    "van-button": "@vant/weapp/button/index",
-    "van-cell": "@vant/weapp/cell/index",
-    "van-cell-group": "@vant/weapp/cell-group/index",
-    "van-field": "@vant/weapp/field/index",
-    "van-empty": "@vant/weapp/empty/index",
-    "van-popup": "@vant/weapp/popup/index",
-    "van-picker": "@vant/weapp/picker/index",
-    "van-swipe-cell": "@vant/weapp/swipe-cell/index",
-    "van-icon": "@vant/weapp/icon/index"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

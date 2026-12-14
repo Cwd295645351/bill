@@ -1,6 +1,10 @@
 {
   "navigationBarTitleText": "记一笔",
   "usingComponents": {
-    "record-form": "/components/record-form/index"
+    "record-form": "/components/record-form/index",
+    "van-empty": "@vant/weapp/empty/index",
+    "van-button": "@vant/weapp/button/index",
+    "van-popup": "@vant/weapp/popup/index",
+    "van-picker": "@vant/weapp/picker/index"
   }
 }

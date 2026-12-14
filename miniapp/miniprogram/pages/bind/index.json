@@ -1,6 +1,10 @@
 {
   "navigationBarTitleText": "账号",
   "usingComponents": {
-    "slider-captcha": "/components/slider-captcha/index"
+    "slider-captcha": "/components/slider-captcha/index",
+    "van-cell-group": "@vant/weapp/cell-group/index",
+    "van-field": "@vant/weapp/field/index",
+    "van-button": "@vant/weapp/button/index",
+    "van-popup": "@vant/weapp/popup/index"
   }
 }

@@ -76,7 +76,7 @@ Page({
     }
     const id = e.currentTarget.dataset.id
     setLastBillId(id)
-    wx.navigateTo({ url: `/packageDetail/pages/bill-detail/index?id=${id}` })
+    wx.navigateTo({ url: `/packageBook/pages/bill-detail/index?id=${id}` })
   },
 
   onCreate() {

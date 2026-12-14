@@ -174,7 +174,7 @@ Page({
     this.setData({ submitting: true })
     let cipher = ''
     try {
-      cipher = encryptPassword(this.publicKey, password)
+      cipher = await encryptPassword(this.publicKey, password)
     } catch (err) {
       this.setData({ submitting: false })
       showTip('密码加密失败')
@@ -218,7 +218,7 @@ Page({
     this.setData({ submitting: true })
     let cipher = ''
     try {
-      cipher = encryptPassword(this.publicKey, password)
+      cipher = await encryptPassword(this.publicKey, password)
     } catch (err) {
       this.setData({ submitting: false })
       showTip('密码加密失败')

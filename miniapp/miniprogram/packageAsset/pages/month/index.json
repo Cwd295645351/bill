@@ -1,6 +1,0 @@
-{
-  "navigationBarTitleText": "月历",
-  "usingComponents": {
-    "ec-canvas": "../../components/ec-canvas/ec-canvas"
-  }
-}

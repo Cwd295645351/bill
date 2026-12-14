@@ -333,7 +333,7 @@ Page({
         }
       } else {
         this.setData({ draftQueue: [], queueHint: '', canSkip: false, prefillHint: '', sentenceText: '' })
-        wx.navigateTo({ url: `/packageDetail/pages/bill-detail/index?id=${payload.billId}` })
+        wx.navigateTo({ url: `/packageBook/pages/bill-detail/index?id=${payload.billId}` })
       }
     } finally {
       hideSaveLoading()

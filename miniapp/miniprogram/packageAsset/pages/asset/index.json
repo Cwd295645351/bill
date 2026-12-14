@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "家庭资产",
-  "usingComponents": {
-    "van-empty": "@vant/weapp/empty/index",
-    "van-popup": "@vant/weapp/popup/index",
-    "book-tab-bar": "../../../components/book-tab-bar/index"
-  }
-}

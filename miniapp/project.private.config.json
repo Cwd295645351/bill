@@ -3,6 +3,7 @@
   "projectname": "bill-miniapp",
   "setting": {
     "compileHotReLoad": true,
+    "useMultiFrameRuntime": false,
     "urlCheck": false,
     "coverView": true,
     "lazyloadPlaceholderEnable": false,
@@ -19,6 +20,6 @@
     "ignoreDevUnusedFiles": true,
     "bigPackageSizeSupport": false
   },
-  "libVersion": "3.17.6",
+  "libVersion": "3.18.2",
   "condition": {}
 }

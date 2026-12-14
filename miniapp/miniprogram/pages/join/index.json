@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "加入账本"
+  "navigationBarTitleText": "加入账本",
+  "usingComponents": {
+    "van-button": "@vant/weapp/button/index"
+  }
 }

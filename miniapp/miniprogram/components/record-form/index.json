@@ -2,6 +2,7 @@
   "component": true,
   "usingComponents": {
     "money-keyboard": "/components/money-keyboard/index",
-    "category-grid": "/components/category-grid/index"
+    "category-grid": "/components/category-grid/index",
+    "van-cell": "@vant/weapp/cell/index"
   }
 }

@@ -8,14 +8,15 @@
     "pnpm": ">=11"
   },
   "scripts": {
-    "sync-env": "node script/sync-env.js"
+    "sync-env": "node script/sync-env.js",
+    "prune-npm": "node script/prune-npm.js"
   },
   "dependencies": {
     "@vant/weapp": "^1.11.7",
-    "dayjs": "^1.11.13",
-    "jsrsasign": "^10.8.6"
+    "dayjs": "^1.11.23",
+    "jsrsasign": "^10.9.0"
   },
   "devDependencies": {
-    "miniprogram-api-typings": "^3.12.3"
+    "miniprogram-api-typings": "^4.1.3"
   }
 }

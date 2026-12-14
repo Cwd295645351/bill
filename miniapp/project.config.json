@@ -5,6 +5,10 @@
       {
         "value": ".map",
         "type": "suffix"
+      },
+      {
+        "type": "folder",
+        "value": "miniprogram_npm/jsrsasign"
       }
     ],
     "include": []
@@ -23,7 +27,7 @@
     "checkSiteMap": true,
     "uploadWithSourceMap": true,
     "compileHotReLoad": true,
-    "useMultiFrameRuntime": true,
+    "useMultiFrameRuntime": false,
     "useApiHook": true,
     "useApiHostProcess": true,
     "babelSetting": {

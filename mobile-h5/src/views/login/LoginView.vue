@@ -33,6 +33,16 @@
           maxlength="64"
           :rules="[{ required: true, message: '请输入密码' }]"
         />
+        <van-field
+          v-if="mode === 'register'"
+          v-model="confirmPassword"
+          type="password"
+          name="confirmPassword"
+          label="确认密码"
+          placeholder="再次输入密码"
+          maxlength="64"
+          :rules="[{ required: true, message: '请再次输入密码' }]"
+        />
       </van-cell-group>
       <div class="login__switch">
         <template v-if="mode === 'register'">
@@ -85,6 +95,7 @@ const mode = ref<Mode>('login')
 const username = ref('')
 const nickName = ref('')
 const password = ref('')
+const confirmPassword = ref('')
 const publicKey = ref('')
 const loading = ref(false)
 const error = ref('')
@@ -97,6 +108,7 @@ function switchMode(next: Mode) {
   mode.value = next
   error.value = ''
   nickName.value = ''
+  confirmPassword.value = ''
   captchaVisible.value = false
   pendingAction.value = null
   captcha.value = { captchaId: '', captchaX: 0, ready: false }
@@ -141,6 +153,8 @@ function validateRegisterForm(): string | null {
   if (!/[a-z]/.test(pwd)) return '密码必须包含小写字母'
   if (!/[A-Z]/.test(pwd)) return '密码必须包含大写字母'
   if (!/\d/.test(pwd)) return '密码必须包含数字'
+  if (!confirmPassword.value) return '请再次输入密码'
+  if (pwd !== confirmPassword.value) return '两次输入的密码不一致'
   return null
 }
 
@@ -203,6 +217,7 @@ async function doRegister() {
     captchaVisible.value = false
     pendingAction.value = null
     password.value = ''
+    confirmPassword.value = ''
     nickName.value = ''
     mode.value = 'login'
     showToast('注册成功，请登录')

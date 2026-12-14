@@ -33,6 +33,7 @@ export const useLogin = () => {
   const formInfo = ref<FormInfo>({
     username: '',
     password: '',
+    confirmPassword: '',
     nickName: '',
   })
 
@@ -74,6 +75,7 @@ export const useLogin = () => {
     closeCaptcha()
     status.value = 'register'
     formInfo.value.nickName = ''
+    formInfo.value.confirmPassword = ''
   }
 
   /** 返回登录 */
@@ -81,6 +83,7 @@ export const useLogin = () => {
     closeCaptcha()
     status.value = 'login'
     formInfo.value.nickName = ''
+    formInfo.value.confirmPassword = ''
   }
 
   /** 忘记密码 */
@@ -118,6 +121,7 @@ export const useLogin = () => {
         closeCaptcha()
         status.value = 'login'
         formInfo.value.password = ''
+        formInfo.value.confirmPassword = ''
         formInfo.value.nickName = ''
       } else {
         ElMessage.error('注册失败，' + res.message)

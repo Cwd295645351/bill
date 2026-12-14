@@ -8,6 +8,7 @@
     <van-field label="账号" value="{{ username }}" placeholder="{{ mode === 'register' ? '英文与数字，3～20 位' : '请输入账号' }}" bind:change="onUsername" />
     <van-field wx:if="{{ mode === 'register' }}" label="昵称" value="{{ nickName }}" placeholder="选填，默认与账号相同" bind:change="onNickName" />
     <van-field label="密码" type="password" value="{{ password }}" placeholder="{{ mode === 'register' ? '至少 8 位，含大小写与数字' : '请输入密码' }}" bind:change="onPassword" />
+    <van-field wx:if="{{ mode === 'register' }}" label="确认密码" type="password" value="{{ confirmPassword }}" placeholder="再次输入密码" bind:change="onConfirmPassword" />
   </van-cell-group>
   <view class="switch">
     <text wx:if="{{ mode === 'register' }}" class="switch-muted">已有账号？</text>

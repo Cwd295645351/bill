@@ -7,6 +7,8 @@ export interface FormInfo {
   username: string
   /** 密码 */
   password: string
+  /** 确认密码（注册时使用，仅前端比对） */
+  confirmPassword?: string
   /** 昵称（注册时使用） */
   nickName?: string
 }

@@ -27,7 +27,10 @@
           <el-input :prefix-icon="UserFilled" v-model="formInfo.nickName" placeholder="请输入昵称（选填）"></el-input>
         </el-form-item>
         <el-form-item prop="password">
-          <el-input :prefix-icon="Lock" type="password" show-password v-model="formInfo.password" placeholder="请输入密码"></el-input>
+          <el-input :prefix-icon="Lock" type="password" show-password v-model="formInfo.password" placeholder="请输入密码" @input="onPasswordInput"></el-input>
+        </el-form-item>
+        <el-form-item prop="confirmPassword" v-if="status === 'register'">
+          <el-input :prefix-icon="Lock" type="password" show-password v-model="formInfo.confirmPassword" placeholder="再次输入密码"></el-input>
         </el-form-item>
         <div class="operation">
           <template v-if="status === 'register'">
@@ -111,8 +114,33 @@ const rules = {
       trigger: 'blur',
     },
   ],
+  confirmPassword: [
+    {
+      validator: (_rule: any, value: any, callback: any) => {
+        if (status.value !== 'register') {
+          callback()
+          return
+        }
+        if (!value) {
+          return callback(new Error('请再次输入密码'))
+        }
+        if (value !== formInfo.value.password) {
+          return callback(new Error('两次输入的密码不一致'))
+        }
+        callback()
+      },
+      trigger: 'blur',
+    },
+  ],
 }
 const { operationDisabled, status, title, $loginForm, formInfo, registerUser, backToLogin, forgetPassword, register, login, captchaRef, onCaptchaUpdate, captchaVisible, onCaptchaDialogClosed } = useLogin()
+
+/** 改密码后，若确认密码已填则重新比对 */
+const onPasswordInput = () => {
+  if (status.value === 'register' && formInfo.value.confirmPassword) {
+    $loginForm.value?.validateField('confirmPassword')
+  }
+}
 
 /** 回车与按钮共用：登录页登录，注册页注册 */
 const onEnterSubmit = () => {

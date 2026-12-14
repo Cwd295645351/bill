@@ -21,6 +21,7 @@ Page({
     username: '',
     nickName: '',
     password: '',
+    confirmPassword: '',
     submitting: false,
     captchaVisible: false,
     captchaId: '',
@@ -66,11 +67,16 @@ Page({
     this.setData({ password: fieldText(e.detail) })
   },
 
+  onConfirmPassword(e: WechatMiniprogram.CustomEvent) {
+    this.setData({ confirmPassword: fieldText(e.detail) })
+  },
+
   onToggleMode() {
     const next: Mode = this.data.mode === 'bind' ? 'register' : 'bind'
     this.setData({
       mode: next,
       nickName: '',
+      confirmPassword: '',
       captchaVisible: false,
       captchaId: '',
       captchaX: 0,
@@ -112,6 +118,9 @@ Page({
     if (!/[a-z]/.test(password)) return '密码必须包含小写字母'
     if (!/[A-Z]/.test(password)) return '密码必须包含大写字母'
     if (!/\d/.test(password)) return '密码必须包含数字'
+    const confirmPassword = this.data.confirmPassword || ''
+    if (!confirmPassword) return '请再次输入密码'
+    if (password !== confirmPassword) return '两次输入的密码不一致'
     return null
   },
 
@@ -234,6 +243,7 @@ Page({
           username: data.username || username,
           nickName: '',
           password: '',
+          confirmPassword: '',
           captchaVisible: false,
           captchaId: '',
           captchaX: 0,

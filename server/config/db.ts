@@ -26,7 +26,8 @@ const PG_CONF = {
 
 const REDIS_CONF = {
   host: process.env.REDIS_HOST || '127.0.0.1',
-  port: Number(process.env.REDIS_PORT || 6379)
+  port: Number(process.env.REDIS_PORT || 6379),
+  password: process.env.REDIS_PASSWORD || ''
 }
 
 export { PG_CONF, REDIS_CONF }

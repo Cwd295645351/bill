@@ -11,7 +11,9 @@ import { generateRsaKeyPair, ensureEncryptionKey } from '../../database/ensureEn
 import { code2session } from '../../utils/wechat'
 import { createBindTicket, peekBindTicket, consumeBindTicket } from '../../utils/redis'
 
-import { genPassword } from '../../utils/cryp'
+import { hashPassword, verifyPasswordHash } from '../../utils/cryp'
+import { loadSecrets } from '../../config/secrets'
+import { revokeUserTokens } from './tokens'
 import { resolveAvatarUrl, uploadAvatar as saveAvatarToOss } from './avatar-service'
 
 /** 沿错误本身或 cause 识别 PostgreSQL 唯一约束冲突 23505 */
@@ -32,11 +34,6 @@ const readPrivateKey = async () => {
   return rows[0]?.privateKey || ''
 }
 
-const readUsername = async (userId: string) => {
-  const rows = await db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1)
-  return rows[0]?.username
-}
-
 const findWechatByOpenid = async (openid: string) => {
   const rows = await db
     .select({ userId: userWechats.userId })
@@ -50,24 +47,23 @@ const findWechatByOpenid = async (openid: string) => {
 const getLoginConfig = async (): Promise<[string | null, LoginConfigResult | null]> => {
   try {
     const res = await ensureEncryptionKey()
-    return [null, res as LoginConfigResult | null]
+    return [null, { publicKey: res.publicKey }]
   } catch (err: unknown) {
     console.error(err)
-    return [err instanceof Error ? err.message : '获取登录配置失败', null]
+    return ['获取登录配置失败', null]
   }
 }
 
-/** 运营后台鉴权：未配置 / 非管理员用短句；密钥轮换可继续用更具体文案 */
+/** 运营后台鉴权：只比对用户编号；未配置则拒绝 */
 const checkAdminAccess = async (userId: string | null | undefined) => {
-  const adminUsername = process.env.ADMIN_USERNAME
-  if (!adminUsername) return '未配置管理员'
+  const { adminUserId } = loadSecrets()
+  if (!adminUserId) return '未配置管理员'
   if (!userId) return '请先登录'
-  const username = await readUsername(userId)
-  if (!username || username !== adminUsername) return '非管理员没有权限'
-  return null
+  if (String(userId) === adminUserId) return null
+  return '非管理员没有权限'
 }
 
-/** 当前用户是否为环境变量指定的管理员（不下发 ADMIN_USERNAME） */
+/** 当前用户是否为环境变量指定的管理员（不下发 ADMIN_USER_ID） */
 const isAdminUser = async (userId: string | null | undefined) => {
   const err = await checkAdminAccess(userId)
   return !err
@@ -75,12 +71,11 @@ const isAdminUser = async (userId: string | null | undefined) => {
 
 /** 仅允许环境变量指定的登录用户轮换 RSA 密钥。未配置则拒绝所有人。 */
 const assertAdmin = async (userId: string | null | undefined) => {
-  const adminUsername = process.env.ADMIN_USERNAME
-  if (!adminUsername) return '未配置管理员，拒绝更新密钥'
-  if (!userId) return '请先登录'
-  const username = await readUsername(userId)
-  if (!username || username !== adminUsername) return '非管理员没有权限生成密钥'
-  return null
+  const err = await checkAdminAccess(userId)
+  if (!err) return null
+  if (err === '未配置管理员') return '未配置管理员，拒绝更新密钥'
+  if (err === '请先登录') return err
+  return '非管理员没有权限生成密钥'
 }
 
 // 更新密钥
@@ -97,39 +92,54 @@ const updateEncryptionKey = async () => {
     return [null, true]
   } catch (err: unknown) {
     console.error(err)
-    return [err, null]
+    return ['更新密钥失败', null]
   }
+}
+
+const RSA_OAEP = 'RSAOAEP256'
+
+const assertPasswordStrength = (plain: string) => {
+  if (plain.length < 8) return '密码至少需要8位'
+  if (!/[a-z]/.test(plain)) return '密码必须包含小写字母'
+  if (!/[A-Z]/.test(plain)) return '密码必须包含大写字母'
+  if (!/\d/.test(plain)) return '密码必须包含数字'
+  return null
+}
+
+const decryptPasswordCipher = async (cipherText: string) => {
+  const privateKeyPem = await readPrivateKey()
+  if (!privateKeyPem) {
+    throw new Error('登录密钥未初始化，请联系管理员')
+  }
+  const privateKey = KEYUTIL.getKey(privateKeyPem)
+  return KJUR.crypto.Cipher.decrypt(b64tohex(String(cipherText)), privateKey, RSA_OAEP)
 }
 
 /** RSA 解密登录密码并校验账号，供密码登录与微信绑定共用 */
 const verifyPassword = async (username: string, password: string): Promise<[string | null, UserRecord | null]> => {
   try {
-    const privateKeyPem = await readPrivateKey()
-    if (!privateKeyPem) {
-      return ['登录密钥未初始化，请联系管理员', null]
-    }
-    // Node.js 22+ 已禁用 crypto.privateDecrypt 的 RSA_PKCS1_PADDING，改用 jsrsasign 与前端保持一致
-    const privateKey = KEYUTIL.getKey(privateKeyPem)
-    const decryptoPassword = KJUR.crypto.Cipher.decrypt(b64tohex(String(password)), privateKey, 'RSA')
+    const plain = await decryptPasswordCipher(password)
     username = xssData(username)
-    const hashedPassword = xssData(genPassword(decryptoPassword))
     const rows = await db
       .select({
         id: users.id,
         nickName: users.nickName,
         avatarUrl: users.avatarUrl,
         incomes: users.incomes,
-        expenses: users.expenses
+        expenses: users.expenses,
+        password: users.password
       })
       .from(users)
-      .where(and(eq(users.username, username), eq(users.password, hashedPassword)))
+      .where(and(eq(users.username, username), eq(users.isDel, false)))
       .limit(1)
     const res = rows[0]
-    if (res) return [null, res as UserRecord]
-    return ['账号密码不匹配', null]
+    if (!res) return ['账号密码不匹配', null]
+    if (!verifyPasswordHash(plain, String(res.password || ''))) return ['账号密码不匹配', null]
+    const { password: _omit, ...user } = res
+    return [null, user as UserRecord]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '登录失败', null]
+    return ['账号密码不匹配', null]
   }
 }
 
@@ -251,29 +261,13 @@ const register = async (
   nickName: string
 ): Promise<[string | null, RegisterResult | null]> => {
   try {
-    const privateKeyPem = await readPrivateKey()
-    if (!privateKeyPem) {
-      return ['登录密钥未初始化，请联系管理员', null]
-    }
-    const privateKey = KEYUTIL.getKey(privateKeyPem)
-    const decryptoPassword = KJUR.crypto.Cipher.decrypt(b64tohex(String(password)), privateKey, 'RSA')
+    const decryptoPassword = await decryptPasswordCipher(password)
 
     username = xssData(username)
     nickName = xssData(nickName || username)
 
-    // 密码强度校验（解密后的明文校验）
-    if (decryptoPassword.length < 8) {
-      return ['密码至少需要8位', null]
-    }
-    if (!/[a-z]/.test(decryptoPassword)) {
-      return ['密码必须包含小写字母', null]
-    }
-    if (!/[A-Z]/.test(decryptoPassword)) {
-      return ['密码必须包含大写字母', null]
-    }
-    if (!/\d/.test(decryptoPassword)) {
-      return ['密码必须包含数字', null]
-    }
+    const strengthErr = assertPasswordStrength(decryptoPassword)
+    if (strengthErr) return [strengthErr, null]
 
     // 检查用户名是否已存在
     const existed = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1)
@@ -281,7 +275,7 @@ const register = async (
       return ['用户名已存在', null]
     }
 
-    const hashedPassword = xssData(genPassword(decryptoPassword))
+    const hashedPassword = hashPassword(decryptoPassword)
     const id = randomUUID()
     await db.insert(users).values({
       id,
@@ -293,7 +287,7 @@ const register = async (
     return [null, { id, username, nickName }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '注册失败', null]
+    return ['注册失败', null]
   }
 }
 
@@ -377,23 +371,6 @@ function toClientUser(user: UserRecord | null | undefined, origin?: ViewOrigin |
   }
 }
 
-const decryptPasswordCipher = async (cipherText: string) => {
-  const privateKeyPem = await readPrivateKey()
-  if (!privateKeyPem) {
-    throw new Error('登录密钥未初始化，请联系管理员')
-  }
-  const privateKey = KEYUTIL.getKey(privateKeyPem)
-  return KJUR.crypto.Cipher.decrypt(b64tohex(String(cipherText)), privateKey, 'RSA')
-}
-
-const assertPasswordStrength = (plain: string) => {
-  if (plain.length < 8) return '密码至少需要8位'
-  if (!/[a-z]/.test(plain)) return '密码必须包含小写字母'
-  if (!/[A-Z]/.test(plain)) return '密码必须包含大写字母'
-  if (!/\d/.test(plain)) return '密码必须包含数字'
-  return null
-}
-
 /** 修改密码：校验旧密码，哈希新密码 */
 const changePassword = async (
   userId: string,
@@ -416,15 +393,15 @@ const changePassword = async (
     const user = rows[0]
     if (!user) return ['用户不存在', null]
 
-    const oldHash = xssData(genPassword(oldPlain))
-    if (String(user.password) !== oldHash) return ['旧密码不正确', null]
+    if (!verifyPasswordHash(oldPlain, String(user.password || ''))) return ['旧密码不正确', null]
 
-    const newHash = xssData(genPassword(newPlain))
+    const newHash = hashPassword(newPlain)
     await db.update(users).set({ password: newHash }).where(and(eq(users.id, userId), eq(users.isDel, false)))
+    await revokeUserTokens(userId)
     return [null, { requireRelogin: true }]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '修改密码失败', null]
+    return ['修改密码失败', null]
   }
 }
 
@@ -472,7 +449,7 @@ const updateProfile = async (
     return [null, toClientUser(user, origin)]
   } catch (err: unknown) {
     console.error(err)
-    return [(err instanceof Error ? err.message : '') || '更新失败', null]
+    return ['更新失败', null]
   }
 }
 
@@ -491,5 +468,6 @@ export {
   updateProfile,
   changePassword,
   updateAvatar,
-  toClientUser
+  toClientUser,
+  findUserById
 }

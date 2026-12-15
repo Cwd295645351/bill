@@ -1,9 +1,11 @@
 /** 从环境变量读取签名与加密材料。缺失或长度不对时直接失败，避免回退到写死的密钥。 */
 interface Secrets {
   jwtSecret: string
-  passwordSalt: string
+  sessionSecret: string
   aesKey: string
-  aesIv: string
+  corsOrigins: string[]
+  publicOrigin: string
+  adminUserId: string
 }
 
 let cached: Secrets | null = null
@@ -16,18 +18,37 @@ const required = (name: string): string => {
   return value
 }
 
+const minBytes = (name: string, value: string, min: number) => {
+  if (Buffer.byteLength(value) < min) {
+    throw new Error(`${name} 至少需要 ${min} 字节`)
+  }
+}
+
+const parseOriginList = (raw: string | undefined) =>
+  (raw || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+
 const loadSecrets = () => {
   if (cached) return cached
   const aesKey = required('AES_KEY')
-  const aesIv = required('AES_IV')
-  if (Buffer.byteLength(aesKey) !== 16 || Buffer.byteLength(aesIv) !== 16) {
-    throw new Error('AES_KEY 与 AES_IV 必须各为 16 字节（aes-128-cbc）')
+  if (Buffer.byteLength(aesKey) !== 16) {
+    throw new Error('AES_KEY 必须为 16 字节（aes-128-gcm）')
   }
+  const jwtSecret = required('JWT_SECRET')
+  const sessionSecret = required('SESSION_SECRET')
+  minBytes('JWT_SECRET', jwtSecret, 32)
+  minBytes('SESSION_SECRET', sessionSecret, 32)
+  const ossUrlSecret = process.env.OSS_URL_SECRET || ''
+  if (ossUrlSecret) minBytes('OSS_URL_SECRET', ossUrlSecret, 16)
   cached = {
-    jwtSecret: required('JWT_SECRET'),
-    passwordSalt: required('PASSWORD_SALT'),
+    jwtSecret,
+    sessionSecret,
     aesKey,
-    aesIv
+    corsOrigins: parseOriginList(process.env.CORS_ORIGINS),
+    publicOrigin: (process.env.PUBLIC_ORIGIN || '').trim(),
+    adminUserId: (process.env.ADMIN_USER_ID || '').trim()
   }
   return cached
 }

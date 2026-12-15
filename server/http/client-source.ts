@@ -1,7 +1,10 @@
 /**
  * 未登录请求的网络来源标识。
- * 只认 Nginx 覆盖的 X-Real-IP 或套接字对端，不读请求体、查询串，也不走 X-Forwarded-For。
+ * 只在对端为本机反代时采信 Nginx 覆盖的 X-Real-IP，否则用套接字对端。
+ * 不读请求体、查询串，也不走 X-Forwarded-For。
  */
+
+import { isLoopbackAddress, normalizeIp } from './loopback'
 
 const UNKNOWN_SOURCE = 'unknown'
 
@@ -14,20 +17,6 @@ function firstHeader(value: unknown): string {
     }
   }
   return ''
-}
-
-/** IPv4 映射的 IPv6 收成点分十进制；去掉接口后缀 */
-function normalizeIp(raw: string): string {
-  let value = raw.trim()
-  if (!value) return ''
-  const comma = value.indexOf(',')
-  if (comma >= 0) value = value.slice(0, comma).trim()
-  const zone = value.indexOf('%')
-  if (zone >= 0) value = value.slice(0, zone)
-  if (value.startsWith('[') && value.endsWith(']')) value = value.slice(1, -1)
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(value)
-  if (mapped) return mapped[1]
-  return value
 }
 
 type SourceContext = {
@@ -46,7 +35,7 @@ function headerRealIp(ctx: SourceContext): string {
   return firstHeader(header['x-real-ip'] ?? header['X-Real-IP'])
 }
 
-function socketRemote(ctx: SourceContext): string {
+export function socketRemote(ctx: SourceContext): string {
   const fromReq = ctx.req && ctx.req.socket && ctx.req.socket.remoteAddress
   if (fromReq) return fromReq
   const fromCtx = ctx.socket && ctx.socket.remoteAddress
@@ -58,6 +47,12 @@ function socketRemote(ctx: SourceContext): string {
  * 都没有时用字面量 unknown，共用一个极少见的桶。
  */
 export function readClientSource(ctx: SourceContext): string {
-  const raw = headerRealIp(ctx) || socketRemote(ctx)
-  return normalizeIp(raw) || UNKNOWN_SOURCE
+  const peer = normalizeIp(socketRemote(ctx))
+  if (isLoopbackAddress(peer)) {
+    const forwarded = normalizeIp(headerRealIp(ctx))
+    if (forwarded) return forwarded
+  }
+  return peer || UNKNOWN_SOURCE
 }
+
+export { isLoopbackAddress, normalizeIp }

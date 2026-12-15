@@ -14,19 +14,16 @@ const debug = Debug('demo:server')
  */
 
 var port = normalizePort(process.env.PORT || '3000')
-// app.set('port', port);
-
-/**
- * Create HTTP server.
- */
+const listenHost =
+  process.env.LISTEN_HOST || (process.env.NODE_ENV === 'production' ? '127.0.0.1' : '0.0.0.0')
 
 var server = http.createServer(app.callback())
 
-/**
- * Listen on provided port, on all network interfaces.
- */
-
-server.listen(port)
+if (typeof port === 'number') {
+  server.listen(port, listenHost)
+} else {
+  server.listen(port)
+}
 server.on('error', onError)
 server.on('listening', onListening)
 
@@ -83,5 +80,6 @@ function onError(error: NodeJS.ErrnoException) {
 function onListening() {
   var addr = server.address()
   var bind = typeof addr === 'string' ? 'pipe ' + addr : 'port ' + (addr ? addr.port : '')
-  debug('Listening on ' + bind)
+  debug('Listening on ' + listenHost + ' ' + bind)
+  console.log(`Listening on ${listenHost}:${typeof addr === 'object' && addr ? addr.port : port}`)
 }

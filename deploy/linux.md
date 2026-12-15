@@ -139,7 +139,61 @@ sudo systemctl enable redis-server   # Ubuntu 上 redis.service 只是别名，e
 redis-cli ping   # 应返回 PONG
 ```
 
-默认无密码即可，与 `server/.env` 未设置 `REDIS_HOST` / `REDIS_PORT` 时的默认值（`127.0.0.1:6379`）一致。若开启 `requirepass`，需同步改后端连接配置。
+默认只监听本机。**生产必须开 `requirepass`**，并在 `~/bill/server/.env` 填写同一份 `REDIS_PASSWORD`。不要把 6379 暴露到公网。`requirepass` 是 Redis 自己的登录口令：开了之后，没带这个口令的客户端（含本机 `redis-cli`）一律 `NOAUTH`。本项目只要把同一份口令写进 `REDIS_PASSWORD`，Koa 连 Redis 时就会带上。
+
+### 开启 requirepass
+
+1. 准备一段足够长的随机口令（建议 ≥16 位），不要写进 Git。
+
+2. 编辑配置：
+
+```bash
+sudo nano /etc/redis/redis.conf
+```
+
+确认或改成（`requirepass` 前面不能有 `#`）：
+
+```conf
+bind 127.0.0.1 -::1
+protected-mode yes
+requirepass 你的强口令
+```
+
+`bind` 必须仍是本机，不要 `0.0.0.0`。口令里避免 `#` 和空格，以免被配置解析截断。
+
+3. 重启 Redis：
+
+```bash
+sudo systemctl restart redis-server
+```
+
+4. 验证。开了口令后，裸 `ping` 会失败：
+
+```bash
+redis-cli ping
+# (error) NOAUTH Authentication required.
+
+redis-cli
+AUTH 你的强口令
+PING
+# PONG
+```
+
+不要用 `redis-cli -a 口令`（会进 shell 历史）。
+
+5. 后端对齐后重启 Node。**顺序必须是：先 Redis 开口令 → 再改 `.env` → 最后重启后端**。否则滑块、登录、刷新令牌都会挂。
+
+```dotenv
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_PASSWORD=你的强口令
+```
+
+```bash
+cd ~/bill/server && pnpm run prd
+```
+
+改口令等于旧会话、滑块题、刷新令牌全作废，用户需要重新登录。
 
 ## 6. 安装 Nginx
 
@@ -180,7 +234,7 @@ pnpm install
 
 ## 8. 配置数据库连接
 
-数据库账号和密钥都写在 **`~/bill/server/.env`**。`PG_USER`、`PG_PASSWORD` 必填。`JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV` 也必填（后两项各 16 字节）。主机、端口、库名不填时分别为 `127.0.0.1`、`5432`、`bill`：
+数据库账号和密钥都写在 **`~/bill/server/.env`**。`PG_USER`、`PG_PASSWORD` 必填。`JWT_SECRET`（至少 32 字节）、`SESSION_SECRET`（至少 32 字节，且不要与 JWT 相同）、`AES_KEY`（16 字节）也必填。生产建议填写 `PUBLIC_ORIGIN` 为站点公网地址（含协议，例如 `https://www.example.com`）。主机、端口、库名不填时分别为 `127.0.0.1`、`5432`、`bill`：
 
 ```dotenv
 PG_HOST=127.0.0.1
@@ -190,6 +244,7 @@ PG_PASSWORD=你的强密码
 PG_DATABASE=bill
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
+REDIS_PASSWORD=你的 Redis requirepass
 ```
 
 首次启动时，编译产物会执行源码 `~/bill/server/database/index.ts` 里的 `connectDB()`：
@@ -300,8 +355,8 @@ sudo vim /etc/nginx/conf.d/bill.conf
 
 必须修改：
 
-1. 两处 `server_name localhost;` 改成你的域名或公网 IP
-2. `ssl_certificate` / `ssl_certificate_key` 改成真实证书路径（模板里的 `../ssl/localhost.pem` 是本机示例，Linux 上不可直接用）
+1. 模板里的 `example.com` / `www.example.com` 全部改成你的域名
+2. `ssl_certificate` / `ssl_certificate_key` 改成真实证书路径（模板里的 `www.example.com.pem` 只是占位）
 
 启用站点并重载：
 
@@ -435,8 +490,8 @@ CREATE DATABASE bill ENCODING 'UTF8';
 | API 502 Bad Gateway | 后端未启动或端口不是 3000 | `npx pm2 status`、看 `~/bill/server/logs` |
 | API 404 且路径少了 `/api` | `proxy_pass` 写成了 `http://localhost:3000/`（带尾斜杠） | 使用仓库模板：`proxy_pass http://bill_api;` |
 | PostgreSQL connect failed，进程退出 | `.env` 中 `PG_USER` / `PG_PASSWORD` 错误或 PostgreSQL 未启动 | 修正后重启，`systemctl status postgresql` |
-| Redis 相关报错 / 登录态异常 | Redis 未启动 | `redis-cli ping`，`sudo systemctl start redis-server` |
-| 登录页拉滑块失败 / 提示请重新登录 | Redis 不可用，或 `/common/captcha` 未免鉴权 | `redis-cli ping`；确认后端 JWT unless 含 captcha；重启 `bill-manage` |
+| Redis 相关报错 / 登录态异常 | Redis 未启动，或已开 `requirepass` 但 `.env` 未填 `REDIS_PASSWORD` | `sudo systemctl start redis-server`；`redis-cli` 里 `AUTH` 后再 `PING`；核对 `.env` 与 `redis.conf` 口令一致后重启 `bill-manage` |
+| 登录页拉滑块失败 / 提示请重新登录 | Redis 不可用，或 `/common/captcha` 未免鉴权 | 先确认 Redis 能 `AUTH` + `PING`；确认后端 JWT unless 含 captcha；重启 `bill-manage` |
 | HTTPS 证书错误 | 仍使用模板里的 localhost 证书路径 | 换成 Let's Encrypt 或自有证书 |
 | 助手提问长时间无出字 / 一次吐完整段 | Nginx 缓冲了 `/api/v1/ai/chat` 流式响应 | 确认已加载模板里 `location = /api/v1/ai/chat`（`proxy_buffering off`，超时 ≥60s），`nginx -t` 后 reload |
 

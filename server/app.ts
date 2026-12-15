@@ -15,6 +15,9 @@ import type { Context, Next } from 'koa'
 import type Router from 'koa-router'
 import { loadSecrets } from './config/secrets'
 import { resolveServerRoot } from './config/serverRoot'
+import VERSION from './config/version'
+import { redactSensitiveUrl } from './http/redact-url'
+import { securityHeaders } from './http/security-headers'
 
 /**
  * 本地模块放到环境变量就绪之后再加载。
@@ -47,9 +50,12 @@ const asset = loadDefault<Router>('./modules/asset/index')
 const billtype = loadDefault<Router>('./modules/catalog/index')
 const ai = loadDefault<Router>('./modules/ai/index')
 const admin = loadDefault<Router>('./modules/admin/index')
+const { jwtGuard } = nodeRequire('./modules/auth/jwt-guard') as typeof import('./modules/auth/jwt-guard')
 
 const app = new Koa()
 const serverRoot = resolveServerRoot(__dirname)
+const secrets = loadSecrets()
+const isProduction = process.env.NODE_ENV === 'production'
 
 // error handler
 onerror(app)
@@ -60,69 +66,77 @@ connectDB().catch((err: unknown) => {
   process.exit(1)
 })
 
-// middlewares
+app.use(securityHeaders())
 app.use(json())
 app.use(logger())
 
-// logger
 app.use(async (ctx: Context, next: Next) => {
   const start = new Date()
   await next()
   const ms = Number(new Date()) - Number(start)
-  console.log(`${ctx.method} ${ctx.url} - ${ms}ms`)
+  console.log(`${ctx.method} ${redactSensitiveUrl(ctx.url)} - ${ms}ms`)
 })
 
-// 配置日志
-const ENV = process.env.NODE_ENV
-if (ENV != 'production') {
-  // 开发环境 / 测试环境
+const redactStream = (stream: NodeJS.WritableStream): NodeJS.WritableStream =>
+  ({
+    write(chunk: string | Buffer, encoding?: BufferEncoding | ((error?: Error | null) => void), cb?: (error?: Error | null) => void) {
+      const text = redactSensitiveUrl(String(chunk))
+      if (typeof encoding === 'function') return stream.write(text, encoding)
+      return stream.write(text, encoding as BufferEncoding, cb)
+    }
+  }) as NodeJS.WritableStream
+
+if (!isProduction) {
   app.use(
     morgan('dev', {
-      stream: process.stdout
+      stream: redactStream(process.stdout)
     })
   )
 } else {
-  // 线上环境
   const logFileName = path.join(serverRoot, 'logs', 'access.log')
   const writeStream = fs.createWriteStream(logFileName, {
-    flags: 'a'
+    flags: 'a',
+    mode: 0o600
   })
   app.use(
     morgan('combined', {
-      stream: writeStream
+      stream: redactStream(writeStream)
     })
   )
 }
 
-// 配置session和cookie
-app.keys = ['fasgag@!65fa']
+app.keys = [secrets.sessionSecret]
 app.use(
   session({
-    // 配置 cookie
     cookie: {
       path: '/',
       httpOnly: true,
-      maxAge: 24 * 60 * 60 * 1000 // 过期时间24小时
+      secure: isProduction,
+      sameSite: 'lax',
+      maxAge: 24 * 60 * 60 * 1000
     },
     store: redisSessionStore
   })
 )
 
-// 处理跨域请求
+const corsOrigin = (ctx: Context) => {
+  const requestOrigin = ctx.get('Origin')
+  if (!requestOrigin) return false
+  if (secrets.corsOrigins.includes(requestOrigin)) return requestOrigin
+  return false
+}
+
 app.use(
   cors({
-    origin: function (ctx: Context) {
-      return '*' //只允许所有域名的请求
-    },
-    maxAge: 5, //指定本次预检请求的有效期，单位为秒。
-    credentials: true, //是否允许发送Cookie
-    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], //设置所允许的HTTP请求方法'
-    allowHeaders: ['Content-Type', 'Authorization', 'Accept'], //设置服务器支持的所有头信息字段
-    exposeHeaders: ['WWW-Authenticate', 'Server-Authorization'] //设置获取其他自定义字段
+    origin: corsOrigin,
+    maxAge: 5,
+    credentials: true,
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    exposeHeaders: ['WWW-Authenticate', 'Server-Authorization']
   })
 )
 
-// 错误处理
 app.use((ctx: Context, next: Next) => {
   return next().catch((err: { status?: number; message?: string }) => {
     if (err.status === 401) {
@@ -133,62 +147,76 @@ app.use((ctx: Context, next: Next) => {
         message: '接口鉴权失败，请重新登录'
       }
     } else {
+      console.error('未捕获异常：', err instanceof Error ? err.stack || err.message : err)
       ctx.status = 500
       ctx.body = {
-        data: err.message,
+        data: null,
         message: '系统异常,请稍后再试'
       }
     }
   })
 })
 
-// jwt验证
 app.use(
   koajwt({
-    secret: loadSecrets().jwtSecret
+    secret: secrets.jwtSecret,
+    algorithms: ['HS256']
   }).unless({
     path: [
-      /\/api\/v1\/common\/login$/,
-      /\/api\/v1\/common\/logout/,
-      /\/api\/v1\/common\/login_config/,
-      /\/api\/v1\/common\/captcha$/,
-      /\/api\/v1\/common\/register/,
-      /\/api\/v1\/common\/wxLogin$/,
-      /\/api\/v1\/common\/wxBind$/,
-      /\/api\/v1\/common\/wxRegister$/,
-      // 照片/头像查看地址靠签名放行，图片组件无法携带登录头
-      /\/api\/v1\/transaction\/image\/file/,
-      /\/api\/v1\/common\/avatar\/file/
+      /^\/api\/v1\/common\/login$/,
+      /^\/api\/v1\/common\/login_config$/,
+      /^\/api\/v1\/common\/captcha$/,
+      /^\/api\/v1\/common\/register$/,
+      /^\/api\/v1\/common\/wxLogin$/,
+      /^\/api\/v1\/common\/wxBind$/,
+      /^\/api\/v1\/common\/wxRegister$/,
+      /^\/api\/v1\/common\/refreshToken$/,
+      /^\/api\/v1\/transaction\/image\/file$/,
+      /^\/api\/v1\/common\/avatar\/file$/
     ]
   })
 )
 
-// formidable@2 的 maxFileSize 是请求内累计文件字节（非单张）。
-// 设为 9×10MB，以覆盖账单截图最多 9 张合法图；单张 ≤10MB 仍由各业务层校验。
-const MAX_MULTIPART_TOTAL_BYTES = 9 * 10485760
-app.use(
-  koaBody({
-    multipart: true,
-    formidable: {
-      maxFileSize: MAX_MULTIPART_TOTAL_BYTES
-    },
-    onError: (err: { message?: string }, ctx: Context) => {
-      const msg = (err && err.message) || ''
-      if (/maxFileSize|max file size|limit/i.test(msg)) {
-        ctx.status = 200
-        ctx.body = {
-          retCode: 1,
-          message: '上传总大小超限，请缩小图片或减少张数',
-          data: null
-        }
-        return
-      }
-      throw err
-    }
-  })
-)
+app.use(jwtGuard)
 
-// 每个路由同时注册路径和它自己允许的方法，避免用错方法被看成没有这个地址
+const MAX_MULTIPART_TOTAL_BYTES = 9 * 10485760
+const JSON_BODY_LIMIT = '1mb'
+/** 仅这些已登录上传接口才解析 multipart，公开路径不能吃掉几十兆临时文件 */
+const UPLOAD_PATHS = new Set([
+  `/api/${VERSION}/transaction/image`,
+  `/api/${VERSION}/transaction/const`,
+  `/api/${VERSION}/common/avatar`,
+  `/api/${VERSION}/ai/parse-image`
+])
+
+const isUploadPath = (path: string) => UPLOAD_PATHS.has(path)
+
+const bodyOnError = (err: { message?: string }, ctx: Context) => {
+  const msg = (err && err.message) || ''
+  if (/maxFileSize|max file size|limit/i.test(msg)) {
+    ctx.status = 200
+    ctx.body = {
+      retCode: 1,
+      message: '上传总大小超限，请缩小图片或减少张数',
+      data: null
+    }
+    return
+  }
+  throw err
+}
+
+app.use((ctx: Context, next: Next) => {
+  const upload = isUploadPath(ctx.path)
+  return koaBody({
+    jsonLimit: JSON_BODY_LIMIT,
+    formLimit: JSON_BODY_LIMIT,
+    textLimit: JSON_BODY_LIMIT,
+    multipart: upload,
+    formidable: upload ? { maxFileSize: MAX_MULTIPART_TOTAL_BYTES } : undefined,
+    onError: bodyOnError
+  })(ctx, next)
+})
+
 const mount = (router: Router) => {
   app.use(router.routes())
   app.use(router.allowedMethods())
@@ -205,9 +233,8 @@ mount(billtype)
 mount(ai)
 mount(admin)
 
-// error-handling
 app.on('error', (err: Error, ctx: Context) => {
-  console.error('server error', err, ctx)
+  console.error('server error', err, ctx && redactSensitiveUrl(ctx.url || ''))
 })
 
 export default app

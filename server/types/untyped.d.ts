@@ -37,6 +37,8 @@ declare module 'koa-generic-session' {
       path?: string
       httpOnly?: boolean
       maxAge?: number
+      secure?: boolean
+      sameSite?: boolean | 'lax' | 'strict' | 'none'
     }
     store?: unknown
   }
@@ -47,7 +49,7 @@ declare module 'koa-generic-session' {
 declare module 'koa2-cors' {
   import { Context, Middleware } from 'koa'
   interface CorsOptions {
-    origin?: string | ((ctx: Context) => string)
+    origin?: string | boolean | ((ctx: Context) => string | boolean)
     maxAge?: number
     credentials?: boolean
     allowMethods?: string[]
@@ -59,6 +61,11 @@ declare module 'koa2-cors' {
 }
 
 declare module 'koa-redis' {
+  interface RedisPipeline {
+    get(key: string): RedisPipeline
+    del(key: string): RedisPipeline
+    exec(): Promise<Array<[Error | null, unknown]> | null>
+  }
   interface RedisClient {
     get(key: string): Promise<string | null>
     set(key: string, value: string, mode: string, ttl: number): Promise<unknown>
@@ -67,6 +74,7 @@ declare module 'koa-redis' {
     incr(key: string): Promise<number>
     decr(key: string): Promise<number>
     expire(key: string, seconds: number): Promise<number>
+    multi(): RedisPipeline
     zadd(key: string, score: number, member: string): Promise<number>
     zremrangebyscore(key: string, min: string | number, max: string | number): Promise<number>
     zcard(key: string): Promise<number>
@@ -75,7 +83,7 @@ declare module 'koa-redis' {
   interface RedisStore {
     client: RedisClient
   }
-  function redisStore(options?: { all?: string }): RedisStore
+  function redisStore(options?: { all?: string; host?: string; port?: number; password?: string }): RedisStore
   export = redisStore
 }
 

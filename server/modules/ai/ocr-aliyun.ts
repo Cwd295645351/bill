@@ -153,8 +153,6 @@ const recognizeImageBuffer = async (buffer: Buffer): Promise<OcrOutcome> => {
       return { ok: false, reason: 'upstream', message: '文字识别失败，请稍后重试' }
     }
     const text = wordsToReadingText(json.Data)
-    console.log('text', text)
-    console.log('json', json)
     if (!text) {
       return { ok: false, reason: 'empty', message: '未能识别出可用文字，请换一张更清晰的列表截图' }
     }

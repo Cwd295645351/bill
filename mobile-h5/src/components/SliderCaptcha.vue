@@ -37,8 +37,6 @@ const y = ref(40)
 const width = ref(300)
 const height = ref(150)
 const puzzleSize = ref(42)
-const targetX = ref(0)
-const tolerance = ref(6)
 const slideX = ref(0)
 const dragging = ref(false)
 const ready = ref(false)
@@ -71,8 +69,6 @@ async function reload() {
     width.value = d.width
     height.value = d.height
     puzzleSize.value = d.puzzleSize
-    targetX.value = d.targetX
-    tolerance.value = typeof d.tolerance === 'number' ? d.tolerance : 6
   } catch {
     error.value = '获取滑块失败'
   }
@@ -91,12 +87,10 @@ function onEnd() {
   window.removeEventListener('mouseup', onEnd)
   window.removeEventListener('touchmove', onMove)
   window.removeEventListener('touchend', onEnd)
-  const ok = Math.abs(Math.round(slideX.value) - targetX.value) <= tolerance.value
-  if (!ok) {
+  if (slideX.value < 8) {
     ready.value = false
-    error.value = '请对准缺口'
+    error.value = '请拖动滑块'
     emitState(false)
-    setTimeout(() => { reload() }, 400)
     return
   }
   ready.value = true

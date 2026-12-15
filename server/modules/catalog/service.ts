@@ -58,24 +58,14 @@ const isDuplicateKey = (err: unknown): boolean => {
   return false
 }
 
-/** 取出可返回的失败说明。查询失败时用数据库原文，不把带 SQL 的外层说明返回去 */
-const errorText = (err: unknown) => {
-  if (err && typeof err === 'object') {
-    const row = err as { message?: unknown; cause?: { message?: unknown } }
-    if (typeof row.message === 'string' && row.message.startsWith('Failed query:') && typeof row.cause?.message === 'string') {
-      return row.cause.message
-    }
-  }
-  return err instanceof Error ? err.message : ''
-}
-
 /**
  * 重复键仍返回原来的唯一约束说明。
- * 其余数据库错误返回原文，没有说明时用各接口自己的兜底句。
+ * 其余错误只回固定中文，原文只打服务端日志。
  */
 const failureMessage = (err: unknown, fallback: string) => {
   if (isDuplicateKey(err)) return 'Validation error'
-  return errorText(err) || fallback
+  console.error(err)
+  return fallback
 }
 
 /** 事务内外共用查询入口。可选事务没有传入时用连接池 */

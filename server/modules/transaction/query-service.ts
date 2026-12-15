@@ -8,7 +8,7 @@ import type {
   TransactionListResult,
   TransactionMonthSummary
 } from './types'
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, lte, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, lte, or, sql, type SQL } from 'drizzle-orm'
 import { db, transactions } from '../../database'
 import { listMembers } from '../bill'
 import { readBillRole } from '../access'
@@ -97,15 +97,21 @@ interface ExportHeader {
   name: string
 }
 
+const MIN_PAGE_SIZE = 10
+const MAX_PAGE_SIZE = 100
+
+const clampPageSize = (raw: number | string | undefined) => {
+  const size = Number(raw)
+  if (!Number.isFinite(size) || size < MIN_PAGE_SIZE) return MIN_PAGE_SIZE
+  return Math.min(MAX_PAGE_SIZE, Math.floor(size))
+}
+
 /** 多取 1 条判断是否还有下一页，返回给前端的数据不含这 1 条 */
 const queryPage = async (where: SQL | undefined, order: SQL[], pageSize: number | string | undefined) => {
-  const size = Number(pageSize)
-  const limited = Number.isFinite(size)
-  const base = db.select().from(transactions).where(where).orderBy(...order)
-  const found = limited ? await base.limit(size + 1) : await base
-  const rows = found as TransactionRecord[]
-  const hasMore = limited && rows.length > size
-  return { rows: hasMore ? rows.slice(0, size) : rows, hasMore }
+  const size = clampPageSize(pageSize)
+  const found = (await db.select().from(transactions).where(where).orderBy(...order).limit(size + 1)) as TransactionRecord[]
+  const hasMore = found.length > size
+  return { rows: hasMore ? found.slice(0, size) : found, hasMore }
 }
 
 const countRows = async (where: SQL | undefined) => {
@@ -113,23 +119,24 @@ const countRows = async (where: SQL | undefined) => {
   return Number(row?.total ?? 0)
 }
 
-/** 按筛选条件聚合各月笔数与金额，归月使用 dayjs，避免数据库时区与前端不一致 */
+/** 按筛选条件在库内按东八区月份聚合，避免把全表明细拉进 Node */
 const loadMonthSummaries = async (where: SQL | undefined): Promise<TransactionMonthSummary[]> => {
-  const rows = await db.select({ date: transactions.date, money: transactions.money }).from(transactions).where(where)
-  const map = new Map<string, { month: string; count: number; money: number }>()
-  rows.forEach((row) => {
-    const month = dayjs(Number(row.date)).format('YYYY-MM')
-    let item = map.get(month)
-    if (!item) {
-      item = { month, count: 0, money: 0 }
-      map.set(month, item)
-    }
-    item.count += 1
-    item.money += Number(row.money) || 0
-  })
-  return [...map.values()]
-    .map((item) => ({ ...item, money: fixMoney(item.money) }))
-    .sort((a, b) => (a.month < b.month ? 1 : -1))
+  const monthExpr = sql<string>`to_char(to_timestamp(${transactions.date} / 1000.0) AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM')`
+  const rows = await db
+    .select({
+      month: monthExpr,
+      count: count(),
+      money: sql<string | number | null>`coalesce(sum(${transactions.money}), 0)`
+    })
+    .from(transactions)
+    .where(where)
+    .groupBy(monthExpr)
+    .orderBy(sql`${monthExpr} desc`)
+  return rows.map((row) => ({
+    month: String(row.month || ''),
+    count: Number(row.count) || 0,
+    money: fixMoney(Number(row.money) || 0)
+  }))
 }
 
 // 查询列表
@@ -140,19 +147,21 @@ export const getList = async (
   const member = await readBillRole(data.viewerUserId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
   const pageIndex = data.pageIndex
-  const pageSize = data.pageSize
+  const pageSize = clampPageSize(data.pageSize)
   const filterWhere = buildConditions(data)
   const direction = data.direction
   const anchorTs = toTimestamp(data.anchorDate)
   const useCursor = direction === 'latest' || direction === 'older' || direction === 'newer' || anchorTs != null
   // 未传游标参数时保持原来的页码分页，供总览、移动端继续使用
   if (!useCursor) {
-    const size = Number(pageSize)
-    const offset = Number(pageIndex) * size
-    const base = db.select().from(transactions).where(filterWhere).orderBy(desc(transactions.date))
-    const found = Number.isFinite(size)
-      ? await base.limit(size).offset(Number.isFinite(offset) ? offset : 0)
-      : await base
+    const offset = Number(pageIndex) * pageSize
+    const found = await db
+      .select()
+      .from(transactions)
+      .where(filterWhere)
+      .orderBy(desc(transactions.date))
+      .limit(pageSize)
+      .offset(Number.isFinite(offset) ? offset : 0)
     const length = await countRows(filterWhere)
     if (found) {
       const datas = (await attachImagesToList(found as TransactionRecord[], origin)).map(toBelongResponse)
@@ -220,62 +229,54 @@ export const getCurrentMonthCost = async (
     addCondition(parts, gte(transactions.date, beginTs))
     addCondition(parts, lte(transactions.date, endTs))
   }
-  const res = await db
-    .select({
-      type: transactions.type,
-      money: transactions.money,
-      belongUserId: transactions.belongUserId,
-      costTypeId: transactions.costTypeId,
-      costTypeName: transactions.costTypeName,
-      belongUserName: transactions.belongUserName,
-      userId: transactions.userId
-    })
-    .from(transactions)
-    .where(and(...parts))
-  let totalCost = 0,
-    belongUserCosts: { belongUserId?: string | null; belongUserName?: string | null; userId?: string | null; money: number }[] = [],
-    costTypeCost: { type?: string | number | null; name?: string | null; money: number }[] = []
-  res.forEach((row) => {
-    const money = Number(row.money) || 0
-    totalCost += money
-    // 统计各个归属人支出的金额
-    const user = belongUserCosts.find((ite) => ite.belongUserId === row.belongUserId && ite.userId === row.userId)
-    if (user) {
-      user.money += money
-    } else {
-      belongUserCosts.push({
-        belongUserId: row.belongUserId,
-        belongUserName: row.belongUserName,
-        userId: row.userId,
-        money
+  const where = and(...parts)
+  const [totalRow, belongRows, typeRows] = await Promise.all([
+    db
+      .select({ total: sql<string | number | null>`coalesce(sum(${transactions.money}), 0)` })
+      .from(transactions)
+      .where(where)
+      .then((rows) => rows[0]),
+    db
+      .select({
+        belongUserId: transactions.belongUserId,
+        belongUserName: transactions.belongUserName,
+        userId: transactions.userId,
+        money: sql<string | number | null>`coalesce(sum(${transactions.money}), 0)`
       })
-    }
-    // 统计当月各个支出类型的金额
-    const costType = costTypeCost.find((ite) => ite.type === row.costTypeId)
-    if (costType) {
-      costType.money += money
-    } else {
-      costTypeCost.push({ type: row.costTypeId, name: row.costTypeName, money })
-    }
-  })
+      .from(transactions)
+      .where(where)
+      .groupBy(transactions.belongUserId, transactions.belongUserName, transactions.userId),
+    db
+      .select({
+        type: transactions.costTypeId,
+        name: transactions.costTypeName,
+        money: sql<string | number | null>`coalesce(sum(${transactions.money}), 0)`
+      })
+      .from(transactions)
+      .where(where)
+      .groupBy(transactions.costTypeId, transactions.costTypeName)
+  ])
 
-  const belongCosts: CurrentMonthBelongCost[] = belongUserCosts.map((item) =>
-    toBelongResponse({ ...item, money: fixMoney(item.money) })
+  const belongCosts: CurrentMonthBelongCost[] = belongRows.map((item) =>
+    toBelongResponse({ ...item, money: fixMoney(Number(item.money) || 0) })
   )
-  // 按照从大到小排序
-  costTypeCost = costTypeCost
+  const costTypeCost = typeRows
+    .map((item) => ({ type: item.type, name: item.name, money: fixMoney(Number(item.money) || 0) }))
     .sort((a, b) => (b.money || 0) - (a.money || 0))
-    .map((item) => ({ ...item, money: fixMoney(item.money) }))
 
-  if (res) return [null, { totalCost: fixMoney(totalCost), belongUserCosts: belongCosts, costTypeCost }]
-  else return ['查询失败', null]
+  return [null, { totalCost: fixMoney(Number(totalRow?.total) || 0), belongUserCosts: belongCosts, costTypeCost }]
 }
+
+const MAX_EXPORT_ROWS = 5000
 
 // 导出交易明细
 export const exportData = async (data: TransactionFilterInput) => {
   const member = await readBillRole(data.viewerUserId, data.billId)
   if (member.kind === 'not_member') return ['不是该账本成员', null]
   if (member.kind !== 'member') return ['未找到账本', null]
+  const filterWhere = buildConditions(data)
+  const total = await countRows(filterWhere)
+  if (total > MAX_EXPORT_ROWS) return [`一次最多导出 ${MAX_EXPORT_ROWS} 条，请缩小日期范围`, null]
   const memberRows = await listMembers(data.billId)
   const users: Record<string, string | undefined> = {}
   memberRows.forEach((item: { id?: string; name?: string }) => {
@@ -292,8 +293,9 @@ export const exportData = async (data: TransactionFilterInput) => {
       remark: transactions.remark
     })
     .from(transactions)
-    .where(buildConditions(data))
+    .where(filterWhere)
     .orderBy(desc(transactions.date))
+    .limit(MAX_EXPORT_ROWS)
   const excelSrcData = res.map((row) => ({
     date: formatDate(row.date),
     costTypeName: row.costTypeName,

@@ -94,7 +94,7 @@ export const useLogin = () => {
   /** 密码加密 */
   const encryptPassword = (password: string) => {
     const pub: any = KEYUTIL.getKey(publicKey.value)
-    const encryptData = KJUR.crypto.Cipher.encrypt(password, pub, 'RSA')
+    const encryptData = KJUR.crypto.Cipher.encrypt(password, pub, 'RSAOAEP256')
     return hextob64(encryptData)
   }
 

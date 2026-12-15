@@ -11,7 +11,8 @@ import VERSION from '../../config/version'
 import { getOssClientConfig, urlSecret as ossUrlSecret } from '../../config/aliyun'
 
 const MAX_IMAGE_SIZE = 10485760
-const VIEW_URL_TTL_SEC = 7 * 24 * 60 * 60
+/** 头像查看地址 24 小时；签名绑当前 objectKey，换头像后旧链接失效 */
+const VIEW_URL_TTL_SEC = 24 * 60 * 60
 const ALLOWED_CONTENT_TYPES: Record<string, boolean> = {
   'image/jpeg': true,
   'image/png': true,
@@ -47,15 +48,15 @@ const createOssClient = () => {
   return new OSS({ ...conf, secure: true })
 }
 
-const signViewParams = (userId: string, exp: string | number) => {
+const signViewParams = (userId: string, objectKey: string, exp: string | number) => {
   const secret = getUrlSecret()
   if (!secret) return ''
-  return crypto.createHmac('sha256', secret).update(`avatar.${userId}.${exp}`).digest('hex')
+  return crypto.createHmac('sha256', secret).update(`avatar.${userId}.${objectKey}.${exp}`).digest('hex')
 }
 
-const verifyViewSignature = (userId: string, exp: string | number, sig: string) => {
-  if (!userId || !exp || !sig) return false
-  const expected = signViewParams(userId, String(exp))
+const verifyViewSignature = (userId: string, objectKey: string, exp: string | number, sig: string) => {
+  if (!userId || !objectKey || !exp || !sig) return false
+  const expected = signViewParams(userId, objectKey, String(exp))
   if (!expected) return false
   const a = Buffer.from(String(sig))
   const b = Buffer.from(expected)
@@ -63,11 +64,11 @@ const verifyViewSignature = (userId: string, exp: string | number, sig: string) 
   return crypto.timingSafeEqual(a, b)
 }
 
-/** 生成指向本服务的头像短期查看地址 */
-const buildAvatarViewUrl = (origin: ViewOrigin | null | undefined, userId: string) => {
-  if (!origin || !userId) return ''
+/** 生成指向本服务的头像短期查看地址。签名覆盖当前 objectKey */
+const buildAvatarViewUrl = (origin: ViewOrigin | null | undefined, userId: string, objectKey: string) => {
+  if (!origin || !userId || !objectKey) return ''
   const exp = Math.floor(Date.now() / 1000) + VIEW_URL_TTL_SEC
-  const sig = signViewParams(userId, exp)
+  const sig = signViewParams(userId, objectKey, exp)
   if (!sig) return ''
   return `${origin.proto}://${origin.host}/api/${VERSION}/common/avatar/file?userId=${encodeURIComponent(
     userId
@@ -86,7 +87,7 @@ const resolveAvatarUrl = (
   const raw = String(avatarUrl || '')
   if (!raw) return ''
   if (/^https?:\/\//i.test(raw)) return raw
-  if (isAvatarObjectKey(raw) && userId) return buildAvatarViewUrl(origin, String(userId))
+  if (isAvatarObjectKey(raw) && userId) return buildAvatarViewUrl(origin, String(userId), raw)
   return raw
 }
 
@@ -192,7 +193,6 @@ const getAvatarFile = async ({
   const now = Math.floor(Date.now() / 1000)
   const expNum = Number(expText)
   if (!Number.isFinite(expNum) || expNum < now) return ['无权查看', null]
-  if (!verifyViewSignature(userIdText, expText, sigText)) return ['无权查看', null]
 
   const found = await db
     .select({ avatarUrl: users.avatarUrl })
@@ -201,6 +201,7 @@ const getAvatarFile = async ({
     .limit(1)
   const objectKey = found[0]?.avatarUrl || ''
   if (!isAvatarObjectKey(objectKey)) return ['无权查看', null]
+  if (!verifyViewSignature(userIdText, objectKey, expText, sigText)) return ['无权查看', null]
 
   const client = createOssClient()
   if (!client) return ['无权查看', null]

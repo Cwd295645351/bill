@@ -14,15 +14,27 @@ export const SOURCE_WINDOW_MS = 15 * 60 * 1000
 export const SOURCE_PWD_LIMIT = 20
 /** 同一来源任意连续 15 分钟内拉题上限；大于该值拒绝 */
 export const SOURCE_CAP_LIMIT = 40
+/** 同一来源任意连续 15 分钟内微信静默登录上限；大于该值拒绝 */
+export const SOURCE_WX_LIMIT = 40
 
 const FAIL_PREFIX = 'bill:auth:fail:'
 const LOCK_PREFIX = 'bill:auth:lock:'
 const SRC_PWD_PREFIX = 'bill:auth:src:pwd:'
 const SRC_CAP_PREFIX = 'bill:auth:src:cap:'
+const SRC_WX_PREFIX = 'bill:auth:src:wx:'
 
 const PASSWORD_MISMATCH = '账号密码不匹配'
 
-export type SourceKind = 'pwd' | 'cap'
+export class LimitStoreUnavailableError extends Error {
+  constructor(action: string, cause?: unknown) {
+    super('登录防护暂时不可用')
+    this.name = 'LimitStoreUnavailableError'
+    ;(this as Error & { action?: string; cause?: unknown }).action = action
+    if (cause !== undefined) (this as Error & { cause?: unknown }).cause = cause
+  }
+}
+
+export type SourceKind = 'pwd' | 'cap' | 'wx'
 
 export type PauseState = {
   paused: boolean
@@ -64,20 +76,19 @@ function lockKey(username: string): string {
 }
 
 function sourceKey(kind: SourceKind, source: string): string {
-  const prefix = kind === 'cap' ? SRC_CAP_PREFIX : SRC_PWD_PREFIX
+  const prefix = kind === 'cap' ? SRC_CAP_PREFIX : kind === 'wx' ? SRC_WX_PREFIX : SRC_PWD_PREFIX
   return `${prefix}${source || 'unknown'}`
 }
 
 function sourceLimit(kind: SourceKind): number {
-  return kind === 'cap' ? SOURCE_CAP_LIMIT : SOURCE_PWD_LIMIT
+  if (kind === 'cap') return SOURCE_CAP_LIMIT
+  if (kind === 'wx') return SOURCE_WX_LIMIT
+  return SOURCE_PWD_LIMIT
 }
 
-/**
- * 本层 Redis 故障一律放行（当作未暂停 / 未过频 / 未计数）。
- * 与 AI 日额度「读不到就关闭」相反：这里不得把基础设施抖动变成全员拒绝。
- */
-function logLimitRedisError(action: string, err: unknown): void {
-  console.error(`登录防护 Redis 不可用（${action}，本层放行）：`, err instanceof Error ? err.message : err)
+function failClosed(action: string, err: unknown): never {
+  console.error(`登录防护 Redis 不可用（${action}，本层拒绝）：`, err instanceof Error ? err.message : err)
+  throw new LimitStoreUnavailableError(action, err)
 }
 
 function remainingFromLockedUntil(lockedUntil: number, now: number): number {
@@ -114,8 +125,8 @@ export async function readLoginPause(username: string): Promise<PauseState> {
     await deleteStaleFailIfUnlocked(username)
     return notPaused
   } catch (err: unknown) {
-    logLimitRedisError('查询暂停', err)
-    return notPaused
+    if (err instanceof LimitStoreUnavailableError) throw err
+    failClosed('查询暂停', err)
   }
 }
 
@@ -138,7 +149,8 @@ export async function recordPasswordFail(username: string): Promise<void> {
       await client.expire(failKey(username), FAIL_TTL_SEC)
     }
   } catch (err: unknown) {
-    logLimitRedisError('累计失败次数', err)
+    if (err instanceof LimitStoreUnavailableError) throw err
+    failClosed('累计失败次数', err)
   }
 }
 
@@ -148,12 +160,13 @@ export async function clearPasswordFail(username: string): Promise<void> {
   try {
     await client.del(failKey(username))
   } catch (err: unknown) {
-    logLimitRedisError('清除失败次数', err)
+    if (err instanceof LimitStoreUnavailableError) throw err
+    failClosed('清除失败次数', err)
   }
 }
 
 /**
- * 请求到达即记一笔来源窗口。大于上限视为过频；读写失败当作未过频。
+ * 请求到达即记一笔来源窗口。大于上限视为过频；读写失败则拒绝。
  */
 export async function noteSourceWindow(kind: SourceKind, source: string): Promise<SourceWindowHit> {
   const notOver: SourceWindowHit = { over: false, remainingMs: 0 }
@@ -173,7 +186,7 @@ export async function noteSourceWindow(kind: SourceKind, source: string): Promis
     const remainingMs = Number.isFinite(oldestMs) ? remainingFromOldest(oldestMs, now) : SOURCE_WINDOW_MS
     return { over: true, remainingMs }
   } catch (err: unknown) {
-    logLimitRedisError(kind === 'cap' ? '拉题来源窗口' : '密码类来源窗口', err)
-    return notOver
+    if (err instanceof LimitStoreUnavailableError) throw err
+    failClosed(kind === 'cap' ? '拉题来源窗口' : kind === 'wx' ? '微信登录来源窗口' : '密码类来源窗口', err)
   }
 }

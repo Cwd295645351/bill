@@ -1,6 +1,6 @@
 /**
- * 账单截图解析编排：校验 → OCR 拼接 → 占次 → 文本结构化。
- * 占次时机与 parse-one 不同：须推迟到文本模型调用前（OCR 及此前失败不计次）。
+ * 账单截图解析编排：校验 → 占次 → OCR 拼接 → 文本结构化。
+ * 占次提前到 OCR 之前，避免反复打云端识别却不计日额度。
  */
 import fs from 'fs'
 import type { UploadFile } from '../../types/domain'
@@ -60,6 +60,7 @@ type ParseImageFailure = {
   errorCategory: AiErrorCategory | 'validation'
   upstreamRequested: boolean
   quotaAcquired: boolean
+  dailyCount?: number
   /** validation 失败时可不写审计 */
   skipAudit?: boolean
 }
@@ -157,13 +158,12 @@ export type ParseImageContext = {
   timezone: string | null | undefined
   costTypes: { id: string; name: string }[]
   incomeTypes: { id: string; name: string }[]
-  /** 由路由在 OCR 成功后调用；返回是否占次成功及当前计数 */
+  /** 由路由在即将调用 OCR 前占用日额度 */
   acquireQuota: () => Promise<{ ok: true; count: number } | { ok: false; message: string; category: AiErrorCategory }>
 }
 
 /**
  * 执行截图解析业务（不含成员校验与审计写入；由路由负责）。
- * 步骤 1/4/5/6/7/8 对应契约顺序中的文件、OCR 配置、AI 配置、OCR、占次、结构化。
  */
 const runParseImage = async (ctx: ParseImageContext): Promise<ParseImageOutcome & { dailyCount?: number }> => {
   const fileList = normalizeFileList(ctx.files)
@@ -215,19 +215,6 @@ const runParseImage = async (ctx: ParseImageContext): Promise<ParseImageOutcome 
     }
   }
 
-  const ocr = await ocrAllInOrder(loaded.buffers)
-  if (!ocr.ok) {
-    return {
-      ok: false,
-      message: ocr.message,
-      usage: null,
-      errorCategory: 'upstream_invalid',
-      upstreamRequested: false,
-      quotaAcquired: false
-    }
-  }
-
-  // 占次：仅在即将打文本模型前；与 parse-one「先占次」顺序不同
   const quota = await ctx.acquireQuota()
   if (!quota.ok) {
     return {
@@ -237,6 +224,19 @@ const runParseImage = async (ctx: ParseImageContext): Promise<ParseImageOutcome 
       errorCategory: quota.category,
       upstreamRequested: false,
       quotaAcquired: false
+    }
+  }
+
+  const ocr = await ocrAllInOrder(loaded.buffers)
+  if (!ocr.ok) {
+    return {
+      ok: false,
+      message: ocr.message,
+      usage: null,
+      errorCategory: 'upstream_invalid',
+      upstreamRequested: false,
+      quotaAcquired: true,
+      dailyCount: quota.count
     }
   }
 

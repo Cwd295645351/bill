@@ -28,8 +28,6 @@ export function fetchCaptcha() {
     width: number
     height: number
     puzzleSize: number
-    targetX: number
-    tolerance: number
     expiresIn: number
   }>({ url: `${V}/common/captcha`, auth: false, silent: true })
 }

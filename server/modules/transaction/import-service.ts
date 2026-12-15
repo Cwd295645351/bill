@@ -26,6 +26,14 @@ class TxStop extends Error {
 
 const cellText = (value: string | number | null | undefined) => (value == null ? '' : String(value).trim())
 
+const MAX_IMPORT_ROWS = 500
+const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024
+const XLSX_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04])
+const XLS_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0])
+
+const isSpreadsheetBuffer = (buf: Buffer) =>
+  buf.length >= 4 && (buf.subarray(0, 4).equals(XLSX_MAGIC) || buf.subarray(0, 4).equals(XLS_MAGIC))
+
 /** 导入时按名字匹配的账本成员。不是流水列 */
 interface ImportMemberName {
   id?: string
@@ -73,11 +81,22 @@ export const getExcelObjs = async (
     if (member.kind === 'not_member') return ['不是该账本成员', null]
     if (member.kind !== 'member') return ['未找到账本', null]
     const [types, usersOfBill] = await Promise.all([loadTypeLists(billId), listMembers(billId)])
+    const stat = fs.statSync(filePath)
+    if (!stat.size || stat.size > MAX_IMPORT_FILE_BYTES) return ['导入失败', null]
+    const header = Buffer.alloc(4)
+    const fd = fs.openSync(filePath, 'r')
+    try {
+      fs.readSync(fd, header, 0, 4, 0)
+    } finally {
+      fs.closeSync(fd)
+    }
+    if (!isSpreadsheetBuffer(header)) return ['请上传 Excel 文件', null]
     const workbook = xlsx.parse(filePath)
     const sheet = workbook[0]
     if (!sheet) return ['导入失败', null]
     const xlsxData = sheet.data
     xlsxData.shift()
+    if (xlsxData.length > MAX_IMPORT_ROWS) return [`一次最多导入 ${MAX_IMPORT_ROWS} 行`, null]
 
     const insertData: TransactionInsert[] = []
     for (let index = 0; index < xlsxData.length; index++) {
@@ -107,8 +126,6 @@ export const getExcelObjs = async (
       const memberNames = usersOfBill as ImportMemberName[]
       const belongUser = memberNames.find((ite) => ite.name === obj.belongUserName)
       if (belongUser) obj.belongUserId = belongUser.id
-      const recorder = memberNames.find((ite) => ite.name === cellText(cells[5]))
-      if (recorder) obj.userId = recorder.id as string
       insertData.push(obj)
     }
     if (!insertData.length) return ['没有可导入的数据', null]

@@ -215,7 +215,7 @@ export const getAssetRecords = async ({ assetId, startDate, endDate, page, pageS
     return [null, res]
   }
   const pageNum = Math.max(1, Number(page) || 1)
-  const size = Math.max(1, Number(pageSize) || 10)
+  const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
   const [counted] = await db.select({ total: count() }).from(assetRecords).where(where)
   const list = await db
     .select()

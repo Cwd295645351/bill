@@ -9,8 +9,6 @@ export type CaptchaChallenge = {
   width: number
   height: number
   puzzleSize: number
-  targetX: number
-  tolerance: number
   expiresIn: number
 }
 

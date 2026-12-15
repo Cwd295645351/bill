@@ -25,10 +25,6 @@ export interface CaptchaResult {
   height: number
   /** 拼图块边长 */
   puzzleSize: number
-  /** 缺口的横坐标。客户端用来对齐，不是答案校验的唯一依据 */
-  targetX: number
-  /** 允许的横向误差 */
-  tolerance: number
   /** 本题有效秒数 */
   expiresIn: number
 }

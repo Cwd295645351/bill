@@ -5,9 +5,7 @@ import { queryString, readBody, type HttpContext } from '../../types/domain'
 import type { Next } from 'koa'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
-import jwt from 'jsonwebtoken'
-import { loadSecrets } from '../../config/secrets'
-import { getLoginConfig, updateEncryptionKey, assertAdmin, isAdminUser, login, register, wxLogin, wxBind, wxRegister, updateProfile, changePassword, updateAvatar, toClientUser } from './service'
+import { getLoginConfig, updateEncryptionKey, assertAdmin, isAdminUser, login, register, wxLogin, wxBind, wxRegister, updateProfile, changePassword, updateAvatar, toClientUser, findUserById } from './service'
 import { createCaptcha, consumeCaptcha } from '../../utils/captcha'
 import { xssData } from '../../utils/xss'
 import {
@@ -18,8 +16,10 @@ import {
   pauseMessage,
   rateLimitMessage,
   isPasswordMismatch,
+  LimitStoreUnavailableError,
   type SourceWindowHit
 } from './limit'
+import { consumeRefreshToken, hashToken, issueTokens, persistRefreshToken, revokeUserTokens } from './tokens'
 import { getAvatarFile } from './avatar-service'
 import type { UserRecord } from '../../types/entities'
 import type {
@@ -85,17 +85,30 @@ const rejectPausedOrRateLimited = async (
   return false
 }
 
-/** 签发访问凭证。刷新凭证取签名段，有效时长 24 小时 */
-const createJwt = (data: { userId?: string | null }) => {
-  const EXPIRES_TIME = 24 * 60 * 60
-  const accessToken = jwt.sign(data, loadSecrets().jwtSecret, { expiresIn: EXPIRES_TIME })
-  const refreshToken = accessToken.slice(accessToken.lastIndexOf('.') + 1)
-  return { accessToken, refreshToken, EXPIRES_TIME }
+const LIMIT_BUSY = '系统繁忙，请稍后再试'
+
+const isLimitBusy = (err: unknown) => err instanceof LimitStoreUnavailableError
+
+const replyBusy = (ctx: HttpContext) => {
+  ctx.body = new ResModel(null, LIMIT_BUSY, 'error')
+}
+
+const readSourceWindow = async (ctx: HttpContext, kind: 'pwd' | 'cap' | 'wx') => {
+  try {
+    return await noteSourceWindow(kind, readClientSource(ctx))
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return null
+    }
+    throw err
+  }
 }
 
 // 滑块验证码（登录/注册/绑定前拉取）。入参 CaptchaInput 没有字段
 router.get('/captcha', async (ctx: HttpContext) => {
-  const sourceHit = await noteSourceWindow('cap', readClientSource(ctx))
+  const sourceHit = await readSourceWindow(ctx, 'cap')
+  if (!sourceHit) return
   if (sourceHit.over) {
     ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
     return
@@ -111,72 +124,100 @@ router.get('/captcha', async (ctx: HttpContext) => {
 
 // 登录
 router.post('/login', async (ctx: HttpContext, next: Next) => {
-  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
-  const data = readBody<LoginInput>(ctx)
-  const credentials = readCredentials(data.username, data.password)
-  if (typeof credentials === 'string') {
-    ctx.body = new ResModel(null, credentials, 'error')
-    return
-  }
-  const { username, password } = credentials
-  const loginName = normalizedLoginName(username)
-  const captchaErr = await consumeCaptcha(data.captchaId, data.captchaX)
-  if (captchaErr) {
-    ctx.body = new ResModel(null, captchaErr, 'error')
-    return
-  }
-  if (await rejectPausedOrRateLimited(ctx, loginName, sourceHit)) return
-  const [err, res] = await login(username, password)
-  if (res) {
-    await clearPasswordFail(loginName)
-    ctx.body = new ResModel(await writeLoginResult(ctx, res), '登录成功')
-  } else {
-    if (isPasswordMismatch(err)) await recordPasswordFail(loginName)
-    ctx.body = new ResModel(null, err, 'error')
+  try {
+    const sourceHit = await readSourceWindow(ctx, 'pwd')
+    if (!sourceHit) return
+    const data = readBody<LoginInput>(ctx)
+    const credentials = readCredentials(data.username, data.password)
+    if (typeof credentials === 'string') {
+      ctx.body = new ResModel(null, credentials, 'error')
+      return
+    }
+    const { username, password } = credentials
+    const loginName = normalizedLoginName(username)
+    const captchaErr = await consumeCaptcha(data.captchaId, data.captchaX)
+    if (captchaErr) {
+      ctx.body = new ResModel(null, captchaErr, 'error')
+      return
+    }
+    if (await rejectPausedOrRateLimited(ctx, loginName, sourceHit)) return
+    const [err, res] = await login(username, password)
+    if (res) {
+      await clearPasswordFail(loginName)
+      ctx.body = new ResModel(await writeLoginResult(ctx, res), '登录成功')
+    } else {
+      if (isPasswordMismatch(err)) await recordPasswordFail(loginName)
+      ctx.body = new ResModel(null, err, 'error')
+    }
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return
+    }
+    throw err
   }
 })
 
 /** 组装与密码登录一致的令牌响应，并写入 session 供 H5 / PC 刷新令牌 */
 const writeLoginResult = async (ctx: HttpContext, user: UserRecord): Promise<LoginResult> => {
-  const userId = user.id
+  const userId = String(user.id)
   const clientUser = toClientUser(user, viewOriginOf(ctx))
   const userInfo = clientUser || user
-  const { accessToken, refreshToken, EXPIRES_TIME } = createJwt({ userId })
-  ctx.session!.bill_userId = userId
-  ctx.session!.bill_refreshToken = refreshToken
-  const isAdmin = await isAdminUser(String(userId))
+  const { accessToken, refreshToken, expiresIn } = issueTokens(userId)
+  const refreshHash = await persistRefreshToken(userId, refreshToken)
+  if (ctx.session) {
+    ctx.session.bill_userId = userId
+    ctx.session.bill_refreshToken = refreshHash
+  }
+  const isAdmin = await isAdminUser(userId)
   return {
     accessToken,
     refreshToken,
-    expiresIn: EXPIRES_TIME,
+    expiresIn,
     userInfo: { ...userInfo, isAdmin }
   }
 }
 
 // 小程序静默登录
 router.post('/wxLogin', async (ctx: HttpContext) => {
-  const code = readBody<WxLoginInput>(ctx).code
-  if (!code || typeof code !== 'string') {
-    ctx.body = new ResModel(null, 'code不能为空', 'error')
-    return
+  try {
+    const sourceHit = await readSourceWindow(ctx, 'wx')
+    if (!sourceHit) return
+    if (sourceHit.over) {
+      ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
+      return
+    }
+    const code = readBody<WxLoginInput>(ctx).code
+    if (!code || typeof code !== 'string') {
+      ctx.body = new ResModel(null, 'code不能为空', 'error')
+      return
+    }
+    const [err, res] = await wxLogin(code)
+    if (!res) {
+      ctx.body = new ResModel(null, err, 'error')
+      return
+    }
+    if (res.needBind) {
+      const payload: WxNeedBindResult = { needBind: true, bindTicket: res.bindTicket }
+      ctx.body = new ResModel(payload, '需要绑定账号')
+      return
+    }
+    const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, res.user)), needBind: false }
+    ctx.body = new ResModel(payload, '登录成功')
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return
+    }
+    throw err
   }
-  const [err, res] = await wxLogin(code)
-  if (!res) {
-    ctx.body = new ResModel(null, err, 'error')
-    return
-  }
-  if (res.needBind) {
-    const payload: WxNeedBindResult = { needBind: true, bindTicket: res.bindTicket }
-    ctx.body = new ResModel(payload, '需要绑定账号')
-    return
-  }
-  const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, res.user)), needBind: false }
-  ctx.body = new ResModel(payload, '登录成功')
 })
 
 // 小程序首次绑定已有账号
 router.post('/wxBind', async (ctx: HttpContext) => {
-  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
+  try {
+  const sourceHit = await readSourceWindow(ctx, 'pwd')
+  if (!sourceHit) return
   const data = readBody<WxBindInput>(ctx) || {}
   const { bindTicket } = data
   const credentials = readCredentials(data.username, data.password)
@@ -205,11 +246,24 @@ router.post('/wxBind', async (ctx: HttpContext) => {
   await clearPasswordFail(loginName)
   const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, user)), needBind: false }
   ctx.body = new ResModel(payload, '绑定成功')
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return
+    }
+    throw err
+  }
 })
 
-// 登出
+// 登出：须带有效访问凭证，吊销该用户此前令牌
 router.post('/logout', async (ctx: HttpContext, next: Next) => {
-  if (currentUserId(ctx)) {
+  const userId = currentUserId(ctx)
+  if (userId) {
+    try {
+      await revokeUserTokens(userId)
+    } catch (err: unknown) {
+      console.error('吊销令牌失败：', err instanceof Error ? err.message : err)
+    }
     ctx.session = null
     ctx.body = new ResModel(null, '登出成功')
   } else {
@@ -217,56 +271,95 @@ router.post('/logout', async (ctx: HttpContext, next: Next) => {
   }
 })
 
-// 刷新token
+// 刷新token：不依赖未过期的访问凭证，以 Redis 中的刷新哈希为准
 router.put('/refreshToken', async (ctx: HttpContext, next: Next) => {
   const { refreshToken } = readBody<RefreshTokenInput>(ctx)
-  if (refreshToken && ctx.session!.bill_refreshToken === refreshToken) {
-    // 当前用户已登录，刷新token
-    // jwt生成token
-    const { accessToken, refreshToken, EXPIRES_TIME } = createJwt({ userId: currentUserId(ctx) })
-    ctx.session!.bill_refreshToken = refreshToken
-    const retData: RefreshTokenResult = {
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-      expiresIn: EXPIRES_TIME,
-      userId: currentUserId(ctx)
+  if (!refreshToken || typeof refreshToken !== 'string') {
+    ctx.body = new ResModel(null, '无效参数refreshToken', 'error')
+    return
+  }
+  try {
+    const sessionHash = ctx.session?.bill_refreshToken
+    if (sessionHash && sessionHash !== hashToken(refreshToken)) {
+      ctx.body = new ResModel(null, '无效参数refreshToken', 'error')
+      return
     }
-
+    const userId = await consumeRefreshToken(refreshToken)
+    if (!userId) {
+      ctx.body = new ResModel(null, '无效参数refreshToken', 'error')
+      return
+    }
+    if (ctx.session?.bill_userId && ctx.session.bill_userId !== userId) {
+      ctx.body = new ResModel(null, '无效参数refreshToken', 'error')
+      return
+    }
+    const user = await findUserById(userId)
+    if (!user) {
+      ctx.body = new ResModel(null, '无效参数refreshToken', 'error')
+      return
+    }
+    const issued = issueTokens(userId)
+    const refreshHash = await persistRefreshToken(userId, issued.refreshToken)
+    if (ctx.session) {
+      ctx.session.bill_userId = userId
+      ctx.session.bill_refreshToken = refreshHash
+    }
+    const retData: RefreshTokenResult = {
+      accessToken: issued.accessToken,
+      refreshToken: issued.refreshToken,
+      expiresIn: issued.expiresIn,
+      userId
+    }
     ctx.body = new ResModel(retData, '刷新成功')
-  } else {
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return
+    }
+    console.error(err)
     ctx.body = new ResModel(null, '无效参数refreshToken', 'error')
   }
 })
 
 // 注册（计入来源次数，不计入登录名失败，不被登录名暂停拦截开户）
 router.post('/register', async (ctx: HttpContext, next: Next) => {
-  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
-  const data = readBody<RegisterInput>(ctx)
-  const credentials = readCredentials(data.username, data.password)
-  const nickName = data.nickName || ''
-  if (typeof credentials === 'string') {
-    ctx.body = new ResModel(null, credentials, 'error')
-    return
-  }
-  const { username, password } = credentials
-  const captchaErr = await consumeCaptcha(data.captchaId, data.captchaX)
-  if (captchaErr) {
-    ctx.body = new ResModel(null, captchaErr, 'error')
-    return
-  }
-  if (await rejectPausedOrRateLimited(ctx, null, sourceHit)) return
-  // 注册密码需要校验强度（明文强度校验在controller中解密后进行）
-  const [err, res] = await register(username, password, nickName)
-  if (res) {
-    ctx.body = new ResModel(res, '注册成功')
-  } else {
-    ctx.body = new ResModel(null, err, 'error')
+  try {
+    const sourceHit = await readSourceWindow(ctx, 'pwd')
+    if (!sourceHit) return
+    const data = readBody<RegisterInput>(ctx)
+    const credentials = readCredentials(data.username, data.password)
+    const nickName = data.nickName || ''
+    if (typeof credentials === 'string') {
+      ctx.body = new ResModel(null, credentials, 'error')
+      return
+    }
+    const { username, password } = credentials
+    const captchaErr = await consumeCaptcha(data.captchaId, data.captchaX)
+    if (captchaErr) {
+      ctx.body = new ResModel(null, captchaErr, 'error')
+      return
+    }
+    if (await rejectPausedOrRateLimited(ctx, null, sourceHit)) return
+    const [err, res] = await register(username, password, nickName)
+    if (res) {
+      ctx.body = new ResModel(res, '注册成功')
+    } else {
+      ctx.body = new ResModel(null, err, 'error')
+    }
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return
+    }
+    throw err
   }
 })
 
 // 小程序注册即绑定
 router.post('/wxRegister', async (ctx: HttpContext) => {
-  const sourceHit = await noteSourceWindow('pwd', readClientSource(ctx))
+  try {
+  const sourceHit = await readSourceWindow(ctx, 'pwd')
+  if (!sourceHit) return
   const data = readBody<WxRegisterInput>(ctx) || {}
   const nickName = data.nickName || ''
   const credentials = readCredentials(data.username, data.password)
@@ -298,6 +391,13 @@ router.post('/wxRegister', async (ctx: HttpContext) => {
     return
   }
   ctx.body = new ResModel(null, outcome.message, 'error')
+  } catch (err: unknown) {
+    if (isLimitBusy(err)) {
+      replyBusy(ctx)
+      return
+    }
+    throw err
+  }
 })
 
 // 修改个人信息（昵称）
@@ -365,7 +465,7 @@ router.get('/login_config', async (ctx: HttpContext, next: Next) => {
   } else ctx.body = new ResModel(null, err, 'error')
 })
 
-// 更新密钥：当前登录用户名必须等于 ADMIN_USERNAME。入参 UpdateEncryptionInput 没有字段
+// 更新密钥：仅管理员。入参 UpdateEncryptionInput 没有字段
 router.put('/encryption', async (ctx: HttpContext, next: Next) => {
   const denied = await assertAdmin(currentUserId(ctx))
   if (denied) {

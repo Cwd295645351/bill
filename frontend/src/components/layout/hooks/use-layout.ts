@@ -188,7 +188,7 @@ export const useLayout = () => {
 
   const encryptPassword = (password: string, publicKeyPem: string) => {
     const pub: any = KEYUTIL.getKey(publicKeyPem)
-    const encryptData = KJUR.crypto.Cipher.encrypt(password, pub, 'RSA')
+    const encryptData = KJUR.crypto.Cipher.encrypt(password, pub, 'RSAOAEP256')
     return hextob64(encryptData)
   }
 

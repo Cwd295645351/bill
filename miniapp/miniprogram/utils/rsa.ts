@@ -23,6 +23,6 @@ function loadJsrsasign() {
 export async function encryptPassword(publicKey: string, password: string): Promise<string> {
   const lib = await loadJsrsasign()
   const pub = lib.KEYUTIL.getKey(publicKey)
-  const hex = lib.KJUR.crypto.Cipher.encrypt(password, pub, 'RSA')
+  const hex = lib.KJUR.crypto.Cipher.encrypt(password, pub, 'RSAOAEP256')
   return lib.hextob64(hex)
 }

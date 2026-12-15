@@ -1,13 +1,11 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 3.8.0 → 3.9.0
-Bump rationale: MINOR。原则 II 的后端运行时从 MySQL 改为 PostgreSQL。原则 V 的数据库账号改为 PG_USER、PG_PASSWORD，配置文件路径改为 server/config/db.ts。
-  原则 I、III、IV 原文未改。Redis 不变。
+Version change: 3.10.0 → 3.10.1
+Bump rationale: PATCH。原则 V 去掉已废弃的 PASSWORD_SALT、AES_IV（口令改 scrypt 独立盐，邀请码改随机 IV）。
 
 Principles amended:
-  II. 多端边界不可混用（后端账本库）
-  V. 密钥与部署约束（数据库账号与配置文件路径）
+  V. 密钥与部署约束（去掉 PASSWORD_SALT、AES_IV）
 
 Added sections: 无
 Removed sections: 无
@@ -89,7 +87,7 @@ Follow-up TODOs: 无
 
 密钥不得进入源码或 Git。部署约定以 `deploy/` 为准。
 
-- `AI_API_KEY`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV`、`PG_USER`、`PG_PASSWORD` 只放 `server/.env` 或进程环境变量；`server/.env` 已被 Git 忽略。`server/config/db.ts` 只读取这些变量，可以提交。
+- `AI_API_KEY`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`、`SESSION_SECRET`、`AES_KEY`、`PG_USER`、`PG_PASSWORD` 只放 `server/.env` 或进程环境变量；`server/.env` 已被 Git 忽略。`REDIS_PASSWORD`、`ADMIN_USER_ID`、`CORS_ORIGINS`、`PUBLIC_ORIGIN` 同样只放环境变量。`server/config/db.ts` 只读取这些变量，可以提交。
 - 本地联调：Web 使用 `env.local.js`；小程序体验版/正式版地址写在 `miniapp/.env` 的 `MINIAPP_BASE_URL`，执行 `npm run sync-env` 生成 `env.local.ts`。`.env` 与 `env.local.ts` 均不提交。
 - 小程序 `project.config.json` 的正式 `appid` 可按发布环境修改，但不要把密钥或生产接口地址写入可提交源码。
 - 生产启动与 Nginx 配置遵循 `deploy/README.md`、`deploy/linux.md`、`deploy/windows.md`；小程序发布步骤见 `deploy/README.md`「微信小程序」。
@@ -130,4 +128,4 @@ Follow-up TODOs: 无
 - 计划阶段若违反原则，必须在 Constitution Check 中写明理由；无理由则不得进入实现。
 - 复杂度必须被规格中的用户价值证明；禁止「顺便重构」。
 
-**Version**: 3.9.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-02
+**Version**: 3.10.1 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-15

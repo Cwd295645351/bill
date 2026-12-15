@@ -17,9 +17,7 @@ Component({
     width: 300,
     height: 150,
     puzzleSize: 42,
-    targetX: 0,
-    tolerance: 6,
-    /** 逻辑坐标（与服务端 SVG / targetX 同一空间，单位：题面 width） */
+    /** 逻辑坐标（与服务端 SVG 同一空间，单位：题面 width） */
     slideX: 0,
     /** 实际渲染缩放：displayWidth / width */
     scale: 1,
@@ -107,8 +105,6 @@ Component({
           width: d.width,
           height: d.height,
           puzzleSize: d.puzzleSize,
-          targetX: d.targetX,
-          tolerance: typeof d.tolerance === 'number' ? d.tolerance : 6,
           slideX: 0,
           displaySlideX: 0
         })
@@ -149,14 +145,9 @@ Component({
 
     onTouchEnd(_e: WechatMiniprogram.TouchEvent) {
       if (!this.data.dragging) return
-      const ok =
-        Math.abs(Math.round(this.data.slideX) - this.data.targetX) <= this.data.tolerance
-      if (!ok) {
-        this.setData({ dragging: false, ready: false, error: '请对准缺口' })
+      if (this.data.slideX < 8) {
+        this.setData({ dragging: false, ready: false, error: '请拖动滑块' })
         this.emitState(false)
-        setTimeout(() => {
-          this.reload()
-        }, 400)
         return
       }
       this.setData({ dragging: false, ready: true, error: '' })

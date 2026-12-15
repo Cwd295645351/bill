@@ -325,10 +325,8 @@ router.post('/parse-one', async (ctx: HttpContext) => {
 
 /**
  * 账单列表截图解析。
- * 编排顺序（不得颠倒，且与 parse-one 占次时机不同）：
- * ① 文件/时区 → ② billId 与成员 → ③ 类型 → ④ OCR 配置 → ⑤ AI 配置
- * → ⑥ 按序 OCR 拼接 → ⑦ 日额度占用 → ⑧ 文本结构化 → ⑨ 审计
- * OCR 及此前失败不计次；仅第 ⑦ 步成功后进入文本模型才计 1 次（与张数无关）。
+ * 编排：文件/账本/类型校验 → 日额度占用 → OCR → 文本结构化 → 审计。
+ * 即将调用 OCR 前计 1 次（与张数无关），防止刷云端识别。
  */
 router.post('/parse-image', async (ctx: HttpContext) => {
   const started = Date.now()

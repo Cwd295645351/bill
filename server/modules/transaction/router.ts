@@ -36,9 +36,11 @@ router.post('/list', async (ctx: HttpContext, next: Next) => {
   const pageIndexNum = Number(pageIndex)
   const pageSizeNum = Number(pageSize)
   data.pageIndex = !Number.isFinite(pageIndexNum) || pageIndexNum < 1 ? 0 : pageIndexNum - 1
-  // 每页条数最少10条
+  // 每页 10～100 条，防止一次拉爆内存
   if (!Number.isFinite(pageSizeNum) || pageSizeNum < 10) {
     data.pageSize = 10
+  } else if (pageSizeNum > 100) {
+    data.pageSize = 100
   }
   // 交易类型非收入（2）时，一律处理为支出（1）
   if (type != 2) {
@@ -121,6 +123,10 @@ router.post('/batch', async (ctx: HttpContext, next: Next) => {
   }
   if (!Array.isArray(list) || list.length === 0) {
     ctx.body = new ResModel(null, '批量数据不能为空', 'error')
+    return
+  }
+  if (list.length > 100) {
+    ctx.body = new ResModel(null, '一次最多新增 100 条', 'error')
     return
   }
   const billId = list[0].billId

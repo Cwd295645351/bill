@@ -58,7 +58,16 @@ include bill.conf;
 
 **4. 启动后端**
 
-确保本机 PostgreSQL、Redis 已运行，且 `server/.env` 中已配置 `JWT_SECRET`、`PASSWORD_SALT`、`AES_KEY`、`AES_IV`、`PG_USER`、`PG_PASSWORD`。账本库默认端口 5432。连不上时先看账号口令是否正确、PostgreSQL 服务是否已启动。登录拼图滑块题目也写在同一 Redis；`GET /api/v1/common/captcha` 须免登录可访问。
+确保本机 PostgreSQL、Redis 已运行，且 `server/.env` 中已配置 `JWT_SECRET`、`SESSION_SECRET`、`AES_KEY`、`PG_USER`、`PG_PASSWORD`。账本库默认端口 5432。连不上时先看账号口令是否正确、PostgreSQL 服务是否已启动。登录拼图滑块题目也写在同一 Redis；`GET /api/v1/common/captcha` 须免登录可访问。
+
+生产或本机 Redis 不只自己用时，应开启 `requirepass`：在 Redis 安装目录的 `redis.windows.conf`（或 `redis.conf`）写入：
+
+```conf
+bind 127.0.0.1
+requirepass 你的强口令
+```
+
+重启 Redis 服务，再在 `server/.env` 填同一份 `REDIS_PASSWORD`，最后重启 `bill-manage`。顺序必须是先 Redis 开口令、再改 `.env`、再重启后端。Memurai / Docker 同理：容器用 `--requirepass` 或环境变量，和 `.env` 保持一致。不要把 6379 放到公网。详情也可对照 [linux.md 第 5 节](linux.md#5-安装-redis)。
 
 ```bash
 cd E:/my-codes/bill/server

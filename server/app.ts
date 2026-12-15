@@ -18,6 +18,7 @@ import { resolveServerRoot } from './config/serverRoot'
 import VERSION from './config/version'
 import { redactSensitiveUrl } from './http/redact-url'
 import { securityHeaders } from './http/security-headers'
+import { isTrustedHttps } from './http/trusted-https'
 
 /**
  * 本地模块放到环境变量就绪之后再加载。
@@ -93,10 +94,15 @@ if (!isProduction) {
     })
   )
 } else {
-  const logFileName = path.join(serverRoot, 'logs', 'access.log')
+  const logDir = path.join(serverRoot, 'logs')
+  fs.mkdirSync(logDir, { recursive: true })
+  const logFileName = path.join(logDir, 'access.log')
   const writeStream = fs.createWriteStream(logFileName, {
     flags: 'a',
     mode: 0o600
+  })
+  writeStream.on('error', (err) => {
+    console.error('访问日志写入失败：', err.message)
   })
   app.use(
     morgan('combined', {
@@ -106,12 +112,18 @@ if (!isProduction) {
 }
 
 app.keys = [secrets.sessionSecret]
+// 不写死 cookie.secure。生产进程仍监听明文端口：
+// 只有直连 TLS，或本机反代带 X-Forwarded-Proto=https 时，才把本次连接视为加密，由 cookies 库补上 Secure。
+// 小程序开发者工具直连 http://localhost:3000 时若强制 Secure，写 Session 会抛错并变成 500。
+app.use(async (ctx: Context, next: Next) => {
+  if (isTrustedHttps(ctx)) ctx.cookies.secure = true
+  await next()
+})
 app.use(
   session({
     cookie: {
       path: '/',
       httpOnly: true,
-      secure: isProduction,
       sameSite: 'lax',
       maxAge: 24 * 60 * 60 * 1000
     },

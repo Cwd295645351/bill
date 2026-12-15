@@ -76,7 +76,9 @@ pnpm run build
 pnpm run prd
 ```
 
-`pnpm run build` 编译失败时不要执行 `pnpm run prd`。进程名：`bill-manage`（见 `server/pm2.conf.json`，入口 `dist/server.js`）。
+`pnpm run build` 编译失败时不要执行 `pnpm run prd`。进程名：`bill-manage`（见 `server/pm2.conf.json`，入口 `dist/server.js`，**fork** 单进程）。已在跑时用 `npx pm2 restart bill-manage`。列表若是 `errored`，`npx pm2 delete bill-manage` 后再 `pnpm run prd`。
+
+本地验证 `pnpm prd` 必须走本机 Nginx，与线上相同：浏览器打开 **https://localhost/pc/**，API 同源 `/api`。不要用 Vite 开发地址打生产进程。前端须已按第 1、2 步构建并拷到 `html/bill/pc/`。
 
 `pnpm run prd` 启动时会自己建库、执行尚未应用的迁移，并为已有账本做一次性对齐。空库按迁移建表，已有账本不重建。不想把服务留在运行中、只想先把库准备好时，在 `build` 之后执行 `pnpm db:init`。
 

@@ -300,16 +300,12 @@ rsync -a --delete frontend/dist/ ubuntu@公网IP:/var/www/bill/pc/
 cd ~/bill/server
 pnpm install
 pnpm run build        # 编译失败就不要启动
-
-# 可选：先手动跑一次确认能连上 PostgreSQL / Redis
-pnpm start            # 等价于 node dist/bin/www.js，默认端口 3000
-# 正常后 Ctrl+C 停止
-
-# 生产守护进程（进程名 bill-manage，入口 dist/server.js → dist/bin/www.js）
-pnpm run prd
+pnpm run prd          # 进程名 bill-manage，fork 模式跑 dist/server.js
 ```
 
-`pnpm run prd` 实际执行：`cross-env NODE_ENV=production pm2 start pm2.conf.json`。编译失败时不要执行这一步。
+`pnpm run prd` 即 `pm2 start pm2.conf.json`。`NODE_ENV=production` 写在配置的 `env` 里。编译失败时不要执行这一步。已在跑时用 `npx pm2 restart bill-manage`，不要再 `prd` 一次。
+
+调试连通性可用 `pnpm start`（前台 `node dist/bin/www.js`，Ctrl+C 退出）。生产不要跑它。
 
 **时区：** `pm2.conf.json` 已为各环境写入 `TZ=Asia/Shanghai`。Ubuntu 云镜像默认常是 UTC，因此首次部署或改过配置后，请确认：
 
@@ -333,7 +329,7 @@ npx pm2 startup          # 开机自启，按提示复制执行生成的命令
 
 日志文件：`~/bill/server/logs/err.log`、`~/bill/server/logs/out.log`；生产访问日志：`~/bill/server/logs/access.log`。
 
-> 不要把源码直接交给 pm2。正确入口是 `dist/server.js`（拉起 `dist/bin/www.js`），进程名是 `bill-manage`。源码在 `app.ts`、`server.ts`。
+> 不要把源码直接交给 pm2。正确入口是 `dist/server.js`（拉起 `dist/bin/www.js`），进程名是 `bill-manage`，执行模式是 **fork**（不要用 cluster）。源码在 `app.ts`、`server.ts`。生产不要开 `watch`。
 
 ## 11. 配置 Nginx
 
@@ -490,6 +486,8 @@ CREATE DATABASE bill ENCODING 'UTF8';
 | API 502 Bad Gateway | 后端未启动或端口不是 3000 | `npx pm2 status`、看 `~/bill/server/logs` |
 | API 404 且路径少了 `/api` | `proxy_pass` 写成了 `http://localhost:3000/`（带尾斜杠） | 使用仓库模板：`proxy_pass http://bill_api;` |
 | PostgreSQL connect failed，进程退出 | `.env` 中 `PG_USER` / `PG_PASSWORD` 错误或 PostgreSQL 未启动 | 修正后重启，`systemctl status postgresql` |
+| `pnpm prd` 里 `bill-manage` 为 cluster / errored、pid 为 0 | 旧配置 `instances: 1` 会让 PM2 走 cluster；生产开了 `watch` 会连着重启打满 | 同步新配置后 `npx pm2 delete bill-manage`（守护进程仍异常则 `npx pm2 kill`），再 `pnpm run prd`。看 `~/bill/server/logs/err.log` 与 `npx pm2 logs bill-manage` |
+| `pnpm prd` 后登录 500，err.log 写 `Cannot send secure cookie over unencrypted connection` | 生产 Session Cookie 为 Secure；Node 只听明文 `127.0.0.1:3000`，请求没经 Nginx 或 Nginx 没带 `X-Forwarded-Proto: https` | 本地用 **https://localhost/pc/**，线上用站点 HTTPS。确认 `proxy_set_header X-Forwarded-Proto $scheme` 已加载，`pnpm run build` 后再 `pnpm run prd`。不要用 Vite 开发地址访问生产进程 |
 | Redis 相关报错 / 登录态异常 | Redis 未启动，或已开 `requirepass` 但 `.env` 未填 `REDIS_PASSWORD` | `sudo systemctl start redis-server`；`redis-cli` 里 `AUTH` 后再 `PING`；核对 `.env` 与 `redis.conf` 口令一致后重启 `bill-manage` |
 | 登录页拉滑块失败 / 提示请重新登录 | Redis 不可用，或 `/common/captcha` 未免鉴权 | 先确认 Redis 能 `AUTH` + `PING`；确认后端 JWT unless 含 captcha；重启 `bill-manage` |
 | HTTPS 证书错误 | 仍使用模板里的 localhost 证书路径 | 换成 Let's Encrypt 或自有证书 |

@@ -11,7 +11,7 @@
     "build": "tsc",
     "dev": "cross-env NODE_ENV=dev tsx watch bin/www.ts",
     "start": "node dist/bin/www.js",
-    "prd": "cross-env NODE_ENV=production pm2 start pm2.conf.json",
+    "prd": "pm2 start pm2.conf.json",
     "test": "echo \"Error: no test specified\" && exit 1",
     "db:init": "node -e \"require('./dist/database/index').connectDB().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})\"",
     "db:generate": "drizzle-kit generate"

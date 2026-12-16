@@ -3,6 +3,7 @@ title: 预算、计划和家庭资产各管什么
 summary: 预算提醒花费节奏，计划只做备忘，家庭资产看家底。三者都不会自动变成一笔日常收支。
 category: 预算与资产
 publishedAt: 2026-11-28
+updatedAt: 2026-12-16
 status: 已发布
 author: 记亿由薪
 ---
@@ -45,4 +46,4 @@ author: 记亿由薪
 
 用记账留下流水，用预算看哪一类今年偏快，用计划记住还没买的，用资产看家底。四件事的入口不同，数字也不会自动抄来抄去。
 
-可以接着看 [年度复盘怎么取数](/help/yearly-review)，或打开 [功能说明](/features#budget)。
+可以接着看 [年度复盘怎么取数](/help/yearly-review)，或打开 [功能说明](/features#budget)。路上补记一笔时，也可以先看 [一句话和截图怎么补记](/help/smart-record)。

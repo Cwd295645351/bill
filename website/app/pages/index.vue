@@ -1,5 +1,12 @@
 <script setup lang="ts">
-usePageSeo({ pageId: 'home' })
+import { faqPageNode, softwareApplicationNode } from '~/utils/json-ld'
+
+const siteUrl = String(useRuntimeConfig().public.siteUrl || '')
+
+usePageSeo({
+  pageId: 'home',
+  jsonLd: [softwareApplicationNode(siteUrl), faqPageNode()],
+})
 </script>
 
 <template>

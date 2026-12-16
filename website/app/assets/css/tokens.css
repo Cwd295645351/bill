@@ -10,8 +10,9 @@
   --color-accent-soft: #e7f3ef;
   --color-accent-dark: #195949;
 
-  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
-  --font-body: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 系统字体：Mac 苹方/宋体，Windows 微软雅黑；不请求境外字体 CDN */
+  --font-display: "Songti SC", "STSong", "PingFang SC", "Microsoft YaHei", serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 
   --text-xs: 0.8125rem;
   --text-sm: 0.9375rem;

@@ -2,6 +2,9 @@
   <div class="shell">
     <SiteHeader />
     <main id="main-content" class="shell__main">
+      <div class="container">
+        <SiteBreadcrumb />
+      </div>
       <slot />
     </main>
     <SiteFooter />

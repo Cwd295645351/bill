@@ -4,7 +4,8 @@ const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  modules: ['@nuxt/content', '@nuxtjs/sitemap'],
+  // sitemap 须排在 content 前面，文章才能写入站点地图
+  modules: ['@nuxtjs/sitemap', '@nuxt/content'],
   css: ['~/assets/css/main.css'],
   app: {
     head: {
@@ -22,9 +23,13 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: '记亿由薪——面向个人、情侣、家庭和小团队的联合记账产品。共享账本，按归属记录，公共开销按有效收入分摊。',
+          content:
+            '记亿由薪是面向个人、情侣、家庭和小团队的联合记账产品。共享账本按归属记账，公共开销按有效收入分摊并给出转账建议。电脑、手机浏览器和微信小程序都能用。',
         },
         { name: 'theme-color', content: '#1f6f5b' },
+        { name: 'applicable-device', content: 'pc,mobile' },
+        { name: 'renderer', content: 'webkit' },
+        { name: 'force-rendering', content: 'webkit' },
         { property: 'og:image', content: '/og-default.svg' },
         { name: 'twitter:image', content: '/og-default.svg' },
       ],
@@ -32,10 +37,6 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'icon', type: 'image/svg+xml', href: '/brand-mark.svg' },
         { rel: 'apple-touch-icon', href: '/brand-mark.svg' },
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&display=swap',
-        },
       ],
     },
   },
@@ -51,10 +52,14 @@ export default defineNuxtConfig({
   site: {
     url: siteUrl,
     name: '记亿由薪',
+    description:
+      '记亿由薪是面向个人、情侣、家庭和小团队的联合记账产品。共享账本按归属记账，公共开销按有效收入分摊并给出转账建议。',
+    defaultLocale: 'zh-CN',
   },
   sitemap: {
-    // 错误页与草稿不进站点地图；已发布文章由预渲染/爬取纳入
+    // 错误页与草稿不进站点地图；已发布文章由 Content schema + 预渲染纳入
     exclude: ['/error', '/help/draft-example'],
+    credits: false,
     defaults: {
       changefreq: 'weekly',
       priority: 0.7,
@@ -65,12 +70,32 @@ export default defineNuxtConfig({
       crawlLinks: true,
       // 业务系统路径不在官网工程内，爬取时忽略
       ignore: ['/pc', '/pc/**', '/mobile', '/mobile/**', '/api', '/api/**', '/help/draft-example'],
-      // 固定公开页；帮助文章不硬编码，由 /help 列表链接 crawl 发现（持续发布只需新增已发布 md 再 generate）
-      routes: ['/', '/features', '/scenarios', '/help', '/about', '/privacy', '/terms'],
+      // 固定公开页；帮助文章由钩子扫描已发布 md；robots / sitemap 需显式列入
+      routes: [
+        '/',
+        '/features',
+        '/scenarios',
+        '/help',
+        '/about',
+        '/privacy',
+        '/terms',
+        '/robots.txt',
+        '/sitemap.xml',
+      ],
     },
   },
   routeRules: {
-    '/pc/**': { prerender: false },
+    '/': { sitemap: { changefreq: 'weekly', priority: 1 } },
+    '/features': { sitemap: { changefreq: 'weekly', priority: 0.9 } },
+    '/scenarios': { sitemap: { changefreq: 'weekly', priority: 0.8 } },
+    '/help': { sitemap: { changefreq: 'weekly', priority: 0.8 } },
+    '/help/**': { sitemap: { changefreq: 'monthly', priority: 0.7 } },
+    '/about': { sitemap: { changefreq: 'monthly', priority: 0.5 } },
+    '/privacy': { sitemap: { changefreq: 'yearly', priority: 0.3 } },
+    '/terms': { sitemap: { changefreq: 'yearly', priority: 0.3 } },
+    '/pc/**': { prerender: false, robots: false },
+    '/mobile/**': { prerender: false, robots: false },
+    '/api/**': { prerender: false, robots: false },
   },
   hooks: {
     async 'prerender:routes'(ctx) {

@@ -28,6 +28,11 @@ usePageSeo({
   indexable: true,
   ogTitle: article.value.title,
   ogDescription: article.value.summary,
+  ogType: 'article',
+  publishedAt: article.value.publishedAt,
+  modifiedAt: article.value.updatedAt || article.value.publishedAt,
+  author: article.value.author || '记亿由薪',
+  articleSection: article.value.category,
 })
 
 const { data: related } = await useAsyncData(

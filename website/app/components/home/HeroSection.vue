@@ -5,10 +5,10 @@
   <header class="hero section">
     <div class="container hero__grid">
       <div class="hero__copy">
-        <p class="eyebrow">联合记账 · 分摊可算</p>
+        <p class="eyebrow">家庭记账 · 分摊可算</p>
         <h1>记亿由薪</h1>
         <p class="lead hero__lead">
-          个人、情侣、家庭和小团队共用一本账。支出算在谁头上可以分开记，公共开销按有效收入分摊，并直接给出该谁转账。
+          个人记账、情侣分账、家庭共享账本，用同一套规则。支出算在谁头上可以分开记，公共开销按有效收入分摊，并直接给出该谁转账。
         </p>
         <div class="hero__cta">
           <ConversionCta label="立即开始" variant="primary" />

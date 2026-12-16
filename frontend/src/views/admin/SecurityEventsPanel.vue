@@ -174,7 +174,7 @@ watch(
 </script>
 
 <style scoped lang="scss">
-@import './admin-filters.scss';
+@use './admin-filters.scss';
 .admin-security {
   height: 100%;
   min-height: 0;

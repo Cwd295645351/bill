@@ -126,7 +126,7 @@ onMounted(load)
 </script>
 
 <style scoped lang="scss">
-@import './admin-filters.scss';
+@use './admin-filters.scss';
 .admin-actions {
   height: 100%;
   min-height: 0;

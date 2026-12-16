@@ -1,5 +1,6 @@
 import { and, asc, count, eq, ne } from 'drizzle-orm'
 import { catalogDefaults, db } from '../../database/index'
+import { writeActionLog } from '../../utils/ops-record'
 import type { CatalogDefaultListInput, CatalogDefaultListResult, CreateCatalogDefaultResult } from './types'
 
 type CatalogKind = 'cost' | 'income' | 'pay_method'
@@ -48,7 +49,7 @@ const nextIdForKind = async (kind: CatalogKind) => {
   return String(max + 1)
 }
 
-const createCatalogDefault = async (kind: string, name: string) => {
+const createCatalogDefault = async (kind: string, name: string, actorUserId?: string) => {
   if (!isKind(kind)) return ['类型种类无效', null] as const
   const trimmed = String(name || '').trim()
   if (!trimmed) return ['名称不能为空', null] as const
@@ -61,17 +62,27 @@ const createCatalogDefault = async (kind: string, name: string) => {
   if (dup) return ['同类未删除项中名称已存在', null] as const
   const id = await nextIdForKind(kind)
   await db.insert(catalogDefaults).values({ kind, id, name: trimmed, isDel: false })
+  if (actorUserId) {
+    writeActionLog({
+      scope: 'admin',
+      action: 'catalog_create',
+      actorUserId,
+      targetKind: kind,
+      targetId: id,
+      summary: trimmed
+    })
+  }
   const created = { kind, id, name: trimmed, isDel: false } satisfies CreateCatalogDefaultResult
   return [null, created] as const
 }
 
-const renameCatalogDefault = async (kind: string, id: string, name: string) => {
+const renameCatalogDefault = async (kind: string, id: string, name: string, actorUserId?: string) => {
   if (!isKind(kind)) return ['类型种类无效', null] as const
   const trimmed = String(name || '').trim()
   if (!trimmed) return ['名称不能为空', null] as const
   if (trimmed.length > 64) return ['名称不能超过 64 个字符', null] as const
   const [row] = await db
-    .select({ isDel: catalogDefaults.isDel })
+    .select({ isDel: catalogDefaults.isDel, name: catalogDefaults.name })
     .from(catalogDefaults)
     .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
     .limit(1)
@@ -94,13 +105,24 @@ const renameCatalogDefault = async (kind: string, id: string, name: string) => {
     .update(catalogDefaults)
     .set({ name: trimmed })
     .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
+  if (actorUserId) {
+    const summary = `${row.name} → ${trimmed}`
+    writeActionLog({
+      scope: 'admin',
+      action: 'catalog_rename',
+      actorUserId,
+      targetKind: kind,
+      targetId: id,
+      summary: summary.length > 256 ? summary.slice(0, 256) : summary
+    })
+  }
   return [null, true] as const
 }
 
-const deleteCatalogDefault = async (kind: string, id: string) => {
+const deleteCatalogDefault = async (kind: string, id: string, actorUserId?: string) => {
   if (!isKind(kind)) return ['类型种类无效', null] as const
   const [row] = await db
-    .select({ isDel: catalogDefaults.isDel })
+    .select({ isDel: catalogDefaults.isDel, name: catalogDefaults.name })
     .from(catalogDefaults)
     .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
     .limit(1)
@@ -115,6 +137,16 @@ const deleteCatalogDefault = async (kind: string, id: string) => {
     .update(catalogDefaults)
     .set({ isDel: true })
     .where(and(eq(catalogDefaults.kind, kind), eq(catalogDefaults.id, id)))
+  if (actorUserId) {
+    writeActionLog({
+      scope: 'admin',
+      action: 'catalog_delete',
+      actorUserId,
+      targetKind: kind,
+      targetId: id,
+      summary: row.name
+    })
+  }
   return [null, true] as const
 }
 

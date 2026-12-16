@@ -32,15 +32,20 @@
         <div class="num">{{ data.transactionCount }}</div>
         <div class="meta">有效流水</div>
       </div>
-      <div class="stat-item">
-        <div class="label">支出合计</div>
-        <div class="num is-expense">¥ {{ fmtMoney(data.expenseSum) }}</div>
-        <div class="meta">累计有效支出</div>
+      <div class="stat-item is-clickable" @click="goSecurity('password_mismatch')">
+        <div class="label">今日登录失败</div>
+        <div class="num">{{ data.todayLoginFailCount }}</div>
+        <div class="meta">仅密码不匹配 · 点此查看</div>
+      </div>
+      <div class="stat-item is-clickable" @click="goSecurity('login_paused')">
+        <div class="label">今日暂停</div>
+        <div class="num">{{ data.todayPauseCount }}</div>
+        <div class="meta">暂停开始次数 · 点此查看</div>
       </div>
       <div class="stat-item">
-        <div class="label">收入合计</div>
-        <div class="num is-income">¥ {{ fmtMoney(data.incomeSum) }}</div>
-        <div class="meta">累计有效收入</div>
+        <div class="label">在跑 AI 流</div>
+        <div class="num">{{ data.activeStreamCount }}</div>
+        <div class="meta">本进程助手生成路数</div>
       </div>
     </div>
 
@@ -64,12 +69,6 @@
           <el-table :data="data.transactionTrend" size="small" table-layout="fixed" height="100%">
             <el-table-column prop="date" label="日期" />
             <el-table-column prop="count" label="笔数" />
-            <el-table-column label="支出">
-              <template #default="{ row }">{{ fmtMoney(row.expenseSum) }}</template>
-            </el-table-column>
-            <el-table-column label="收入">
-              <template #default="{ row }">{{ fmtMoney(row.incomeSum) }}</template>
-            </el-table-column>
           </el-table>
         </div>
       </div>
@@ -89,16 +88,15 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { inject, onMounted, ref } from 'vue'
 import { getAdminOverview } from './api'
+import { ADMIN_NAVIGATE } from './admin-jump'
 
 type OverviewData = {
   userCount: number
   billCount: number
   wechatBindCount: number
   transactionCount: number
-  expenseSum: number
-  incomeSum: number
   newUserCount: number
   newBillCount: number
   aiTotal: number
@@ -107,15 +105,22 @@ type OverviewData = {
   promptTokens: number
   completionTokens: number
   totalTokens: number
-  transactionTrend: Array<{ date: string; count: number; expenseSum: number; incomeSum: number }>
+  transactionTrend: Array<{ date: string; count: number }>
   aiTrend: Array<{ date: string; total: number; success: number; totalTokens: number }>
+  todayLoginFailCount: number
+  todayPauseCount: number
+  activeStreamCount: number
 }
 
+const navigate = inject(ADMIN_NAVIGATE)
 const range = ref<7 | 30>(7)
 const loading = ref(false)
 const data = ref<OverviewData | null>(null)
 
-const fmtMoney = (n: number) => Number(n || 0).toFixed(2)
+const goSecurity = (action: string) => {
+  navigate?.({ tab: 'security', action, today: true })
+}
+
 const pct = (n: number) => `${(Number(n) * 100).toFixed(1)}%`
 
 const load = async () => {
@@ -206,6 +211,12 @@ onMounted(load)
   }
   .is-expense {
     color: var(--ledger-expense);
+  }
+  &.is-clickable {
+    cursor: pointer;
+    &:hover .num {
+      color: var(--ledger-accent);
+    }
   }
 }
 .ai-block {

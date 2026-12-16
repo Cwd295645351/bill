@@ -13,7 +13,7 @@
     <div class="table-card">
       <div class="table-title">
         <div><strong>账本列表</strong><span>共 {{ total }} 个账本</span></div>
-        <span class="click-tip">点击行查看成员详情</span>
+        <span class="click-tip">点击行查看详情</span>
       </div>
       <div class="table-body">
         <el-table :data="list" height="100%" table-layout="fixed" v-loading="loading" @row-click="openDetail">
@@ -21,12 +21,6 @@
           <el-table-column prop="creatorName" label="创建者" show-overflow-tooltip />
           <el-table-column prop="memberCount" label="成员" />
           <el-table-column prop="transactionCount" label="流水" />
-          <el-table-column label="支出">
-            <template #default="{ row }"><span class="expense">-{{ fmtMoney(row.expenseSum) }}</span></template>
-          </el-table-column>
-          <el-table-column label="收入">
-            <template #default="{ row }"><span class="income">+{{ fmtMoney(row.incomeSum) }}</span></template>
-          </el-table-column>
           <el-table-column label="创建时间" show-overflow-tooltip>
             <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
           </el-table-column>
@@ -54,15 +48,18 @@
           <div><strong>{{ detail.name }}</strong><span>创建者：{{ detail.creatorName }}</span></div>
         </div>
         <div class="detail-stats">
+          <div><span>成员数</span><strong>{{ detail.memberCount }}</strong></div>
           <div><span>流水笔数</span><strong>{{ detail.transactionCount }}</strong></div>
-          <div><span>累计支出</span><strong class="expense">{{ fmtMoney(detail.expenseSum) }}</strong></div>
-          <div><span>累计收入</span><strong class="income">{{ fmtMoney(detail.incomeSum) }}</strong></div>
         </div>
         <div class="created-time">创建于 {{ fmtTime(detail.createdAt) }}</div>
-        <div class="section-title">成员（无流水正文）</div>
-        <el-table :data="detail.members || []" size="small" table-layout="fixed">
-          <el-table-column prop="userName" label="昵称" show-overflow-tooltip />
-          <el-table-column prop="userId" label="用户 ID" show-overflow-tooltip />
+        <div class="section-title">成员时间线</div>
+        <el-table :data="detail.memberEvents || []" size="small" table-layout="fixed" max-height="280">
+          <el-table-column label="时间" show-overflow-tooltip>
+            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="动作">
+            <template #default="{ row }">{{ actionLabel(ACTION_LOG_LABEL, row.action) }}</template>
+          </el-table-column>
         </el-table>
       </div>
     </el-drawer>
@@ -73,6 +70,7 @@
 import { onMounted, ref } from 'vue'
 import { Notebook, Search } from '@element-plus/icons-vue'
 import { getAdminBills, getAdminBillDetail } from './api'
+import { ACTION_LOG_LABEL, actionLabel } from './labels'
 
 const keyword = ref('')
 const includeDeleted = ref(false)
@@ -85,7 +83,6 @@ const drawer = ref(false)
 const detail = ref<any>(null)
 const detailLoading = ref(false)
 
-const fmtMoney = (n: number) => Number(n || 0).toFixed(2)
 const fmtTime = (v: string | null | undefined) => {
   if (!v) return '未知'
   const d = new Date(v)
@@ -209,8 +206,6 @@ onMounted(load)
   justify-content: flex-end;
   border-top: 1px solid var(--ledger-line);
 }
-.income { color: var(--ledger-income); }
-.expense { color: var(--ledger-expense); }
 .status {
   display: inline-flex;
   align-items: center;
@@ -255,7 +250,7 @@ onMounted(load)
 .detail-stats {
   margin-top: 12px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
   > div {
     padding: 11px 8px;

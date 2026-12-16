@@ -26,12 +26,6 @@
             <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column prop="billCount" label="账本" />
-          <el-table-column label="收入">
-            <template #default="{ row }"><span class="income">+{{ fmtMoney(row.incomes) }}</span></template>
-          </el-table-column>
-          <el-table-column label="支出">
-            <template #default="{ row }"><span class="expense">-{{ fmtMoney(row.expenses) }}</span></template>
-          </el-table-column>
           <el-table-column label="状态">
             <template #default="{ row }"><span class="status" :class="{ deleted: row.isDel }"><i></i>{{ row.isDel ? '已删除' : '正常' }}</span></template>
           </el-table-column>
@@ -58,8 +52,7 @@
         </div>
         <div class="detail-stats">
           <div><span>创建时间</span><strong>{{ fmtTime(detail.createdAt) }}</strong></div>
-          <div><span>累计收入</span><strong class="income">{{ fmtMoney(detail.incomes) }}</strong></div>
-          <div><span>累计支出</span><strong class="expense">{{ fmtMoney(detail.expenses) }}</strong></div>
+          <div><span>账本数</span><strong>{{ detail.billCount }}</strong></div>
         </div>
         <div class="section-title">账本</div>
         <el-table :data="detail.bills || []" size="small" table-layout="fixed">
@@ -68,14 +61,24 @@
             <template #default="{ row }">{{ row.isCreator ? '创建者' : '成员' }}</template>
           </el-table-column>
         </el-table>
-        <div class="section-title">最近 AI（最多 20）</div>
-        <el-table :data="detail.recentAi || []" size="small" table-layout="fixed" max-height="280">
+        <div class="section-title">最近 AI（最多 20，点击跳转审计）</div>
+        <el-table :data="detail.recentAi || []" size="small" table-layout="fixed" max-height="280" @row-click="goAi">
           <el-table-column label="时间" show-overflow-tooltip>
             <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column prop="capability" label="能力" show-overflow-tooltip />
           <el-table-column prop="outcome" label="结果" />
-          <el-table-column prop="billId" label="账本 ID" show-overflow-tooltip />
+          <el-table-column prop="billName" label="账本" show-overflow-tooltip />
+        </el-table>
+        <div class="section-title">最近安全事件（最多 10，点击跳转）</div>
+        <el-table :data="detail.recentSecurity || []" size="small" table-layout="fixed" max-height="280" @row-click="goSecurity">
+          <el-table-column label="时间" show-overflow-tooltip>
+            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="种类" show-overflow-tooltip>
+            <template #default="{ row }">{{ actionLabel(SECURITY_ACTION_LABEL, row.action) }}</template>
+          </el-table-column>
+          <el-table-column prop="outcome" label="结果" />
         </el-table>
       </div>
     </el-drawer>
@@ -83,10 +86,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { inject, onMounted, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { getAdminUsers, getAdminUserDetail } from './api'
+import { ADMIN_NAVIGATE } from './admin-jump'
+import { SECURITY_ACTION_LABEL, actionLabel } from './labels'
 
+const navigate = inject(ADMIN_NAVIGATE)
 const keyword = ref('')
 const includeDeleted = ref(false)
 const loading = ref(false)
@@ -98,7 +104,6 @@ const drawer = ref(false)
 const detail = ref<any>(null)
 const detailLoading = ref(false)
 
-const fmtMoney = (n: number) => Number(n || 0).toFixed(2)
 const fmtTime = (v: string | null | undefined) => {
   if (!v) return '未知'
   const d = new Date(v)
@@ -153,6 +158,16 @@ const openDetail = async (row: { id: string }) => {
   } finally {
     detailLoading.value = false
   }
+}
+
+const goAi = () => {
+  if (!detail.value?.id) return
+  navigate?.({ tab: 'ai', userId: detail.value.id })
+}
+
+const goSecurity = () => {
+  if (!detail.value?.id) return
+  navigate?.({ tab: 'security', userId: detail.value.id })
 }
 
 onMounted(load)
@@ -224,8 +239,6 @@ onMounted(load)
   justify-content: flex-end;
   border-top: 1px solid var(--ledger-line);
 }
-.income { color: var(--ledger-income); }
-.expense { color: var(--ledger-expense); }
 .status {
   display: inline-flex;
   align-items: center;
@@ -281,9 +294,6 @@ onMounted(load)
     padding: 11px;
     border: 1px solid var(--ledger-line);
     border-radius: 8px;
-    &:first-child {
-      grid-column: 1 / -1;
-    }
   }
   span,
   strong {

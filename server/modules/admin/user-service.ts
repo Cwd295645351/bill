@@ -1,6 +1,13 @@
 import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
-import { aiCallAudits, billUsers, bills, db, userWechats, users } from '../../database/index'
-import type { UserDetailRecentAi, UserDetailResult, UserListInput, UserListItem, UserListResult } from './types'
+import { aiCallAudits, billUsers, bills, db, securityEvents, userWechats, users } from '../../database/index'
+import type {
+  SecurityEventListItem,
+  UserDetailRecentAi,
+  UserDetailResult,
+  UserListInput,
+  UserListItem,
+  UserListResult
+} from './types'
 
 const pageParams = (page?: number, pageSize?: number) => {
   const p = Math.max(1, Number(page) || 1)
@@ -12,8 +19,6 @@ const userColumns = {
   id: users.id,
   username: users.username,
   nickName: users.nickName,
-  incomes: users.incomes,
-  expenses: users.expenses,
   isDel: users.isDel,
   createdAt: users.createdAt
 }
@@ -58,8 +63,6 @@ const listUsers = async (opts: UserListInput): Promise<UserListResult> => {
     wechatBound: wechatSet.has(String(plain.id)),
     createdAt: plain.createdAt,
     billCount: billCountMap.get(String(plain.id)) || 0,
-    incomes: Number(plain.incomes) || 0,
-    expenses: Number(plain.expenses) || 0,
     isDel: !!plain.isDel
   }))
 
@@ -70,7 +73,7 @@ const listUsers = async (opts: UserListInput): Promise<UserListResult> => {
 const getUserDetail = async (id: string): Promise<UserDetailResult | null> => {
   const [user] = await db.select(userColumns).from(users).where(eq(users.id, id)).limit(1)
   if (!user) return null
-  const [wechat, memberships, recentAi] = await Promise.all([
+  const [wechat, memberships, recentAi, recentSecurityRows] = await Promise.all([
     db.select({ id: userWechats.id }).from(userWechats).where(eq(userWechats.userId, id)).limit(1),
     db.select({ billId: billUsers.billId }).from(billUsers).where(eq(billUsers.userId, id)),
     db
@@ -78,15 +81,25 @@ const getUserDetail = async (id: string): Promise<UserDetailResult | null> => {
       .from(aiCallAudits)
       .where(eq(aiCallAudits.userId, id))
       .orderBy(desc(aiCallAudits.createdAt))
-      .limit(20)
+      .limit(20),
+    db
+      .select()
+      .from(securityEvents)
+      .where(eq(securityEvents.userId, id))
+      .orderBy(desc(securityEvents.createdAt))
+      .limit(10)
   ])
-  const billIds = memberships.map((item) => item.billId)
-  const billRows = billIds.length
+  const billIds = memberships.map((item) => String(item.billId))
+  const aiBillIds = [...new Set(recentAi.map((item) => String(item.billId)))]
+  const lookupBillIds = [...new Set([...billIds, ...aiBillIds])]
+  const billRows = lookupBillIds.length
     ? await db
         .select({ id: bills.id, name: bills.name, creator: bills.creator })
         .from(bills)
-        .where(inArray(bills.id, billIds))
+        .where(inArray(bills.id, lookupBillIds))
     : []
+  const billNameMap = new Map(billRows.map((bill) => [String(bill.id), bill.name]))
+  const membershipBills = billRows.filter((bill) => billIds.includes(String(bill.id)))
 
   return {
     id: user.id,
@@ -94,11 +107,9 @@ const getUserDetail = async (id: string): Promise<UserDetailResult | null> => {
     nickName: user.nickName,
     wechatBound: wechat.length > 0,
     createdAt: user.createdAt,
-    billCount: billRows.length,
-    incomes: Number(user.incomes) || 0,
-    expenses: Number(user.expenses) || 0,
+    billCount: membershipBills.length,
     isDel: !!user.isDel,
-    bills: billRows.map((bill) => ({
+    bills: membershipBills.map((bill) => ({
       id: bill.id,
       name: bill.name,
       isCreator: String(bill.creator) === String(id)
@@ -115,8 +126,23 @@ const getUserDetail = async (id: string): Promise<UserDetailResult | null> => {
       completionTokens: item.completionTokens,
       totalTokens: item.totalTokens,
       dailyCount: item.dailyCount,
-      upstreamRequested: item.upstreamRequested
-    }))
+      upstreamRequested: item.upstreamRequested,
+      billName: billNameMap.get(String(item.billId)) || '已删除账本'
+    })),
+    recentSecurity: recentSecurityRows.map(
+      (row): SecurityEventListItem => ({
+        id: row.id,
+        createdAt: row.createdAt,
+        action: row.action,
+        outcome: row.outcome,
+        loginName: row.loginName,
+        userId: row.userId,
+        userName: user.nickName || user.username || '',
+        channel: row.channel,
+        source: null,
+        detail: row.detail
+      })
+    )
   }
 }
 

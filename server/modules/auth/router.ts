@@ -5,7 +5,9 @@ import { queryString, readBody, type HttpContext } from '../../types/domain'
 import type { Next } from 'koa'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
-import { getLoginConfig, updateEncryptionKey, assertAdmin, isAdminUser, login, register, wxLogin, wxBind, wxRegister, updateProfile, changePassword, updateAvatar, toClientUser, findUserById } from './service'
+import { getLoginConfig, updateEncryptionKey, assertAdmin, isAdminUser, login, register, wxLogin, wxBind, wxRegister, updateProfile, changePassword, updateAvatar, toClientUser, findUserById, findUserIdByUsername } from './service'
+import { writeSecurityEventFromCtx } from '../../utils/ops-record'
+import { clientTraceOf } from '../../http/client-channel'
 import { createCaptcha, consumeCaptcha } from '../../utils/captcha'
 import { xssData } from '../../utils/xss'
 import {
@@ -69,16 +71,30 @@ const normalizedLoginName = (username: string) => xssData(username)
 const rejectPausedOrRateLimited = async (
   ctx: HttpContext,
   loginName: string | null,
-  sourceHit: SourceWindowHit
+  sourceHit: SourceWindowHit,
+  rateDetail: 'pwd' | 'cap' | 'wx' = 'pwd'
 ): Promise<boolean> => {
   if (loginName) {
     const pause = await readLoginPause(loginName)
     if (pause.paused) {
+      const userId = await findUserIdByUsername(loginName)
+      writeSecurityEventFromCtx(ctx, {
+        action: 'login_paused_reject',
+        outcome: 'error',
+        loginName,
+        userId
+      })
       ctx.body = new ResModel(null, pauseMessage(pause.remainingMs), 'error')
       return true
     }
   }
   if (sourceHit.over) {
+    writeSecurityEventFromCtx(ctx, {
+      action: 'source_rate_limited',
+      outcome: 'error',
+      loginName,
+      detail: rateDetail
+    })
     ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
     return true
   }
@@ -110,6 +126,7 @@ router.get('/captcha', async (ctx: HttpContext) => {
   const sourceHit = await readSourceWindow(ctx, 'cap')
   if (!sourceHit) return
   if (sourceHit.over) {
+    writeSecurityEventFromCtx(ctx, { action: 'source_rate_limited', outcome: 'error', detail: 'cap' })
     ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
     return
   }
@@ -144,9 +161,25 @@ router.post('/login', async (ctx: HttpContext, next: Next) => {
     const [err, res] = await login(username, password)
     if (res) {
       await clearPasswordFail(loginName)
+      writeSecurityEventFromCtx(ctx, {
+        action: 'login_password',
+        outcome: 'success',
+        loginName,
+        userId: String(res.id)
+      })
       ctx.body = new ResModel(await writeLoginResult(ctx, res), '登录成功')
     } else {
-      if (isPasswordMismatch(err)) await recordPasswordFail(loginName)
+      if (isPasswordMismatch(err)) {
+        const userId = await findUserIdByUsername(loginName)
+        const trace = clientTraceOf(ctx)
+        await recordPasswordFail(loginName, { ...trace, userId })
+        writeSecurityEventFromCtx(ctx, {
+          action: 'password_mismatch',
+          outcome: 'error',
+          loginName,
+          userId
+        })
+      }
       ctx.body = new ResModel(null, err, 'error')
     }
   } catch (err: unknown) {
@@ -184,6 +217,7 @@ router.post('/wxLogin', async (ctx: HttpContext) => {
     const sourceHit = await readSourceWindow(ctx, 'wx')
     if (!sourceHit) return
     if (sourceHit.over) {
+      writeSecurityEventFromCtx(ctx, { action: 'source_rate_limited', outcome: 'error', detail: 'wx' })
       ctx.body = new ResModel(null, rateLimitMessage(sourceHit.remainingMs), 'error')
       return
     }
@@ -198,10 +232,16 @@ router.post('/wxLogin', async (ctx: HttpContext) => {
       return
     }
     if (res.needBind) {
+      writeSecurityEventFromCtx(ctx, { action: 'wechat_need_bind', outcome: 'error' })
       const payload: WxNeedBindResult = { needBind: true, bindTicket: res.bindTicket }
       ctx.body = new ResModel(payload, '需要绑定账号')
       return
     }
+    writeSecurityEventFromCtx(ctx, {
+      action: 'login_wechat',
+      outcome: 'success',
+      userId: String(res.user.id)
+    })
     const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, res.user)), needBind: false }
     ctx.body = new ResModel(payload, '登录成功')
   } catch (err: unknown) {
@@ -239,11 +279,33 @@ router.post('/wxBind', async (ctx: HttpContext) => {
   if (await rejectPausedOrRateLimited(ctx, loginName, sourceHit)) return
   const [err, user] = await wxBind({ bindTicket, username, password })
   if (!user) {
-    if (isPasswordMismatch(err)) await recordPasswordFail(loginName)
+    if (isPasswordMismatch(err)) {
+      const userId = await findUserIdByUsername(loginName)
+      const trace = clientTraceOf(ctx)
+      await recordPasswordFail(loginName, { ...trace, userId })
+      writeSecurityEventFromCtx(ctx, {
+        action: 'password_mismatch',
+        outcome: 'error',
+        loginName,
+        userId
+      })
+    } else {
+      writeSecurityEventFromCtx(ctx, {
+        action: 'wechat_bind_error',
+        outcome: 'error',
+        loginName
+      })
+    }
     ctx.body = new ResModel(null, err, 'error')
     return
   }
   await clearPasswordFail(loginName)
+  writeSecurityEventFromCtx(ctx, {
+    action: 'wechat_bind',
+    outcome: 'success',
+    loginName,
+    userId: String(user.id)
+  })
   const payload: WxAuthedResult = { ...(await writeLoginResult(ctx, user)), needBind: false }
   ctx.body = new ResModel(payload, '绑定成功')
   } catch (err: unknown) {
@@ -265,6 +327,7 @@ router.post('/logout', async (ctx: HttpContext, next: Next) => {
       console.error('吊销令牌失败：', err instanceof Error ? err.message : err)
     }
     ctx.session = null
+    writeSecurityEventFromCtx(ctx, { action: 'logout', outcome: 'success', userId })
     ctx.body = new ResModel(null, '登出成功')
   } else {
     ctx.body = new ResModel(null, '账号已登出', 'error')
@@ -472,7 +535,7 @@ router.put('/encryption', async (ctx: HttpContext, next: Next) => {
     ctx.body = new ResModel(null, denied, 'error')
     return
   }
-  const [err, res] = await updateEncryptionKey()
+  const [err, res] = await updateEncryptionKey(currentUserId(ctx))
   if (res) ctx.body = new ResModel(null, '更新密钥成功')
   else ctx.body = new ResModel(null, err, 'error')
 })

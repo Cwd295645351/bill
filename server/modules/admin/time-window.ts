@@ -45,4 +45,61 @@ const shanghaiRange = (days: 7 | 30) => {
 /** 记账日毫秒 → 东八区 yyyy-MM-dd */
 const shanghaiKeyFromTimestamp = (ts: number) => shanghaiDateKey(new Date(ts))
 
-export { shanghaiDateKey, shanghaiRange, shanghaiKeyFromTimestamp }
+/** 毫秒 → 东八区 yyyy-MM-dd HH:mm:ss，供导出等给人看的文本 */
+const shanghaiDateTime = (ts: number | null | undefined) => {
+  const n = Number(ts)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(new Date(n))
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day} ${values.hour}:${values.minute}:${values.second}`
+}
+
+/** 东八区今日 0 点到 23:59:59.999 */
+const shanghaiToday = () => {
+  const key = shanghaiDateKey()
+  return {
+    startKey: key,
+    endKey: key,
+    startAt: new Date(`${key}T00:00:00+08:00`),
+    endAt: new Date(`${key}T23:59:59.999+08:00`)
+  }
+}
+
+/** 列表查询时间窗：range 优先；否则 beginDate/endDate；defaultToday 时缺省为今日 */
+const resolveTimeBounds = (opts: {
+  beginDate?: number
+  endDate?: number
+  range?: string
+  defaultToday?: boolean
+}) => {
+  if (opts.range === '7' || opts.range === '30') {
+    const window = shanghaiRange(opts.range === '30' ? 30 : 7)
+    return { startMs: window.startAt.getTime(), endMs: window.endAt.getTime() }
+  }
+  const begin = Number(opts.beginDate)
+  const end = Number(opts.endDate)
+  const hasBegin = Number.isFinite(begin) && begin > 0
+  const hasEnd = Number.isFinite(end) && end > 0
+  if (hasBegin || hasEnd) {
+    return {
+      startMs: hasBegin ? begin : undefined,
+      endMs: hasEnd ? end : undefined
+    }
+  }
+  if (opts.defaultToday) {
+    const today = shanghaiToday()
+    return { startMs: today.startAt.getTime(), endMs: today.endAt.getTime() }
+  }
+  return {}
+}
+
+export { shanghaiDateKey, shanghaiRange, shanghaiKeyFromTimestamp, shanghaiDateTime, shanghaiToday, resolveTimeBounds }

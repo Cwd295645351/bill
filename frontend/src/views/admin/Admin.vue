@@ -15,7 +15,7 @@
           class="nav-item"
           :class="{ active: activeTab === item.value }"
           type="button"
-          @click="activeTab = item.value"
+          @click="activeTab = item.value as AdminTab"
         >
           <el-icon><component :is="item.icon" /></el-icon>
           <span>{{ item.label }}</span>
@@ -37,9 +37,11 @@
 
       <section class="content">
         <OverviewPanel v-if="activeTab === 'overview'" />
+        <SecurityEventsPanel v-else-if="activeTab === 'security'" />
         <UsersPanel v-else-if="activeTab === 'users'" />
         <BillsPanel v-else-if="activeTab === 'bills'" />
         <AiAuditsPanel v-else-if="activeTab === 'ai'" />
+        <ActionLogsPanel v-else-if="activeTab === 'actions'" />
         <CatalogDefaultsPanel v-else />
       </section>
     </main>
@@ -47,21 +49,34 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { DataAnalysis, User, Notebook, Cpu, Collection, Lock } from '@element-plus/icons-vue'
+import { computed, provide, ref } from 'vue'
+import { DataAnalysis, User, Notebook, Cpu, Collection, Lock, Warning, Document } from '@element-plus/icons-vue'
 import OverviewPanel from './OverviewPanel.vue'
 import UsersPanel from './UsersPanel.vue'
 import BillsPanel from './BillsPanel.vue'
 import AiAuditsPanel from './AiAuditsPanel.vue'
 import CatalogDefaultsPanel from './CatalogDefaultsPanel.vue'
+import SecurityEventsPanel from './SecurityEventsPanel.vue'
+import ActionLogsPanel from './ActionLogsPanel.vue'
+import { ADMIN_NAVIGATE, ADMIN_PENDING_JUMP, type AdminJump, type AdminTab } from './admin-jump'
 
-const activeTab = ref('overview')
+const activeTab = ref<AdminTab>('overview')
+const pendingJump = ref<AdminJump | null>(null)
+const navigate = (jump: AdminJump) => {
+  pendingJump.value = jump
+  activeTab.value = jump.tab
+}
+provide(ADMIN_NAVIGATE, navigate)
+provide(ADMIN_PENDING_JUMP, pendingJump)
+
 const navItems = [
   { value: 'overview', label: '数据总览', description: '查看核心运营指标和近期趋势', icon: DataAnalysis },
+  { value: 'security', label: '安全事件', description: '检索登录失败、暂停与来源过频', icon: Warning },
   { value: 'users', label: '用户管理', description: '查询用户状态、账本和近期 AI 调用', icon: User },
   { value: 'bills', label: '账本管理', description: '查看账本规模、收支和成员信息', icon: Notebook },
   { value: 'ai', label: 'AI 审计', description: '追踪 AI 调用结果、耗时和用量', icon: Cpu },
   { value: 'catalog', label: '默认类型', description: '维护新建账本使用的默认类型', icon: Collection },
+  { value: 'actions', label: '管理操作', description: '追溯默认类型与密钥轮换', icon: Document },
 ]
 const currentNav = computed(() => navItems.find((item) => item.value === activeTab.value) || navItems[0])
 </script>

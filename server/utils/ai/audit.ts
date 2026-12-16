@@ -12,6 +12,8 @@ interface AiAuditEntry {
   durationMs: number
   usage?: unknown
   dailyCount?: number
+  /** 助手意图，最长 64；仅 chat 已分类时写入 */
+  intent?: string | null
 }
 
 /** 从上游 usage 提取 token 整数，缺省为空 */
@@ -57,7 +59,8 @@ const writeAiAudit = (entry: AiAuditEntry) => {
     errorCategory: entry.errorCategory,
     durationMs: entry.durationMs,
     usage: entry.usage ?? null,
-    ...(entry.dailyCount !== undefined ? { dailyCount: entry.dailyCount } : {})
+    ...(entry.dailyCount !== undefined ? { dailyCount: entry.dailyCount } : {}),
+    ...(entry.intent ? { intent: String(entry.intent).slice(0, 64) } : {})
   }
   console.info('[ai-audit]', JSON.stringify(payload))
 
@@ -82,6 +85,7 @@ const writeAiAudit = (entry: AiAuditEntry) => {
         completionTokens: tokens.completionTokens,
         totalTokens: tokens.totalTokens,
         dailyCount: entry.dailyCount ?? null,
+        intent: entry.intent ? String(entry.intent).slice(0, 64) : null,
         createdAt: Date.now()
       })
     )

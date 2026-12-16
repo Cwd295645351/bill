@@ -37,9 +37,9 @@
 
 **成功 data（字段名可微调，语义固定）**:
 
-- 存量：`userCount`、`billCount`、`wechatBindCount`、`transactionCount`、`expenseSum`、`incomeSum`（均未删除口径）
+- 存量：`userCount`、`billCount`、`wechatBindCount`、`transactionCount`（均未删除口径）。不得返回 `expenseSum`、`incomeSum`
 - 窗口：`newUserCount`、`newBillCount`（仅有创建时间且落在窗口）
-- 记账趋势：按东八区日的 `[{ date, count, expenseSum, incomeSum }]`
+- 记账趋势：按东八区日的 `[{ date, count }]`，不得含金额
 - AI：`aiTotal`、`aiSuccess`、`successRate`（无审计时必须为 `null`，前端显示「不适用」）、`promptTokens`/`completionTokens`/`totalTokens` 合计、按日 `[{ date, total, success, totalTokens }]`
 
 ---
@@ -52,7 +52,7 @@
 | includeDeleted | 默认 false |
 | page / pageSize | 分页 |
 
-列表项：`id`、`username`、`nickName`、`wechatBound`、`createdAt`（可 null）、`billCount`、`incomes`、`expenses`、`isDel`。
+列表项：`id`、`username`、`nickName`、`wechatBound`、`createdAt`（可 null）、`billCount`、`isDel`。不得含 `incomes`、`expenses`。
 
 ## `GET /api/v1/admin/users/:id`
 
@@ -69,11 +69,11 @@
 | includeDeleted | 默认 false |
 | page / pageSize | 分页 |
 
-列表项：`id`、`name`、`creatorId`、`creatorName`（优先昵称，缺省回退用户名）、`memberCount`、`transactionCount`、`expenseSum`、`incomeSum`、`createdAt`、`isDel`。
+列表项：`id`、`name`、`creatorId`、`creatorName`（优先昵称，缺省回退用户名）、`memberCount`、`transactionCount`、`createdAt`、`isDel`。不得含 `expenseSum`、`incomeSum`。
 
 ## `GET /api/v1/admin/bills/:id`
 
-详情：账本汇总 + `members: [{ userId, userName }]`。  
+详情：账本汇总（含 `memberCount`）。不得返回 `members` 名单。  
 不得返回流水明细数组。
 
 ---

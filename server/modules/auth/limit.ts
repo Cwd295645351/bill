@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid'
 import { client } from '../../utils/redis'
 import { xssData } from '../../utils/xss'
+import { writeSecurityEvent, type SecurityEventInput } from '../../utils/ops-record'
 
 /** 连续「滑块已过且密码不匹配」达到该次数后暂停 */
 export const FAIL_LIMIT = 5
@@ -134,7 +135,10 @@ export async function readLoginPause(username: string): Promise<PauseState> {
  * 滑块已过且验密不匹配时累计。暂停期内不再增加。
  * 满 5 次写入暂停 Key，保留 fail 并把 TTL 改为 900 秒。
  */
-export async function recordPasswordFail(username: string): Promise<void> {
+export async function recordPasswordFail(
+  username: string,
+  event?: Pick<SecurityEventInput, 'channel' | 'source' | 'userId'>
+): Promise<void> {
   if (!username) return
   try {
     const pause = await readLoginPause(username)
@@ -143,8 +147,18 @@ export async function recordPasswordFail(username: string): Promise<void> {
     if (count >= FAIL_LIMIT) {
       const lockedUntil = Date.now() + LOCK_TTL_SEC * 1000
       // NX：窗口固定 15 分钟，再提交不得延长
-      await client.set(lockKey(username), String(lockedUntil), 'EX', LOCK_TTL_SEC, 'NX')
+      const created = await client.set(lockKey(username), String(lockedUntil), 'EX', LOCK_TTL_SEC, 'NX')
       await client.expire(failKey(username), LOCK_TTL_SEC)
+      if (created === 'OK') {
+        writeSecurityEvent({
+          action: 'login_paused',
+          outcome: 'error',
+          loginName: username,
+          userId: event?.userId,
+          channel: event?.channel || 'unknown',
+          source: event?.source || 'unknown'
+        })
+      }
     } else {
       await client.expire(failKey(username), FAIL_TTL_SEC)
     }

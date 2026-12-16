@@ -12,6 +12,7 @@ import {
   type DbTransaction
 } from '../../database/index'
 import { costTypes, incomesTypes, payMethods } from '../../database/initDatas'
+import { writeActionLog } from '../../utils/ops-record'
 import type {
   BillDetailInput,
   BillDetailResult,
@@ -171,6 +172,13 @@ export const createBill = async ({ userId, name }: CreateBillInput) => {
         }))
       )
     })
+    writeActionLog({
+      scope: 'bill',
+      action: 'member_create',
+      actorUserId: userId,
+      billId,
+      targetUserId: userId
+    })
     return [null, billId]
   } catch (e: unknown) {
     console.error(e)
@@ -285,6 +293,13 @@ export const joinBill = async ({ userId, code }: JoinBillInput) => {
         })
         await ensureLedgerMember(tx, String(billId), String(userId), nickName)
       })
+      writeActionLog({
+        scope: 'bill',
+        action: 'member_join',
+        actorUserId: userId,
+        billId,
+        targetUserId: userId
+      })
       return [null, true]
     } catch (err: unknown) {
       console.log(err)
@@ -313,6 +328,13 @@ export const quitBill = async ({ operatorId, id }: QuitBillInput) => {
         .where(and(eq(billUsers.billId, id), eq(billUsers.userId, operatorId)))
       if (!removed.rowCount) throw new Error('您并未加入该账本')
     })
+    writeActionLog({
+      scope: 'bill',
+      action: 'member_quit',
+      actorUserId: operatorId,
+      billId: id,
+      targetUserId: operatorId
+    })
     return [null, true]
   } catch (err: unknown) {
     console.log(err)
@@ -336,6 +358,13 @@ export const removePerson = async ({ operatorId, userId, id }: RemoveMemberInput
         .set({ isDel: true })
         .where(and(eq(members.billId, id), eq(members.userId, userId), eq(members.isDel, false)))
       await tx.delete(billUsers).where(and(eq(billUsers.billId, id), eq(billUsers.userId, userId)))
+    })
+    writeActionLog({
+      scope: 'bill',
+      action: 'member_remove',
+      actorUserId: operatorId,
+      billId: id,
+      targetUserId: userId
     })
     return [null, true]
   } catch (err: unknown) {

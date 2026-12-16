@@ -1,5 +1,6 @@
-import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, like, lte, ne, or } from 'drizzle-orm'
 import { aiCallAudits, bills, db, users } from '../../database/index'
+import { resolveTimeBounds } from './time-window'
 import type { AiAuditListInput, AiAuditListItem, AiAuditListResult } from './types'
 
 const pageParams = (page?: number, pageSize?: number) => {
@@ -11,10 +12,30 @@ const pageParams = (page?: number, pageSize?: number) => {
 /** AI 审计列表 */
 const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
+  const exportMax = Number(opts.exportMax) > 0 ? Math.min(5000, Math.trunc(Number(opts.exportMax))) : 0
   const filters = []
-  if (opts.outcome === 'success' || opts.outcome === 'error') {
+  if (opts.result === 'aborted') {
+    filters.push(eq(aiCallAudits.errorCategory, 'aborted'))
+  } else if (opts.result === 'success') {
+    filters.push(eq(aiCallAudits.outcome, 'success'))
+  } else if (opts.result === 'error') {
+    filters.push(eq(aiCallAudits.outcome, 'error'))
+    filters.push(ne(aiCallAudits.errorCategory, 'aborted'))
+  } else if (opts.outcome === 'success' || opts.outcome === 'error') {
     filters.push(eq(aiCallAudits.outcome, opts.outcome))
   }
+  if (opts.capability) filters.push(eq(aiCallAudits.capability, opts.capability))
+  if (opts.errorCategory) filters.push(eq(aiCallAudits.errorCategory, opts.errorCategory))
+  if (opts.intent) filters.push(eq(aiCallAudits.intent, opts.intent))
+  if (opts.userId) filters.push(eq(aiCallAudits.userId, opts.userId))
+
+  const bounds = resolveTimeBounds({
+    beginDate: opts.beginDate,
+    endDate: opts.endDate,
+    range: opts.range
+  })
+  if (bounds.startMs != null) filters.push(gte(aiCallAudits.createdAt, bounds.startMs))
+  if (bounds.endMs != null) filters.push(lte(aiCallAudits.createdAt, bounds.endMs))
 
   if (opts.keyword && opts.keyword.trim()) {
     const kw = `%${opts.keyword.trim()}%`
@@ -29,6 +50,18 @@ const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> 
     filters.push(inArray(aiCallAudits.userId, userIds))
   }
 
+  if (opts.billKeyword && opts.billKeyword.trim()) {
+    const matchedBills = await db
+      .select({ id: bills.id })
+      .from(bills)
+      .where(like(bills.name, `%${opts.billKeyword.trim()}%`))
+    const billIds = matchedBills.map((bill) => bill.id)
+    if (!billIds.length) {
+      return { list: [], total: 0, page, pageSize }
+    }
+    filters.push(inArray(aiCallAudits.billId, billIds))
+  }
+
   const where = and(...filters)
   const [counted] = await db.select({ total: count() }).from(aiCallAudits).where(where)
   const rows = await db
@@ -36,8 +69,8 @@ const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> 
     .from(aiCallAudits)
     .where(where)
     .orderBy(desc(aiCallAudits.createdAt))
-    .limit(pageSize)
-    .offset(offset)
+    .limit(exportMax || pageSize)
+    .offset(exportMax ? 0 : offset)
 
   const uids = [...new Set(rows.map((row) => String(row.userId)))]
   const bids = [...new Set(rows.map((row) => String(row.billId)))]
@@ -73,7 +106,8 @@ const listAiAudits = async (opts: AiAuditListInput): Promise<AiAuditListResult> 
       completionTokens: plain.completionTokens,
       totalTokens: plain.totalTokens,
       dailyCount: plain.dailyCount,
-      upstreamRequested: plain.upstreamRequested
+      upstreamRequested: plain.upstreamRequested,
+      intent: plain.intent || null
     }
   })
 

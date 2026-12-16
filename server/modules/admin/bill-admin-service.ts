@@ -1,5 +1,6 @@
-import { and, count, desc, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, like } from 'drizzle-orm'
 import { billUsers, bills, db, transactions, users } from '../../database/index'
+import { listBillMemberEvents } from './action-log-service'
 import type { BillDetailResult, BillListInput, BillListItem, BillListResult } from './types'
 
 const pageParams = (page?: number, pageSize?: number) => {
@@ -16,25 +17,7 @@ const billColumns = {
   createdAt: bills.createdAt
 }
 
-/** 按账本和收支方向汇总未删除流水 */
-const summarizeTransactions = (
-  rows: Array<{ billId?: string; type: number; cnt: unknown; sum: unknown }>
-) => {
-  const moneyMap = new Map<string, { transactionCount: number; expenseSum: number; incomeSum: number }>()
-  for (const row of rows) {
-    const key = row.billId || ''
-    const cur = moneyMap.get(key) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
-    const cnt = Number(row.cnt) || 0
-    const sum = Number(row.sum) || 0
-    cur.transactionCount += cnt
-    if (Number(row.type) === 1) cur.expenseSum += sum
-    else cur.incomeSum += sum
-    moneyMap.set(key, cur)
-  }
-  return moneyMap
-}
-
-/** 账本列表 */
+/** 账本列表。只返回笔数和人数，不返回金额。 */
 const listBills = async (opts: BillListInput): Promise<BillListResult> => {
   const { page, pageSize, offset } = pageParams(opts.page, opts.pageSize)
   const filters = []
@@ -64,13 +47,11 @@ const listBills = async (opts: BillListInput): Promise<BillListResult> => {
       ? db
           .select({
             billId: transactions.billId,
-            type: transactions.type,
-            cnt: count(),
-            sum: sql<string | number | null>`SUM(${transactions.money})`
+            cnt: count()
           })
           .from(transactions)
           .where(and(inArray(transactions.billId, billIds), eq(transactions.isDel, false)))
-          .groupBy(transactions.billId, transactions.type)
+          .groupBy(transactions.billId)
       : Promise.resolve([]),
     creatorIds.length
       ? db
@@ -84,21 +65,18 @@ const listBills = async (opts: BillListInput): Promise<BillListResult> => {
   for (const row of memberRows) {
     memberCountMap.set(row.billId, (memberCountMap.get(row.billId) || 0) + 1)
   }
-  const moneyMap = summarizeTransactions(txRows)
+  const txCountMap = new Map(txRows.map((row) => [String(row.billId || ''), Number(row.cnt) || 0]))
   const creatorMap = new Map(creators.map((creator) => [creator.id, creator]))
 
   const list: BillListItem[] = rows.map((plain) => {
     const creator = creatorMap.get(String(plain.creator))
-    const money = moneyMap.get(String(plain.id)) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
     return {
       id: plain.id,
       name: plain.name,
       creatorId: plain.creator,
       creatorName: creator?.nickName || creator?.username || '',
       memberCount: memberCountMap.get(String(plain.id)) || 0,
-      transactionCount: money.transactionCount,
-      expenseSum: money.expenseSum,
-      incomeSum: money.incomeSum,
+      transactionCount: txCountMap.get(String(plain.id)) || 0,
       createdAt: plain.createdAt,
       isDel: !!plain.isDel
     }
@@ -107,33 +85,24 @@ const listBills = async (opts: BillListInput): Promise<BillListResult> => {
   return { list, total: Number(counted?.total) || 0, page, pageSize }
 }
 
-/** 账本详情 */
+/** 账本详情。不返回成员名单和金额。 */
 const getBillDetail = async (id: string): Promise<BillDetailResult | null> => {
   const [bill] = await db.select(billColumns).from(bills).where(eq(bills.id, id)).limit(1)
   if (!bill) return null
-  const [members, creatorRows, txAgg] = await Promise.all([
-    db
-      .select({ userId: billUsers.userId, userName: billUsers.userName })
-      .from(billUsers)
-      .where(eq(billUsers.billId, id)),
+  const [memberCounted, creatorRows, txCounted, memberEvents] = await Promise.all([
+    db.select({ total: count() }).from(billUsers).where(eq(billUsers.billId, id)),
     db
       .select({ id: users.id, username: users.username, nickName: users.nickName })
       .from(users)
       .where(eq(users.id, String(bill.creator)))
       .limit(1),
     db
-      .select({
-        type: transactions.type,
-        cnt: count(),
-        sum: sql<string | number | null>`SUM(${transactions.money})`
-      })
+      .select({ total: count() })
       .from(transactions)
-      .where(and(eq(transactions.billId, id), eq(transactions.isDel, false)))
-      .groupBy(transactions.type)
+      .where(and(eq(transactions.billId, id), eq(transactions.isDel, false))),
+    listBillMemberEvents(id)
   ])
 
-  const moneyMap = summarizeTransactions(txAgg.map((row) => ({ ...row, billId: id })))
-  const money = moneyMap.get(id) || { transactionCount: 0, expenseSum: 0, incomeSum: 0 }
   const creator = creatorRows[0]
 
   return {
@@ -141,13 +110,11 @@ const getBillDetail = async (id: string): Promise<BillDetailResult | null> => {
     name: bill.name,
     creatorId: bill.creator,
     creatorName: creator?.nickName || creator?.username || '',
-    memberCount: members.length,
-    transactionCount: money.transactionCount,
-    expenseSum: money.expenseSum,
-    incomeSum: money.incomeSum,
+    memberCount: Number(memberCounted[0]?.total) || 0,
+    transactionCount: Number(txCounted[0]?.total) || 0,
     createdAt: bill.createdAt,
     isDel: !!bill.isDel,
-    members: members.map((member) => ({ userId: member.userId, userName: member.userName }))
+    memberEvents
   }
 }
 

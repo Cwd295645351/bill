@@ -15,6 +15,13 @@
       "when": 1797200000000,
       "tag": "0001_ai_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0002_admin_ops",
+      "breakpoints": true
     }
   ]
 }

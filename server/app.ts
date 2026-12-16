@@ -51,6 +51,7 @@ const asset = loadDefault<Router>('./modules/asset/index')
 const billtype = loadDefault<Router>('./modules/catalog/index')
 const ai = loadDefault<Router>('./modules/ai/index')
 const admin = loadDefault<Router>('./modules/admin/index')
+const { startSecurityEventRetention } = nodeRequire('./modules/admin/security-retention') as typeof import('./modules/admin/security-retention')
 const { jwtGuard } = nodeRequire('./modules/auth/jwt-guard') as typeof import('./modules/auth/jwt-guard')
 
 const app = new Koa()
@@ -62,10 +63,14 @@ const isProduction = process.env.NODE_ENV === 'production'
 onerror(app)
 
 // 初始化数据库连接（失败则退出，避免服务在无数据库情况下运行）
-connectDB().catch((err: unknown) => {
-  console.error(err)
-  process.exit(1)
-})
+connectDB()
+  .then(() => {
+    startSecurityEventRetention()
+  })
+  .catch((err: unknown) => {
+    console.error(err)
+    process.exit(1)
+  })
 
 app.use(securityHeaders())
 app.use(json())
@@ -145,7 +150,7 @@ app.use(
     credentials: true,
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'Accept'],
-    exposeHeaders: ['WWW-Authenticate', 'Server-Authorization']
+    exposeHeaders: ['WWW-Authenticate', 'Server-Authorization', 'X-Export-Truncated', 'X-Export-Total']
   })
 )
 

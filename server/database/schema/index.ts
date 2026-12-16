@@ -9,3 +9,5 @@ export { members, assets, assetRecords, billExchangeRates, assetRetirePlans } fr
 export { transactions, transactionImages } from './transaction'
 export { aiCallAudits } from './ai-audit'
 export { aiChatSessions, aiChatMessages, aiChatPreferences } from './ai-chat'
+export { securityEvents } from './security-event'
+export { actionLogs } from './action-log'

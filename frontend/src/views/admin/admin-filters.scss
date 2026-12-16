@@ -1,0 +1,73 @@
+/** 运营后台筛选条：单行、控件等高 32px */
+.filter-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  min-height: 32px;
+}
+.filter-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.filter-main > * {
+  flex: 0 0 auto;
+}
+.filter-main :deep(.el-input),
+.filter-main :deep(.el-select),
+.filter-main :deep(.el-button),
+.filter-main :deep(.el-radio-group),
+.filter-main :deep(.el-date-editor) {
+  height: 32px;
+}
+.filter-main :deep(.el-input__wrapper),
+.filter-main :deep(.el-select__wrapper),
+.filter-main :deep(.el-range-editor.el-input__wrapper) {
+  height: 32px !important;
+  min-height: 32px !important;
+}
+.filter-main :deep(.el-radio-button__inner) {
+  height: 32px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  white-space: nowrap;
+}
+.filter-main :deep(.el-button) {
+  height: 32px;
+  padding: 0 16px;
+}
+.filter-main :deep(.el-range-separator) {
+  line-height: 32px;
+}
+.date-slot {
+  width: 0;
+  overflow: hidden;
+  flex: 0 0 auto;
+  height: 32px;
+  transition: none;
+}
+.date-slot.is-open {
+  width: 240px;
+}
+.date-slot :deep(.el-date-editor) {
+  width: 240px;
+}
+.safe-tip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--ledger-muted);
+  font-size: 11px;
+}

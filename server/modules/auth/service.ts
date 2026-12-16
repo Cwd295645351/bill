@@ -15,6 +15,7 @@ import { hashPassword, verifyPasswordHash } from '../../utils/cryp'
 import { loadSecrets } from '../../config/secrets'
 import { revokeUserTokens } from './tokens'
 import { resolveAvatarUrl, uploadAvatar as saveAvatarToOss } from './avatar-service'
+import { writeActionLog, writeSecurityEvent } from '../../utils/ops-record'
 
 /** 沿错误本身或 cause 识别 PostgreSQL 唯一约束冲突 23505 */
 const isDuplicateKey = (err: unknown) => {
@@ -79,7 +80,7 @@ const assertAdmin = async (userId: string | null | undefined) => {
 }
 
 // 更新密钥
-const updateEncryptionKey = async () => {
+const updateEncryptionKey = async (actorUserId?: string | null) => {
   const { publicKey, privateKey } = generateRsaKeyPair()
   try {
     const rows = await db.select({ id: encryptions.id }).from(encryptions).limit(1)
@@ -88,6 +89,14 @@ const updateEncryptionKey = async () => {
       await db.update(encryptions).set({ publicKey, privateKey }).where(eq(encryptions.id, exist.id))
     } else {
       await db.insert(encryptions).values({ id: randomUUID(), publicKey, privateKey })
+    }
+    if (actorUserId) {
+      writeActionLog({
+        scope: 'admin',
+        action: 'encryption_rotate',
+        actorUserId,
+        summary: '轮换登录密钥'
+      })
     }
     return [null, true]
   } catch (err: unknown) {
@@ -145,6 +154,17 @@ const verifyPassword = async (username: string, password: string): Promise<[stri
 
 const login = async (username: string, password: string): Promise<[string | null, UserRecord | null]> =>
   verifyPassword(username, password)
+
+/** 规范化登录名对应的用户编号。账号不存在时为空 */
+const findUserIdByUsername = async (username: string | null | undefined): Promise<string | null> => {
+  if (!username) return null
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.username, xssData(username)))
+    .limit(1)
+  return rows[0]?.id || null
+}
 
 const findUserById = async (userId: string | null | undefined): Promise<UserRecord | null> => {
   if (!userId) return null
@@ -398,6 +418,13 @@ const changePassword = async (
     const newHash = hashPassword(newPlain)
     await db.update(users).set({ password: newHash }).where(and(eq(users.id, userId), eq(users.isDel, false)))
     await revokeUserTokens(userId)
+    writeSecurityEvent({
+      action: 'tokens_revoked',
+      outcome: 'success',
+      userId,
+      channel: 'unknown',
+      source: 'unknown'
+    })
     return [null, { requireRelogin: true }]
   } catch (err: unknown) {
     console.error(err)
@@ -469,5 +496,6 @@ export {
   changePassword,
   updateAvatar,
   toClientUser,
-  findUserById
+  findUserById,
+  findUserIdByUsername
 }

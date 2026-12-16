@@ -130,7 +130,8 @@ export const handleChat = async (
       outcome: fields.outcome,
       errorCategory: fields.errorCategory,
       usage: fields.usage,
-      dailyCount: fields.dailyCount
+      dailyCount: fields.dailyCount,
+      intent: fields.intent ? String(fields.intent).slice(0, 64) : undefined
     })
     if (fields.intent) {
       console.info('[ai-audit-intent]', JSON.stringify({ intent: fields.intent, billId, userId }))

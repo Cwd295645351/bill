@@ -1,9 +1,9 @@
 import { and, count, eq, gte, inArray, lte, sql } from 'drizzle-orm'
-import { aiCallAudits, bills, db, transactions, userWechats, users } from '../../database/index'
-import { shanghaiKeyFromTimestamp, shanghaiRange } from './time-window'
+import { aiCallAudits, bills, db, securityEvents, transactions, userWechats, users } from '../../database/index'
+import { activeStreamCount } from '../ai/active-streams'
+import { shanghaiKeyFromTimestamp, shanghaiRange, shanghaiToday } from './time-window'
 
-const emptyDayBuckets = (keys: string[]) =>
-  keys.map((date) => ({ date, count: 0, expenseSum: 0, incomeSum: 0 }))
+const emptyDayBuckets = (keys: string[]) => keys.map((date) => ({ date, count: 0 }))
 
 const emptyAiBuckets = (keys: string[]) =>
   keys.map((date) => ({ date, total: 0, success: 0, totalTokens: 0 }))
@@ -22,15 +22,7 @@ const getOverview = async (range: 7 | 30) => {
     activeUserIds.length
       ? db.select({ total: count() }).from(userWechats).where(inArray(userWechats.userId, activeUserIds))
       : Promise.resolve([{ total: 0 }]),
-    db
-      .select({
-        type: transactions.type,
-        cnt: count(),
-        sum: sql<string | number | null>`SUM(${transactions.money})`
-      })
-      .from(transactions)
-      .where(eq(transactions.isDel, false))
-      .groupBy(transactions.type),
+    db.select({ total: count() }).from(transactions).where(eq(transactions.isDel, false)),
     db
       .select({ total: count() })
       .from(users)
@@ -41,19 +33,10 @@ const getOverview = async (range: 7 | 30) => {
       .where(and(gte(bills.createdAt, startMs), lte(bills.createdAt, endMs)))
   ])
 
-  let transactionCount = 0
-  let expenseSum = 0
-  let incomeSum = 0
-  for (const row of txAgg) {
-    const cnt = Number(row.cnt) || 0
-    const sum = Number(row.sum) || 0
-    transactionCount += cnt
-    if (Number(row.type) === 1) expenseSum += sum
-    else incomeSum += sum
-  }
+  const transactionCount = Number(txAgg[0]?.total) || 0
 
   const txRows = await db
-    .select({ date: transactions.date, type: transactions.type, money: transactions.money })
+    .select({ date: transactions.date })
     .from(transactions)
     .where(and(eq(transactions.isDel, false), gte(transactions.date, startMs), lte(transactions.date, endMs)))
 
@@ -63,9 +46,6 @@ const getOverview = async (range: 7 | 30) => {
     const bucket = txTrendMap.get(key)
     if (!bucket) continue
     bucket.count += 1
-    const money = Number(row.money) || 0
-    if (Number(row.type) === 1) bucket.expenseSum += money
-    else bucket.incomeSum += money
   }
 
   const aiRows = await db
@@ -105,6 +85,32 @@ const getOverview = async (range: 7 | 30) => {
     bucket.totalTokens += Number(row.totalTokens) || 0
   }
 
+  const today = shanghaiToday()
+  const todayStart = today.startAt.getTime()
+  const todayEnd = today.endAt.getTime()
+  const [failCounted, pauseCounted] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(securityEvents)
+      .where(
+        and(
+          eq(securityEvents.action, 'password_mismatch'),
+          gte(securityEvents.createdAt, todayStart),
+          lte(securityEvents.createdAt, todayEnd)
+        )
+      ),
+    db
+      .select({ total: count() })
+      .from(securityEvents)
+      .where(
+        and(
+          eq(securityEvents.action, 'login_paused'),
+          gte(securityEvents.createdAt, todayStart),
+          lte(securityEvents.createdAt, todayEnd)
+        )
+      )
+  ])
+
   // 趋势按日期倒序：最新自然日在前
   const trendKeysDesc = [...window.keys].reverse()
 
@@ -113,8 +119,6 @@ const getOverview = async (range: 7 | 30) => {
     billCount: Number(billCounted[0]?.total) || 0,
     wechatBindCount: Number(wechatCounted[0]?.total) || 0,
     transactionCount,
-    expenseSum,
-    incomeSum,
     newUserCount: Number(newUserCounted[0]?.total) || 0,
     newBillCount: Number(newBillCounted[0]?.total) || 0,
     range,
@@ -125,7 +129,10 @@ const getOverview = async (range: 7 | 30) => {
     promptTokens,
     completionTokens,
     totalTokens,
-    aiTrend: trendKeysDesc.map((key) => aiTrendMap.get(key)!)
+    aiTrend: trendKeysDesc.map((key) => aiTrendMap.get(key)!),
+    todayLoginFailCount: Number(failCounted[0]?.total) || 0,
+    todayPauseCount: Number(pauseCounted[0]?.total) || 0,
+    activeStreamCount: activeStreamCount()
   }
 }
 

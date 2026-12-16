@@ -19,6 +19,7 @@ export const aiCallAudits = defineTable(
     completionTokens: integer('completion_tokens'),
     totalTokens: integer('total_tokens'),
     dailyCount: integer('daily_count'),
+    intent: varchar('intent', { length: 64 }),
     createdAt: createdAtMs()
   },
   (table) => [

@@ -98,6 +98,48 @@ export interface MoneyRow {
   money: number
 }
 
+/** 某一记账归属组合下的一个支出类型 */
+export interface CostTypeByBelongSlice {
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 支出类型名称 */
+  name: string
+  /** 金额，单位元 */
+  money: number
+}
+
+/** 按归属人 id 拆开的支出分类，供堆叠柱使用 */
+export interface CostTypeByBelong {
+  /** 归属人编号。公共「全部」为空数组 */
+  belongUserIds: string[]
+  /** 归属人显示名 */
+  belongUserName: string
+  /** 该组合下有发生额的支出类型 */
+  slices: CostTypeByBelongSlice[]
+}
+
+/** 打开分类明细弹窗的参数 */
+export interface OpenCategoryRecordsOptions {
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 支出类型名称，用于标题 */
+  categoryName: string
+  /** 标题上的合计金额 */
+  money: number | string
+  /** 区间开始 */
+  beginDate: number | ''
+  /** 区间结束 */
+  endDate: number | ''
+  /** 饼图点击：触及该成员。与 belongExact 互斥 */
+  memberId?: string
+  /** 堆叠柱点击：按精确归属筛选 */
+  belongExact?: boolean
+  /** 精确归属名单。空数组表示公共「全部」 */
+  belongUserIds?: string[]
+  /** 标题里的归属人名。饼图点击不传 */
+  belongName?: string
+}
+
 /** 比例 */
 export interface BelongCondition {
   /** 开始时间（时间戳） */

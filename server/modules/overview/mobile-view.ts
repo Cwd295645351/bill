@@ -11,7 +11,7 @@ import dayjs from 'dayjs'
 import { getBlance } from './query-service'
 import { getSettlement } from './settlement-route'
 import { toCents } from './settlement'
-import { isPublicBelong, splitBelongIds } from '../transaction'
+import { isPublicBelong, sameBelongIds, splitBelongIds } from '../transaction'
 import { fixMoney } from '../../utils/money'
 
 /** 未报销支出：类型为支出，且报销标记为空或 0 */
@@ -217,7 +217,7 @@ export const getMobileOverview = async (
 
 /**
  * 某一分类的原始支出。手机和电脑概览点分类都走这里。金额是记账原金额。
- * @param query 查询参数，memberId 为空表示全部
+ * @param query 查询参数，memberId 为空表示全部；belongExact 为真时按精确归属组合筛
  * @param userId 当前用户
  * @returns 失败文案或明细
  */
@@ -231,7 +231,13 @@ export const getCategoryRecords = async (
   const [rangeErr, range] = parseRange(String(query.beginDate || ''), String(query.endDate || ''))
   if (rangeErr || !range) return [rangeErr, null]
 
-  const memberId = query.memberId ? String(query.memberId) : ''
+  const belongExact = query.belongExact === true
+  const exactIds = Array.isArray(query.belongUserIds) ? query.belongUserIds : []
+  const memberId = belongExact ? '' : query.memberId ? String(query.memberId) : ''
+  if (belongExact) {
+    if (exactIds.some((id) => typeof id !== 'string' || id === '')) return ['归属人列表无效', null]
+    if (new Set(exactIds).size !== exactIds.length) return ['归属人列表无效', null]
+  }
   const [settleErr, settlement] = await getSettlement(
     { billId, beginDate: range.begin, endDate: range.end, cumulativeIncome: false },
     userId
@@ -240,7 +246,11 @@ export const getCategoryRecords = async (
   const memberNames = new Map<string, string>(
     (settlement.members || []).map((member) => [String(member.userId || ''), String(member.name || '')])
   )
-  if (memberId && !memberNames.has(memberId)) return ['归属人不是该账本成员', null]
+  if (belongExact) {
+    if (exactIds.some((id) => !memberNames.has(id))) return ['归属人不是该账本成员', null]
+  } else if (memberId && !memberNames.has(memberId)) {
+    return ['归属人不是该账本成员', null]
+  }
 
   const rows = await db
     .select({
@@ -263,7 +273,10 @@ export const getCategoryRecords = async (
       unreimbursed()
     ))
 
-  const matched = rows.filter((row) => !memberId || touchesMember(row.belongUserId, memberId))
+  const matched = rows.filter((row) => {
+    if (belongExact) return sameBelongIds(splitBelongIds(row.belongUserId), exactIds)
+    return !memberId || touchesMember(row.belongUserId, memberId)
+  })
   matched.sort((left, right) => {
     const byDate = Number(right.date) - Number(left.date)
     if (byDate !== 0) return byDate

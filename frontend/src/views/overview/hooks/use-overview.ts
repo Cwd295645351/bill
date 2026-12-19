@@ -12,10 +12,28 @@ export const useOverview = (options: { colorOptions: string[] }) => {
 
   const perYearCostDatas = ref<any>({ type: [], members: [], datas: [] })
 
-  /** 年度收支趋势柱状图配置（图表仅显示各类支出，不显示收入） */
+  /** 近五年分组柱配置。仅显示各类支出；悬停某一类型列出各年金额，不含占比和合计 */
   const perYearOptions = {
     title: { text: '近五年收支趋势', textStyle: { color: '#1f2430', fontSize: 14, fontWeight: 600 } },
-    tooltip: { trigger: 'item' },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: unknown) => {
+        const items = (Array.isArray(params) ? params : [params]) as {
+          marker?: string
+          seriesName?: string
+          axisValue?: string
+          value?: number | string
+        }[]
+        if (!items.length) return ''
+        const title = items[0].axisValue || ''
+        const lines = items.map((item) => {
+          const value = Number(item.value) || 0
+          return `${item.marker || ''}${item.seriesName || ''}: ${value.toFixed(2)}`
+        })
+        return `${title}<br/>${lines.join('<br/>')}`
+      },
+    },
     legend: { data: [] as string[], textStyle: { color: '#6b7280' } },
     color: [] as string[],
     grid: {

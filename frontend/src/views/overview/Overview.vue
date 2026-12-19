@@ -93,12 +93,15 @@
             </el-table-column>
           </el-table>
         </div>
+        <div class="belong-stack-container">
+          <div class="belong-stack-chart" id="belongStackChart"></div>
+        </div>
         <div class="belong-type-container">
           <div class="belong-type-chart" v-for="i in chartCount" :key="i" :id="'belongTypeChart' + (i - 1)"></div>
         </div>
       </el-scrollbar>
     </div>
-    <el-dialog v-model="dialogVisible" :title="`${currentCategory} - 消费明细 (共 ${currentCategoryTotal} 元)`" width="70%">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="70%">
       <el-table :data="detailList" v-loading="loading" stripe height="500px">
         <el-table-column property="date" label="日期" width="120" sortable></el-table-column>
         <el-table-column property="payerName" label="记账人" width="100"></el-table-column>
@@ -134,8 +137,7 @@ const {
   dialogVisible,
   detailList,
   loading,
-  currentCategory,
-  currentCategoryTotal,
+  dialogTitle,
   chartCount,
 } = useTypeChart({ colorOptions: chartColors })
 /** 金额单独一行，保留两位小数 */
@@ -293,6 +295,20 @@ const getRowStyle = ({ rowIndex }: { rowIndex: number }) => {
           color: var(--ledger-muted);
           font-weight: 600;
         }
+      }
+    }
+    .belong-stack-container {
+      margin-top: 14px;
+      background: var(--ledger-surface);
+      border: 1px solid var(--ledger-line);
+      border-radius: 12px;
+      width: 100%;
+      height: 360px;
+      padding: 12px 14px;
+      box-sizing: border-box;
+      .belong-stack-chart {
+        width: 100%;
+        height: 100%;
       }
     }
     .belong-type-container {

@@ -1,11 +1,18 @@
 import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord } from '../../types/entities'
-import type { BalanceBelongCost, BalanceRangeInput, BalanceRangeResult, FiveYearCostInput, FiveYearCostResult } from './types'
+import type {
+  BalanceBelongCost,
+  BalanceCostTypeByBelong,
+  BalanceRangeInput,
+  BalanceRangeResult,
+  FiveYearCostInput,
+  FiveYearCostResult
+} from './types'
 import { and, asc, eq, gte, lte } from 'drizzle-orm'
 import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions } from '../../database'
 import dayjs from 'dayjs'
 import { buildSettlement } from './settlement'
 import { readBillRole } from '../access'
-import { toBelongResponse } from '../transaction'
+import { loadOrderedMembers, PUBLIC_BELONG_NAME, splitBelongIds, toBelongResponse } from '../transaction'
 
 
 import { batchDeal } from './settlement-route'
@@ -22,6 +29,37 @@ interface RankItem {
   userId?: string | null
 }
 
+interface BelongTypeGroup {
+  belongKey: string
+  belongUserName: string
+  slices: Map<string, { costTypeId: string; name: string; money: number }>
+}
+
+/** 成员序号。已离开账本的 id 排在当前成员之后 */
+const memberOrderIndex = (id: string, memberIndex: Map<string, number>) =>
+  memberIndex.has(id) ? memberIndex.get(id)! : memberIndex.size + 1
+
+/**
+ * 堆叠层顺序：公共全部 → 单人（成员序）→ 多人（人数少的在前，同人数按成员序）
+ */
+const compareBelongKeys = (leftKey: string, rightKey: string, memberIndex: Map<string, number>) => {
+  const leftIds = splitBelongIds(leftKey)
+  const rightIds = splitBelongIds(rightKey)
+  const kind = (ids: string[]) => (ids.length === 0 ? 0 : ids.length === 1 ? 1 : 2)
+  const leftKind = kind(leftIds)
+  const rightKind = kind(rightIds)
+  if (leftKind !== rightKind) return leftKind - rightKind
+  if (leftKind === 1) return memberOrderIndex(leftIds[0], memberIndex) - memberOrderIndex(rightIds[0], memberIndex)
+  if (leftKind === 2) {
+    if (leftIds.length !== rightIds.length) return leftIds.length - rightIds.length
+    for (let i = 0; i < leftIds.length; i++) {
+      const delta = memberOrderIndex(leftIds[i], memberIndex) - memberOrderIndex(rightIds[i], memberIndex)
+      if (delta) return delta
+    }
+  }
+  return 0
+}
+
 // 查询收支和各归属人概况
 export const getBlance = async (
   data: BalanceRangeInput,
@@ -29,29 +67,33 @@ export const getBlance = async (
 ): Promise<[string, null] | [null, BalanceRangeResult]> => {
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
-  const res = await db
-    .select({
-      type: transactions.type,
-      money: transactions.money,
-      belongUserId: transactions.belongUserId,
-      costTypeId: transactions.costTypeId,
-      costTypeName: transactions.costTypeName,
-      belongUserName: transactions.belongUserName,
-      userId: transactions.userId,
-      reimbursement: transactions.reimbursement
-    })
-    .from(transactions)
-    .where(and(
-      eq(transactions.billId, data.billId),
-      gte(transactions.date, data.beginDate),
-      lte(transactions.date, data.endDate),
-      eq(transactions.isDel, false)
-    ))
+  const [res, members] = await Promise.all([
+    db
+      .select({
+        type: transactions.type,
+        money: transactions.money,
+        belongUserId: transactions.belongUserId,
+        costTypeId: transactions.costTypeId,
+        costTypeName: transactions.costTypeName,
+        belongUserName: transactions.belongUserName,
+        userId: transactions.userId,
+        reimbursement: transactions.reimbursement
+      })
+      .from(transactions)
+      .where(and(
+        eq(transactions.billId, data.billId),
+        gte(transactions.date, data.beginDate),
+        lte(transactions.date, data.endDate),
+        eq(transactions.isDel, false)
+      )),
+    loadOrderedMembers(data.billId)
+  ])
   let totalCost = 0,
     totalIncomes = 0,
     investCost = 0,
     belongUserCosts: RankItem[] = [],
     costTypeRank: Record<string, RankItem[]> = {}
+  const belongTypeGroups = new Map<string, BelongTypeGroup>()
   res.forEach((item) => {
     const money = Number(item.money)
     const expense = countsAsExpense(item.type, item.reimbursement)
@@ -98,6 +140,27 @@ export const getBlance = async (
           }
         ]
       }
+      const belongKey = item.belongUserId == null ? '' : String(item.belongUserId)
+      let group = belongTypeGroups.get(belongKey)
+      if (!group) {
+        group = {
+          belongKey,
+          belongUserName: item.belongUserName ? String(item.belongUserName) : PUBLIC_BELONG_NAME,
+          slices: new Map()
+        }
+        belongTypeGroups.set(belongKey, group)
+      }
+      const costTypeId = String(item.costTypeId || '')
+      const slice = group.slices.get(costTypeId)
+      if (slice) {
+        slice.money += money
+      } else {
+        group.slices.set(costTypeId, {
+          costTypeId,
+          name: String(item.costTypeName || ''),
+          money
+        })
+      }
     }
   })
 
@@ -117,6 +180,19 @@ export const getBlance = async (
     })
   })
 
+  const memberIndex = new Map(members.map((item, index) => [item.userId, index]))
+  const costTypeByBelong: BalanceCostTypeByBelong[] = [...belongTypeGroups.values()]
+    .sort((left, right) => compareBelongKeys(left.belongKey, right.belongKey, memberIndex))
+    .map((group) => ({
+      belongUserIds: splitBelongIds(group.belongKey),
+      belongUserName: group.belongUserName || PUBLIC_BELONG_NAME,
+      slices: [...group.slices.values()].map((slice) => ({
+        costTypeId: slice.costTypeId,
+        name: slice.name,
+        money: fixMoney(slice.money)
+      }))
+    }))
+
   // 总消费用已舍入的总支出和总投资相减，与手机概览原先的取值一致
   const roundedTotalCost = fixMoney(totalCost)
   const roundedInvestCost = fixMoney(investCost)
@@ -126,7 +202,8 @@ export const getBlance = async (
     investCost: roundedInvestCost,
     consumptionCost: fixMoney(roundedTotalCost - roundedInvestCost),
     belongUserCosts: belongCosts,
-    costTypeRank
+    costTypeRank,
+    costTypeByBelong
   }
 
   if (res) return [null, result]

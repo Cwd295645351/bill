@@ -2,12 +2,14 @@ import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useBillStore } from '@/store'
 import { storeToRefs } from 'pinia'
 import dayjs from 'dayjs'
-import { formatDate, dayStartTs, dayEndTs } from '@/utils/dateUtil'
+import { dayStartTs, dayEndTs } from '@/utils/dateUtil'
 import * as echarts from 'echarts'
 
-import { getBalance, getCategoryRecords, getSettlement } from '../api'
+import { getBalance, getSettlement } from '../api'
+import { useBelongStack } from './use-belong-stack'
+import { useCategoryRecords } from './use-category-records'
 
-import type { BelongCondition, BelongUser, CategoryRecord, MoneyRow, SettlementResult, SettlementSlice } from '../type'
+import type { BelongCondition, BelongUser, CostTypeByBelong, MoneyRow, SettlementResult, SettlementSlice } from '../type'
 
 /** 一张饼图：全部，或某一名当前成员 */
 interface ChartSlot {
@@ -21,12 +23,23 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
 
   const store = useBillStore()
   const { bill, billId } = storeToRefs(store)
-
   const belongCondition = ref<BelongCondition>({
     startDate: '' as number | '',
     endDate: '' as number | '',
     quantityInputs: {},
     refundMoney: 0,
+  })
+  const { dialogVisible, detailList, loading, currentCategory, currentCategoryTotal, dialogTitle, openCategoryRecords } =
+    useCategoryRecords()
+  const { setCostTypeByBelong } = useBelongStack({
+    colorOptions,
+    onSelect: (payload) => {
+      void openCategoryRecords({
+        ...payload,
+        beginDate: belongCondition.value.startDate,
+        endDate: belongCondition.value.endDate,
+      })
+    },
   })
   /** 已启用的数量型规则，用于动态渲染查询表单 */
   const quantityRules = computed(() => (bill.value?.overviewRules || []).filter((rule) => rule.enabled && rule.ruleType === 'quantity'))
@@ -84,43 +97,16 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
   const chartSlots = ref<ChartSlot[]>([{ key: '全部', name: '全部', userId: '' }])
   const chartCount = computed(() => chartSlots.value.length)
 
-  const dialogVisible = ref(false)
-  const detailList = ref<CategoryRecord[]>([])
-  const loading = ref(false)
-  const currentCategory = ref('')
-  const currentCategoryTotal = ref<number | string>(0)
-
-  /** 点击饼图查看该类记账。与手机概览共用分类明细，金额是记账原金额 */
-  const handleChartClick = async (params: { name?: string; value?: number | string; data?: { costTypeId?: string } }, slot: ChartSlot) => {
-    const costTypeId = String(params.data?.costTypeId || '')
-    currentCategory.value = params.name || ''
-    currentCategoryTotal.value = params.value ?? 0
-    dialogVisible.value = true
-    loading.value = true
-    detailList.value = []
-
-    if (!costTypeId || !belongCondition.value.startDate || !belongCondition.value.endDate) {
-      loading.value = false
-      dialogVisible.value = false
-      return
-    }
-
-    const [err, res] = await getCategoryRecords({
-      params: {
-        billId: billId.value,
-        beginDate: formatDate(belongCondition.value.startDate),
-        endDate: formatDate(belongCondition.value.endDate),
-        costTypeId,
-        ...(slot.userId ? { memberId: slot.userId } : {}),
-      },
+  /** 点击饼图查看该类记账。触及该成员，不按精确归属 */
+  const handleChartClick = (params: { name?: string; value?: number | string; data?: { costTypeId?: string } }, slot: ChartSlot) => {
+    void openCategoryRecords({
+      costTypeId: String(params.data?.costTypeId || ''),
+      categoryName: params.name || '',
+      money: params.value ?? 0,
+      beginDate: belongCondition.value.startDate,
+      endDate: belongCondition.value.endDate,
+      ...(slot.userId ? { memberId: slot.userId } : {}),
     })
-    loading.value = false
-    if (err || !res || res.retCode !== 0) {
-      if (res && res.retCode !== 0) ElMessage.error(res.message || '查询明细失败')
-      dialogVisible.value = false
-      return
-    }
-    detailList.value = res.data?.records || []
   }
 
   /** 用结算结果画饼图 */
@@ -256,6 +242,7 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
     await nextTick()
     initChart()
     setPieData()
+    await setCostTypeByBelong((res.data?.costTypeByBelong || []) as CostTypeByBelong[])
   }
 
   const initData = async () => {
@@ -317,6 +304,7 @@ export const useTypeChart = (options: { colorOptions: string[] }) => {
     loading,
     currentCategory,
     currentCategoryTotal,
+    dialogTitle,
     chartCount,
   }
 }

@@ -72,6 +72,15 @@ router.post('/settlement', async (ctx: HttpContext, next: Next) => {
   }
 })
 
+/** 精确归属查询串。空表示公共「全部」；含空段或重复则无效 */
+const parseExactBelongIds = (raw: string | undefined): string[] | null => {
+  if (raw == null || raw === '') return []
+  const ids = raw.split(',').map((item) => item.trim())
+  if (ids.some((id) => !id)) return null
+  if (new Set(ids).size !== ids.length) return null
+  return ids
+}
+
 // 分类明细。手机和电脑点开某一支出分类时共用，只读
 router.get('/records', async (ctx: HttpContext, next: Next) => {
   const query = ctx.query
@@ -79,17 +88,22 @@ router.get('/records', async (ctx: HttpContext, next: Next) => {
   const beginDate = queryString(query.beginDate)
   const endDate = queryString(query.endDate)
   const costTypeId = queryString(query.costTypeId)
+  const belongExact = queryString(query.belongExact) === 'true'
+  const exactIds = belongExact ? parseExactBelongIds(queryString(query.belongUserIds)) : []
   if (!billId) ctx.body = new ResModel(null, '账本id不能未空', 'error')
   else if (!beginDate) ctx.body = new ResModel(null, '开始时间不能为空', 'error')
   else if (!endDate) ctx.body = new ResModel(null, '结束时间不能为空', 'error')
   else if (!costTypeId) ctx.body = new ResModel(null, '分类不能为空', 'error')
+  else if (belongExact && exactIds == null) ctx.body = new ResModel(null, '归属人列表无效', 'error')
   else {
     const params: CategoryRecordsInput = {
       billId,
       beginDate,
       endDate,
       costTypeId,
-      memberId: queryString(query.memberId)
+      memberId: queryString(query.memberId),
+      belongExact,
+      belongUserIds: belongExact ? exactIds || [] : undefined
     }
     const [err, res] = await getCategoryRecords(params, currentUserId(ctx))
     if (res) ctx.body = new ResModel(res, '查询成功')

@@ -39,6 +39,26 @@ export interface BalanceCostTypeRank {
   money: number
 }
 
+/** 某一记账归属组合下的一个支出类型 */
+export interface BalanceCostTypeByBelongSlice {
+  /** 支出类型编号 */
+  costTypeId: string
+  /** 支出类型名称 */
+  name: string
+  /** 金额，单位元 */
+  money: number
+}
+
+/** 按存储的归属人 id 拆开的支出分类。公共归属的 belongUserIds 为空 */
+export interface BalanceCostTypeByBelong {
+  /** 归属人编号。公共「全部」为空数组 */
+  belongUserIds: string[]
+  /** 归属人显示名 */
+  belongUserName: string
+  /** 该组合下有发生额的支出类型 */
+  slices: BalanceCostTypeByBelongSlice[]
+}
+
 /** 区间收支放进响应 data 的内容 */
 export interface BalanceRangeResult {
   /** 支出合计，单位元 */
@@ -53,6 +73,8 @@ export interface BalanceRangeResult {
   belongUserCosts: BalanceBelongCost[]
   /** 按归属人拆开的支出分类。键是归属人 */
   costTypeRank: Record<string, BalanceCostTypeRank[]>
+  /** 按归属人 id 拆开的支出分类，供电脑端堆叠柱使用 */
+  costTypeByBelong: BalanceCostTypeByBelong[]
 }
 
 /**
@@ -177,8 +199,12 @@ export interface CategoryRecordsInput {
   endDate: string
   /** 支出类型编号 */
   costTypeId: string
-  /** 成员编号。不传表示不限 */
+  /** 成员编号。不传表示不限。belongExact 为真时忽略 */
   memberId?: string
+  /** 为真时按精确归属组合筛选，忽略 memberId */
+  belongExact?: boolean
+  /** 精确归属的成员编号。空数组表示公共「全部」。仅 belongExact 为真时生效 */
+  belongUserIds?: string[]
 }
 
 /** 分类明细里的一条原始支出 */

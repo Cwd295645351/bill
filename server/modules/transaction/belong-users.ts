@@ -110,6 +110,17 @@ const buildBelongWhere = (belongUserIds: string[] | null | undefined): SQL | und
 }
 
 /**
+ * 判断两份归属人 id 名单是否为同一组合。顺序不参与比较。
+ * @param left 左侧名单
+ * @param right 右侧名单
+ */
+const sameBelongIds = (left: string[], right: string[]) => {
+  if (left.length !== right.length) return false
+  const set = new Set(left)
+  return right.every((id) => set.has(id))
+}
+
+/**
  * 接口响应里把 belongUserId 换成 belongUserIds。
  * @param row 带数据库归属人列的普通对象
  * @returns 新对象，不含 belongUserId
@@ -119,4 +130,4 @@ const toBelongResponse = <T extends { belongUserId?: string | null }>(row: T) =>
   return { ...rest, belongUserIds: splitBelongIds(belongUserId) }
 }
 
-export { BELONG_ID_SEPARATOR, BELONG_NAME_SEPARATOR, PUBLIC_BELONG_NAME, OUTDATED_CLIENT_MESSAGE, isPublicBelong, isMultiBelong, splitBelongIds, loadOrderedMembers, resolveBelongUsers, buildBelongWhere, toBelongResponse }
+export { BELONG_ID_SEPARATOR, BELONG_NAME_SEPARATOR, PUBLIC_BELONG_NAME, OUTDATED_CLIENT_MESSAGE, isPublicBelong, isMultiBelong, splitBelongIds, sameBelongIds, loadOrderedMembers, resolveBelongUsers, buildBelongWhere, toBelongResponse }

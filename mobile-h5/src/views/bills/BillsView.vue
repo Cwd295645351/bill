@@ -15,10 +15,13 @@
         <template v-else>
           <van-cell-group inset>
             <template v-for="bill in bills" :key="bill.id">
-              <van-swipe-cell v-if="bill.creator === userId" :right-width="72">
+              <van-swipe-cell v-if="bill.creator === userId" :right-width="144">
                 <van-cell :title="bill.name" is-link @click="openBill(bill)" />
                 <template #right>
-                  <div class="del" @click.stop="onDelete(bill)">删除</div>
+                  <div class="actions">
+                    <div class="edit" @click.stop="openEdit(bill)">改名</div>
+                    <div class="del" @click.stop="onDelete(bill)">删除</div>
+                  </div>
                 </template>
               </van-swipe-cell>
               <van-swipe-cell v-else :right-width="72">
@@ -54,6 +57,23 @@
         />
       </div>
     </van-dialog>
+
+    <van-dialog
+      v-model:show="editVisible"
+      title="修改账本名称"
+      show-cancel-button
+      confirm-button-color="#1f6f5b"
+      :before-close="onEditBeforeClose"
+    >
+      <div class="create-body">
+        <van-field
+          v-model="editName"
+          maxlength="10"
+          placeholder="3-10个字，中文、字母或数字"
+          clearable
+        />
+      </div>
+    </van-dialog>
   </div>
 </template>
 
@@ -61,7 +81,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
-import { createBill, deleteBill, getBillList, quitBill } from '@/api/bill'
+import { createBill, deleteBill, editBill, getBillList, quitBill } from '@/api/bill'
 import { useSessionStore } from '@/stores/session'
 import { useBillContextStore } from '@/stores/bill-context'
 
@@ -79,6 +99,9 @@ const userId = session.userInfo?.userId || ''
 
 const createVisible = ref(false)
 const createName = ref('')
+const editVisible = ref(false)
+const editName = ref('')
+const editingBill = ref<any>(null)
 
 async function load() {
   loading.value = true
@@ -109,6 +132,12 @@ function openCreate() {
   createVisible.value = true
 }
 
+function openEdit(bill: any) {
+  editingBill.value = bill
+  editName.value = bill.name || ''
+  editVisible.value = true
+}
+
 async function onCreateBeforeClose(action: string) {
   if (action !== 'confirm') return true
   const name = createName.value.trim()
@@ -122,6 +151,28 @@ async function onCreateBeforeClose(action: string) {
     return false
   }
   showToast('已创建')
+  await load()
+  return true
+}
+
+async function onEditBeforeClose(action: string) {
+  if (action !== 'confirm') return true
+  const bill = editingBill.value
+  if (!bill) return true
+  const name = editName.value.trim()
+  if (!NAME_REG.test(name)) {
+    showToast('名称需为 3-10 位中文、字母或数字')
+    return false
+  }
+  const ret = await editBill(bill.id, name)
+  if (ret.retCode !== 0) {
+    showToast(ret.message || '改名失败')
+    return false
+  }
+  showToast('已改名')
+  if (billCtx.currentBillId === bill.id) {
+    billCtx.setCurrentBillId(bill.id, name)
+  }
   await load()
   return true
 }
@@ -196,6 +247,11 @@ onMounted(load)
   color: #c2413a;
   font-size: 13px;
 }
+.actions {
+  display: flex;
+  height: 100%;
+}
+.edit,
 .del {
   width: 72px;
   height: 100%;
@@ -203,6 +259,11 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   color: #fff;
+}
+.edit {
+  background: #1f6f5b;
+}
+.del {
   background: #c2413a;
 }
 .footer {

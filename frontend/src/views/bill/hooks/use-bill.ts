@@ -4,7 +4,7 @@ import router from '@/router'
 import { useBillStore } from '@/store'
 import { getUserInfo } from '@/utils/common-info'
 import { billTabPath } from '@/router/helpers'
-import { createBill, getBillList, deleteBill, shareBill, getBillDetail, quitBill } from '../api'
+import { createBill, getBillList, deleteBill, shareBill, quitBill } from '../api'
 import type { UserInfo } from '@/types/user-info'
 import type { Bill } from '../type'
 
@@ -18,9 +18,6 @@ export const useBill = () => {
   const deleteBillDialog = ref(false)
   const shareBillDialog = ref(false)
   const quitBillDialog = ref(false)
-  const membersDialog = ref(false)
-  const members = ref<{ id: string; name: string }[]>([])
-  const membersLoading = ref(false)
   const dialogLoading = ref(false)
   const bills = ref<Bill[]>([])
   const form = ref({ name: '' })
@@ -63,8 +60,15 @@ export const useBill = () => {
   }
 
   const showTypeManager = (item: Bill) => {
+    currentOperateBill.value = item
     currentTypeBill.value = item.id
     typeManagerVisible.value = true
+  }
+
+  /** 账本信息里改名成功后，同步列表上的名称 */
+  const onBillRenamed = (name: string) => {
+    currentOperateBill.value = { ...currentOperateBill.value, name }
+    getList()
   }
 
   const showDeleteDialog = (item: Bill) => {
@@ -97,48 +101,6 @@ export const useBill = () => {
     }
   }
 
-  const showMembersDialog = async (item: Bill) => {
-    currentOperateBill.value = item
-    membersDialog.value = true
-    membersLoading.value = true
-    members.value = []
-    const [err, res] = await getBillDetail({ params: { id: item.id } })
-    membersLoading.value = false
-    if (err) return
-    if (res.retCode === 0) {
-      members.value = (res.data && res.data.users) || []
-    } else {
-      ElMessage.error(res.message || '获取成员失败')
-    }
-  }
-
-  const removeMember = async (member: { id: string; name: string }) => {
-    if (member.id === userInfo.value.userId) {
-      ElMessage.error('不能移除自己')
-      return
-    }
-    if (member.id === currentOperateBill.value.creator) {
-      ElMessage.error('不能移除账本创建者')
-      return
-    }
-    try {
-      await ElMessageBox.confirm(`确定将「${member.name}」移出账本吗？`, '移除成员', { type: 'warning' })
-    } catch {
-      return
-    }
-    const data = { id: currentOperateBill.value.id, userId: member.id }
-    dialogLoading.value = true
-    const [err, res] = await quitBill({ data })
-    dialogLoading.value = false
-    if (err) return
-    if (res.retCode === 0) {
-      ElMessage.success('已移除成员')
-      members.value = members.value.filter((m) => m.id !== member.id)
-    } else {
-      ElMessage.error(res.message || '移除失败')
-    }
-  }
-
   const addBill = async () => {
     $addForm.value.validate(async (valid: boolean) => {
       if (valid) {
@@ -167,6 +129,7 @@ export const useBill = () => {
     if (err) return
     if (res.retCode === 0) {
       ElMessage.success('删除账本成功')
+      typeManagerVisible.value = false
       getList()
     } else {
       ElMessage.error('删除账本失败，' + res.message)
@@ -193,9 +156,6 @@ export const useBill = () => {
     deleteBillDialog,
     shareBillDialog,
     quitBillDialog,
-    membersDialog,
-    members,
-    membersLoading,
     typeManagerVisible,
     currentTypeBill,
     dialogLoading,
@@ -207,11 +167,10 @@ export const useBill = () => {
     showBillDetail,
     showBillDialog,
     showTypeManager,
+    onBillRenamed,
     showDeleteDialog,
     showQuitDialog,
     doQuitBill,
-    showMembersDialog,
-    removeMember,
     addBill,
     delBill,
     createShareBillCode,

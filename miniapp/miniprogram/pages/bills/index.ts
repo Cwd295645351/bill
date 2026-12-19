@@ -1,4 +1,4 @@
-import { createBill, deleteBill, getBillList, quitBill } from '../../apis/index'
+import { createBill, deleteBill, editBill, getBillList, quitBill } from '../../apis/index'
 import { appShareBehavior } from '../../behaviors/app-share'
 import { startLogin, trySilentLogin } from '../../utils/auth'
 import { getManualLogout, getUser, isExpired, setLastBillId } from '../../utils/storage'
@@ -98,6 +98,30 @@ Page({
         const ret = await createBill(name)
         if (ret.retCode === 0) {
           wx.showToast({ title: '已创建' })
+          this.load()
+        }
+      }
+    })
+  },
+
+  onRename(e: WechatMiniprogram.TouchEvent) {
+    const id = e.currentTarget.dataset.id
+    const current = (this.data.bills || []).find((item: any) => String(item.id) === String(id))
+    wx.showModal({
+      title: '修改账本名称',
+      editable: true,
+      placeholderText: '3-10个字，中文、字母或数字',
+      content: current ? current.name : '',
+      success: async (res) => {
+        if (!res.confirm) return
+        const name = (res.content || '').trim()
+        if (!NAME_REG.test(name)) {
+          wx.showModal({ title: '提示', content: '名称需为 3-10 位中文、字母或数字', showCancel: false })
+          return
+        }
+        const ret = await editBill(id, name)
+        if (ret.retCode === 0) {
+          wx.showToast({ title: '已改名' })
           this.load()
         }
       }

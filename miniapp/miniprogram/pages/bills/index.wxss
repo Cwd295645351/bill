@@ -11,6 +11,12 @@
   margin-top: 16rpx;
 }
 
+.actions {
+  display: flex;
+  height: 100%;
+}
+
+.edit,
 .del {
   width: 144rpx;
   height: 100%;
@@ -18,6 +24,13 @@
   align-items: center;
   justify-content: center;
   color: #fff;
+}
+
+.edit {
+  background: #1f6f5b;
+}
+
+.del {
   background: #c2413a;
 }
 

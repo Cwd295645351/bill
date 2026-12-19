@@ -63,6 +63,10 @@ export function createBill(name: string) {
   return request({ url: `${V}/bill`, method: 'POST', data: { name } })
 }
 
+export function editBill(id: string, name: string) {
+  return request({ url: `${V}/bill`, method: 'PUT', data: { id, name } })
+}
+
 export function deleteBill(id: string) {
   return request({ url: `${V}/bill`, method: 'DELETE', data: { id } })
 }

@@ -12,6 +12,10 @@ export function createBill(name: string) {
   return request({ url: '/bill', method: 'POST', data: { name }, silent: true })
 }
 
+export function editBill(id: string, name: string) {
+  return request({ url: '/bill', method: 'PUT', data: { id, name }, silent: true })
+}
+
 export function deleteBill(id: string) {
   return request({ url: '/bill', method: 'DELETE', params: { id }, silent: true })
 }

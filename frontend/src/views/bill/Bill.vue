@@ -12,12 +12,12 @@
       @keydown.space.prevent="showBillDetail(item)"
     >
       <div class="modal">
-        <el-icon class="item" @click.stop="showBillDetail(item)" title="进入"><View /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="createShareBillCode(item)" title="分享"><Share /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="showMembersDialog(item)" title="成员"><User /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="showTypeManager(item)" title="管理类型"><Setting /></el-icon>
-        <el-icon class="item" v-if="item.creator === userInfo.userId" @click.stop="showDeleteDialog(item)" title="删除"><Delete /></el-icon>
-        <el-icon class="item" v-if="item.creator !== userInfo.userId" @click.stop="showQuitDialog(item)" title="退出账本"><SwitchButton /></el-icon>
+        <template v-if="item.creator === userInfo.userId">
+          <el-icon class="item" @click.stop="createShareBillCode(item)" title="分享"><Share /></el-icon>
+          <el-icon class="item" @click.stop="showTypeManager(item)" title="账本信息"><Setting /></el-icon>
+          <el-icon class="item" @click.stop="showDeleteDialog(item)" title="删除"><Delete /></el-icon>
+        </template>
+        <el-icon class="item" v-else @click.stop="showQuitDialog(item)" title="退出账本"><SwitchButton /></el-icon>
       </div>
       <span class="bill-name">{{ item.name }}</span>
     </div>
@@ -44,7 +44,14 @@
         </div>
       </template>
     </el-dialog>
-    <TypeManager v-model:visible="typeManagerVisible" :bill-id="currentTypeBill" />
+    <TypeManager
+      v-model:visible="typeManagerVisible"
+      :bill-id="currentTypeBill"
+      :bill-name="currentOperateBill.name"
+      :creator-id="currentOperateBill.creator"
+      :current-user-id="userInfo.userId"
+      @renamed="onBillRenamed"
+    />
     <el-dialog title="分享码已生成，时长为30分钟" class="delete-bill-dialog" v-model="shareBillDialog">
       <div class="hint hint-break">分享码：{{ shareCode }}</div>
       <template #footer>
@@ -62,37 +69,11 @@
         </div>
       </template>
     </el-dialog>
-    <el-dialog :title="'成员管理 - ' + currentOperateBill.name" class="members-bill-dialog" v-model="membersDialog">
-      <div v-if="membersLoading" class="hint">加载中…</div>
-      <div v-else-if="!members.length" class="hint">暂无成员</div>
-      <div v-else class="member-list">
-        <div class="member-row" v-for="m in members" :key="m.id">
-          <span class="member-name"
-            >{{ m.name }}<span v-if="m.id === currentOperateBill.creator" class="tag">创建者</span
-            ><span v-else-if="m.id === userInfo.userId" class="tag">我</span></span
-          >
-          <el-button
-            v-if="m.id !== currentOperateBill.creator && m.id !== userInfo.userId"
-            size="small"
-            type="danger"
-            plain
-            :loading="dialogLoading"
-            @click="removeMember(m)"
-            >移除</el-button
-          >
-        </div>
-      </div>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button size="small" @click="membersDialog = false">关闭</el-button>
-        </div>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Share, View, Delete, Setting, SwitchButton, User } from '@element-plus/icons-vue'
+import { Share, Setting, SwitchButton, Delete } from '@element-plus/icons-vue'
 import { useBill } from './hooks/use-bill'
 import TypeManager from '../billtype/TypeManager.vue'
 
@@ -102,9 +83,6 @@ const {
   deleteBillDialog,
   shareBillDialog,
   quitBillDialog,
-  membersDialog,
-  members,
-  membersLoading,
   typeManagerVisible,
   currentTypeBill,
   dialogLoading,
@@ -118,9 +96,8 @@ const {
   showDeleteDialog,
   showQuitDialog,
   doQuitBill,
-  showMembersDialog,
-  removeMember,
   showTypeManager,
+  onBillRenamed,
   addBill,
   delBill,
   createShareBillCode,
@@ -195,17 +172,17 @@ const rules = {
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 18px;
       .item {
-        font-size: 18px;
+        font-size: 20px;
+        outline: none;
         &:hover {
           color: #d7e3de;
         }
-        & + .item {
-          margin-left: 12px;
-        }
       }
     }
-    &:hover {
+    &:hover,
+    &:focus-within {
       border-color: #b7d4c8;
       .modal {
         visibility: visible;
@@ -244,27 +221,5 @@ const rules = {
 }
 .delete-bill-dialog {
   width: 380px;
-}
-.members-bill-dialog {
-  width: 420px;
-  .member-list {
-    max-height: 360px;
-    overflow: auto;
-  }
-  .member-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--ledger-line);
-    .member-name {
-      color: var(--ledger-ink);
-      .tag {
-        margin-left: 8px;
-        font-size: 12px;
-        color: var(--ledger-accent);
-      }
-    }
-  }
 }
 </style>

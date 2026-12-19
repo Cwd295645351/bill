@@ -21,9 +21,12 @@
     <scroll-view class="list" scroll-y enhanced show-scrollbar="{{ false }}">
       <van-empty wx:if="{{ !loading && !bills.length }}" description="还没有账本，创建一个或让家人邀请你" />
       <block wx:for="{{ bills }}" wx:key="id">
-        <van-swipe-cell wx:if="{{ item.creator === userId }}" right-width="{{ 72 }}">
+        <van-swipe-cell wx:if="{{ item.creator === userId }}" right-width="{{ 144 }}">
           <van-cell title="{{ item.name }}" is-link data-id="{{ item.id }}" bind:click="onOpen" />
-          <view slot="right" class="del" data-id="{{ item.id }}" catchtap="onDelete">删除</view>
+          <view slot="right" class="actions">
+            <view class="edit" data-id="{{ item.id }}" catchtap="onRename">改名</view>
+            <view class="del" data-id="{{ item.id }}" catchtap="onDelete">删除</view>
+          </view>
         </van-swipe-cell>
         <van-swipe-cell wx:else right-width="{{ 72 }}">
           <van-cell title="{{ item.name }}" is-link data-id="{{ item.id }}" bind:click="onOpen" />

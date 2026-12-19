@@ -1,6 +1,36 @@
 <template>
-  <el-dialog :model-value="visible" title="管理类型" width="800px" @close="handleClose" @update:model-value="emit('update:visible', $event)">
+  <el-dialog :model-value="visible" title="账本信息" width="800px" @close="handleClose" @update:model-value="emit('update:visible', $event)">
+    <el-form ref="$nameForm" :model="nameForm" :rules="nameRules" class="bill-name-form" @submit.prevent>
+      <el-form-item label="账本名称" label-width="88px" prop="name">
+        <div class="bill-name-row">
+          <el-input v-model="nameForm.name" maxlength="10" autocomplete="off" />
+          <el-button type="primary" size="small" :loading="nameSaving" @click="saveBillName">保存</el-button>
+        </div>
+      </el-form-item>
+    </el-form>
     <el-tabs v-model="activeTab">
+      <el-tab-pane label="成员" name="members">
+        <div v-if="!users.length" class="member-empty">暂无成员</div>
+        <div v-else class="type-list">
+          <div class="type-item" v-for="item in users" :key="item.id">
+            <span class="type-name">
+              {{ item.name }}
+              <span v-if="item.id === creatorId" class="rule-meta">创建者</span>
+              <span v-else-if="item.id === currentUserId" class="rule-meta">我</span>
+            </span>
+            <div class="type-actions">
+              <el-button
+                v-if="item.id !== creatorId && item.id !== currentUserId"
+                type="danger"
+                link
+                size="small"
+                :loading="removingId === item.id"
+                @click="removeMember(item)"
+              >移除</el-button>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
       <el-tab-pane label="支出类型" name="costType">
         <div class="type-list">
           <div class="type-item" v-for="item in costTypes" :key="item.id">
@@ -210,16 +240,38 @@ import {
   createOverviewRule, editOverviewRule, toggleOverviewRule, deleteOverviewRule,
   getOverviewRuleYearlyList, saveOverviewRuleYearly, deleteOverviewRuleYearly
 } from './api'
-import { getBillDetail } from '../../views/bill/api'
+import { editBill, getBillDetail, quitBill } from '../../views/bill/api'
 import type { OverviewRule, OverviewRuleType } from '@/types/bill'
 
-const props = withDefaults(defineProps<{ visible: boolean; billId: string }>(), { visible: false, billId: '' })
-const emit = defineEmits<{ 'update:visible': [value: boolean] }>()
+const props = withDefaults(defineProps<{
+  visible: boolean
+  billId: string
+  billName?: string
+  creatorId?: string
+  currentUserId?: string
+}>(), { visible: false, billId: '', billName: '', creatorId: '', currentUserId: '' })
+const emit = defineEmits<{ 'update:visible': [value: boolean]; renamed: [name: string] }>()
 
 const store = useBillStore()
 const { bill } = storeToRefs(store)
 
-const activeTab = ref('costType')
+const activeTab = ref('members')
+const $nameForm = ref()
+const nameForm = ref({ name: '' })
+const nameSaving = ref(false)
+const removingId = ref('')
+const nameRules = {
+  name: [
+    {
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+        if (!value) return callback(new Error('请输入账本名称'))
+        if (/^[\u4E00-\u9FA5A-Za-z0-9_]{3,10}$/.test(value)) callback()
+        else callback(new Error('账本只能包含中文、英文、数字以及下划线，长度在3-10之间'))
+      },
+      trigger: 'blur',
+    },
+  ],
+}
 
 const costTypes = computed(() => (bill.value?.costTypes || []).filter((t: any) => !t.isDel))
 const incomeTypes = computed(() => (bill.value?.incomesTypes || []).filter((t: any) => !t.isDel))
@@ -252,20 +304,66 @@ const refreshBill = async () => {
 /** 打开弹窗时加载账本数据 */
 watch(() => props.visible, (val) => {
   if (val) {
+    nameForm.value.name = props.billName || ''
     refreshBill()
     return
   }
   resetDialogState()
 })
 
-/** 关闭管理弹窗时，重置局部编辑态，避免下次打开残留上次状态 */
+/** 关闭账本信息弹窗时，重置局部编辑态，避免下次打开残留上次状态 */
 const resetDialogState = () => {
-  activeTab.value = 'costType'
+  activeTab.value = 'members'
   editingId.value = null
   editingName.value = ''
   togglingId.value = null
   newCostTypeName.value = ''
   newIncomeTypeName.value = ''
+  nameSaving.value = false
+  removingId.value = ''
+}
+
+/** 保存账本名称。规则与新建账本相同 */
+const saveBillName = async () => {
+  const valid = await $nameForm.value?.validate().catch(() => false)
+  if (!valid) return
+  nameSaving.value = true
+  const [err, res] = await editBill({ data: { id: props.billId, name: nameForm.value.name } })
+  nameSaving.value = false
+  if (err) return
+  if (res.retCode === 0) {
+    ElMessage.success('账本名称已更新')
+    emit('renamed', nameForm.value.name)
+  } else {
+    ElMessage.error('修改账本名称失败，' + res.message)
+  }
+}
+
+/** 将非创建者成员移出账本 */
+const removeMember = async (member: { id: string; name: string }) => {
+  if (member.id === props.currentUserId) {
+    ElMessage.error('不能移除自己')
+    return
+  }
+  if (member.id === props.creatorId) {
+    ElMessage.error('不能移除账本创建者')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(`确定将「${member.name}」移出账本吗？`, '移除成员', { type: 'warning' })
+  } catch {
+    return
+  }
+  removingId.value = member.id
+  const [err, res] = await quitBill({ data: { id: props.billId, userId: member.id } })
+  removingId.value = ''
+  if (err) return
+  if (res.retCode === 0) {
+    ElMessage.success('已移除成员')
+    await refreshBill()
+  } else {
+    ElMessage.error(res.message || '移除失败')
+  }
 }
 
 // ===== 支出类型 =====
@@ -592,6 +690,20 @@ const deleteYearlyItem = async (row: any) => {
 </script>
 
 <style scoped lang="scss">
+.bill-name-form {
+  margin-bottom: 8px;
+}
+.bill-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.member-empty {
+  padding: 16px 12px;
+  color: #909399;
+  font-size: 13px;
+}
 .yearly-config-tip {
   margin-bottom: 16px;
   padding: 8px 12px;

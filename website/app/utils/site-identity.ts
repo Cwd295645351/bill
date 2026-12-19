@@ -18,12 +18,20 @@ export function normalizeSiteUrl(raw: string): string {
   return String(raw || 'http://localhost:3000').replace(/\/$/, '')
 }
 
-/** 把站内路径拼成绝对 URL；首页保留末尾斜杠，其余去掉 */
+const FILE_EXT = /\.[a-z0-9]+$/i
+
+/**
+ * 把站内路径拼成绝对 URL。
+ * HTML 页面与 Nginx 静态目录一致，一律带尾斜杠（/terms/ 才是 200）；
+ * 带扩展名的资源（.xml / .svg 等）不加斜杠。
+ */
 export function toAbsoluteUrl(siteUrl: string, path: string): string {
   const base = normalizeSiteUrl(siteUrl)
   if (!path || path === '/') return `${base}/`
   const withSlash = path.startsWith('/') ? path : `/${path}`
-  return `${base}${withSlash.replace(/\/+$/, '')}`
+  const cleaned = withSlash.replace(/\/+$/, '')
+  if (FILE_EXT.test(cleaned)) return `${base}${cleaned}`
+  return `${base}${cleaned}/`
 }
 
 /** 标题未含品牌名时补上，避免搜索结果只显示文章短标题 */

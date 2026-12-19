@@ -144,9 +144,16 @@ export function collectionPageNode(input: {
   }
 }
 
+/** 去掉尾斜杠，避免 /terms/ 与 /terms 对不上导航标签 */
+function normalizePath(path: string): string {
+  if (!path || path === '/') return '/'
+  return path.replace(/\/+$/, '') || '/'
+}
+
 /** 根据路径生成面包屑；首页不展示 */
 export function breadcrumbsForPath(path: string, pageTitle: string): BreadcrumbItem[] {
-  if (!path || path === '/') return []
+  const normalized = normalizePath(path)
+  if (normalized === '/') return []
   const home: BreadcrumbItem = { label: '首页', to: '/' }
   const labels: Record<string, string> = {
     '/features': '功能',
@@ -156,8 +163,8 @@ export function breadcrumbsForPath(path: string, pageTitle: string): BreadcrumbI
     '/privacy': '隐私政策',
     '/terms': '用户协议',
   }
-  if (path.startsWith('/help/') && path !== '/help') {
+  if (normalized.startsWith('/help/') && normalized !== '/help') {
     return [home, { label: '帮助中心', to: '/help' }, { label: pageTitle }]
   }
-  return [home, { label: labels[path] || pageTitle }]
+  return [home, { label: labels[normalized] || pageTitle }]
 }

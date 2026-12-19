@@ -55,6 +55,15 @@ export default defineNuxtConfig({
     description:
       '记亿由薪是面向个人、情侣、家庭和小团队的联合记账产品。共享账本按归属记账，公共开销按有效收入分摊并给出转账建议。',
     defaultLocale: 'zh-CN',
+    // 与 generate 产物 terms/index.html + Nginx 目录斜杠 301 对齐，避免 GSC「网页会自动重定向」
+    trailingSlash: true,
+  },
+  experimental: {
+    defaults: {
+      nuxtLink: {
+        trailingSlash: 'append',
+      },
+    },
   },
   sitemap: {
     // 错误页与草稿不进站点地图；已发布文章由 Content schema + 预渲染纳入

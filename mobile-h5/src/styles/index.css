@@ -1,4 +1,4 @@
-/* 清账主题：与 Web 端同一套松绿变量，并覆盖 Vant */
+/* 清账主题：保留 --ledger-* / --bill-*，Vant token 改绑 antd-mobile */
 :root {
   --ledger-paper: #f6f5f2;
   --ledger-surface: #fffcf8;
@@ -17,46 +17,20 @@
   --bill-text: var(--ledger-ink);
   --bill-muted: var(--ledger-muted);
 
-  --van-primary-color: #1f6f5b;
-  --van-success-color: #1f7a4d;
-  --van-danger-color: #c2413a;
-  --van-warning-color: #c4893a;
-  --van-text-color: #1f2430;
-  --van-text-color-2: #6b7280;
-  --van-text-color-3: #9aa193;
-  --van-active-color: #f3f7f5;
-  --van-background: #f6f5f2;
-  --van-background-2: #fffcf8;
-  --van-border-color: #eceae4;
-  --van-button-primary-background: #1f6f5b;
-  --van-button-primary-border-color: #1f6f5b;
-  --van-button-radius: 8px;
-  --van-radius-md: 8px;
-  --van-radius-lg: 12px;
-  --van-nav-bar-background: #fffcf8;
-  --van-nav-bar-title-text-color: #1f2430;
-  --van-nav-bar-icon-color: #1f2430;
-  --van-nav-bar-text-color: #1f6f5b;
-  --van-tabbar-background: #fffcf8;
-  --van-tabbar-item-active-color: #1f6f5b;
-  --van-tabbar-item-inactive-color: #9aa193;
-  --van-tabs-bottom-bar-color: #1f6f5b;
-  --van-tabs-default-color: #6b7280;
-  --van-cell-background: #fffcf8;
-  --van-field-label-color: #1f2430;
-  --van-dialog-background: #fffcf8;
-  --van-dialog-confirm-button-text-color: #1f6f5b;
-  --van-popup-background: #fffcf8;
-  --van-switch-on-background: #1f6f5b;
-  --van-tag-primary-color: #1f6f5b;
-  --van-progress-color: #1f6f5b;
-  --van-slider-active-background: #1f6f5b;
-  --van-checkbox-checked-icon-color: #1f6f5b;
-  --van-radio-checked-icon-color: #1f6f5b;
-  --van-calendar-selected-day-background: #1f6f5b;
-  --van-picker-confirm-action-color: #1f6f5b;
-  --van-search-background: #f6f5f2;
-  --van-search-content-background: #fffcf8;
+  --adm-color-primary: #1f6f5b;
+  --adm-color-success: #1f7a4d;
+  --adm-color-danger: #c2413a;
+  --adm-color-warning: #c4893a;
+  --adm-color-text: #1f2430;
+  --adm-color-text-secondary: #6b7280;
+  --adm-color-weak: #9aa193;
+  --adm-color-light: #f3f7f5;
+  --adm-color-border: #eceae4;
+  --adm-color-background: #f6f5f2;
+  --adm-color-box: #fffcf8;
+  --adm-border-radius-s: 8px;
+  --adm-border-radius-m: 8px;
+  --adm-border-radius-l: 12px;
 }
 
 * {
@@ -65,7 +39,7 @@
 
 html,
 body,
-#app {
+#root {
   margin: 0;
   padding: 0;
   min-height: 100%;

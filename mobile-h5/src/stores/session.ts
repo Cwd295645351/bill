@@ -1,5 +1,4 @@
-import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { create } from 'zustand'
 
 export interface SessionUserInfo {
   id?: string
@@ -32,24 +31,42 @@ function readExpiresAt(): number {
   return Number.isFinite(n) ? n : 0
 }
 
-export const useSessionStore = defineStore('session', () => {
-  const userInfo = ref<SessionUserInfo | null>(readStoredUser())
-  const expiresAt = ref<number>(readExpiresAt())
-
-  const accessToken = computed(() => userInfo.value?.accessToken || '')
-  const refreshToken = computed(() => userInfo.value?.refreshToken || '')
-  const isAuthenticated = computed(() => {
-    if (!userInfo.value?.accessToken) return false
-    if (!expiresAt.value) return true
-    return Date.now() < expiresAt.value
-  })
-
-  function setSession(payload: {
+interface SessionState {
+  userInfo: SessionUserInfo | null
+  expiresAt: number
+  accessToken: () => string
+  refreshToken: () => string
+  isAuthenticated: () => boolean
+  setSession: (payload: {
     accessToken: string
     refreshToken: string
     expiresIn: number
     userInfo: Record<string, any>
-  }) {
+  }) => void
+  patchTokens: (payload: {
+    accessToken: string
+    refreshToken: string
+    expiresIn: number
+    userId?: string
+  }) => void
+  patchUserInfo: (partial: Partial<SessionUserInfo>) => SessionUserInfo | null
+  clearSession: () => void
+}
+
+export const useSessionStore = create<SessionState>((set, get) => ({
+  userInfo: readStoredUser(),
+  expiresAt: readExpiresAt(),
+
+  accessToken: () => get().userInfo?.accessToken || '',
+  refreshToken: () => get().userInfo?.refreshToken || '',
+  isAuthenticated: () => {
+    const { userInfo, expiresAt } = get()
+    if (!userInfo?.accessToken) return false
+    if (!expiresAt) return true
+    return Date.now() < expiresAt
+  },
+
+  setSession(payload) {
     const next: SessionUserInfo = {
       ...payload.userInfo,
       accessToken: payload.accessToken,
@@ -59,57 +76,39 @@ export const useSessionStore = defineStore('session', () => {
       nickName: payload.userInfo.nickName || payload.userInfo.username || '',
     }
     const exp = Date.now() + Number(payload.expiresIn || 0) * 1000
-    userInfo.value = next
-    expiresAt.value = exp
+    set({ userInfo: next, expiresAt: exp })
     sessionStorage.setItem(USER_KEY, JSON.stringify(next))
     sessionStorage.setItem(EXPIRES_KEY, String(exp))
-  }
+  },
 
-  function patchTokens(payload: {
-    accessToken: string
-    refreshToken: string
-    expiresIn: number
-    userId?: string
-  }) {
-    if (!userInfo.value) return
+  patchTokens(payload) {
+    const current = get().userInfo
+    if (!current) return
     const next = {
-      ...userInfo.value,
+      ...current,
       accessToken: payload.accessToken,
       refreshToken: payload.refreshToken,
       expiresIn: payload.expiresIn,
-      userId: payload.userId ? String(payload.userId) : userInfo.value.userId,
+      userId: payload.userId ? String(payload.userId) : current.userId,
     }
     const exp = Date.now() + Number(payload.expiresIn || 0) * 1000
-    userInfo.value = next
-    expiresAt.value = exp
+    set({ userInfo: next, expiresAt: exp })
     sessionStorage.setItem(USER_KEY, JSON.stringify(next))
     sessionStorage.setItem(EXPIRES_KEY, String(exp))
-  }
+  },
 
-  function clearSession() {
-    userInfo.value = null
-    expiresAt.value = 0
-    sessionStorage.removeItem(USER_KEY)
-    sessionStorage.removeItem(EXPIRES_KEY)
-  }
-
-  function patchUserInfo(partial: Partial<SessionUserInfo>) {
-    if (!userInfo.value) return null
-    const next = { ...userInfo.value, ...partial }
-    userInfo.value = next
+  patchUserInfo(partial) {
+    const current = get().userInfo
+    if (!current) return null
+    const next = { ...current, ...partial }
+    set({ userInfo: next })
     sessionStorage.setItem(USER_KEY, JSON.stringify(next))
     return next
-  }
+  },
 
-  return {
-    userInfo,
-    expiresAt,
-    accessToken,
-    refreshToken,
-    isAuthenticated,
-    setSession,
-    patchTokens,
-    patchUserInfo,
-    clearSession,
-  }
-})
+  clearSession() {
+    set({ userInfo: null, expiresAt: 0 })
+    sessionStorage.removeItem(USER_KEY)
+    sessionStorage.removeItem(EXPIRES_KEY)
+  },
+}))

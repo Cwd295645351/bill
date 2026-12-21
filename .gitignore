@@ -8,3 +8,7 @@ build/
 miniprogram_npm
 miniapp/.env
 miniapp/miniprogram/config/env.local.ts
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp

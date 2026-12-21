@@ -113,6 +113,6 @@ nginx.exe -s stop
 
 ## 移动端 H5 `/mobile/`
 
-- 构建：`cd mobile-h5 && npm run build`
+- 构建：`cd mobile-h5 && pnpm build`
 - 发布目录：Windows `html/bill/mobile/`；Linux `/var/www/bill/mobile/`
 - Nginx 模板已含 `location /mobile/`

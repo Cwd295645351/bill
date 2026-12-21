@@ -11,14 +11,16 @@
 
 ## 移动端 H5（`/mobile/`）
 
-源码在仓库 `mobile-h5/`。构建产物部署到与 PC 对称的 `mobile/` 目录，对外路径 `/mobile/`。
+源码在仓库 `mobile-h5/`（React + antd-mobile）。构建产物部署到与 PC 对称的 `mobile/` 目录，对外路径 `/mobile/`。
 
-1. 在 `mobile-h5/` 执行 `npm ci`（或 `npm install`）后 `npm run build`
+1. 在 `mobile-h5/` 执行 `pnpm install` 后 `pnpm build`
 2. 把 `mobile-h5/dist/` 全部内容复制到：
    - Windows：`nginx/html/bill/mobile/`
    - Linux：`/var/www/bill/mobile/`
 3. 确认 `deploy/nginx.conf` / `deploy/nginx-linux.conf` 已包含 `location /mobile/`
 4. `nginx -t` 后 reload；访问 `https://<host>/mobile/` 应打开 H5
+
+切流失败时：不要改 Nginx 路径。用 git 恢复切流前的 `mobile-h5/` 后重新 `pnpm build` 并覆盖发布目录，或直接回滚已发布的 `mobile/` 静态资源；用户仍走 `/mobile/`。
 
 
 ## 微信小程序

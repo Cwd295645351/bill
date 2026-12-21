@@ -1,5 +1,4 @@
-import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { create } from 'zustand'
 
 export interface BillMember {
   id: string
@@ -18,36 +17,38 @@ export interface BillDetail {
 
 const LAST_BILL_KEY = 'lastBillId'
 
-export const useBillContextStore = defineStore('bill-context', () => {
-  const currentBillId = ref<string>(sessionStorage.getItem(LAST_BILL_KEY) || '')
-  const currentBillName = ref<string>('')
-  const currentBill = ref<BillDetail | null>(null)
+interface BillContextState {
+  currentBillId: string
+  currentBillName: string
+  currentBill: BillDetail | null
+  setCurrentBill: (bill: BillDetail | null) => void
+  setCurrentBillId: (id: string, name?: string) => void
+  clearBillContext: () => void
+}
 
-  function setCurrentBill(bill: BillDetail | null) {
-    currentBill.value = bill
-    currentBillId.value = bill?.id || ''
-    currentBillName.value = bill?.name || ''
+export const useBillContextStore = create<BillContextState>((set) => ({
+  currentBillId: sessionStorage.getItem(LAST_BILL_KEY) || '',
+  currentBillName: '',
+  currentBill: null,
+
+  setCurrentBill(bill) {
+    set({
+      currentBill: bill,
+      currentBillId: bill?.id || '',
+      currentBillName: bill?.name || '',
+    })
     if (bill?.id) sessionStorage.setItem(LAST_BILL_KEY, bill.id)
-  }
+  },
 
-  function setCurrentBillId(id: string, name?: string) {
-    currentBillId.value = id
-    if (name) currentBillName.value = name
+  setCurrentBillId(id, name) {
+    set((state) => ({
+      currentBillId: id,
+      currentBillName: name || state.currentBillName,
+    }))
     if (id) sessionStorage.setItem(LAST_BILL_KEY, id)
-  }
+  },
 
-  function clearBillContext() {
-    currentBill.value = null
-    currentBillId.value = ''
-    currentBillName.value = ''
-  }
-
-  return {
-    currentBillId,
-    currentBillName,
-    currentBill,
-    setCurrentBill,
-    setCurrentBillId,
-    clearBillContext,
-  }
-})
+  clearBillContext() {
+    set({ currentBill: null, currentBillId: '', currentBillName: '' })
+  },
+}))

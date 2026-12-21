@@ -1,5 +1,4 @@
 import { request } from './http'
-import http from './http'
 
 export type CaptchaChallenge = {
   captchaId: string
@@ -93,8 +92,9 @@ export function changePassword(oldPassword: string, newPassword: string) {
 export async function uploadAvatar(file: File) {
   const form = new FormData()
   form.append('file', file)
-  const res = await http.post('/common/avatar', form, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+  return request({
+    url: '/common/avatar',
+    method: 'POST',
+    data: form,
   })
-  return res.data
 }

@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
+import react from '@vitejs/plugin-react-swc'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -7,7 +7,7 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url))
 const srcDir = path.resolve(rootDir, 'src')
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [react()],
   base: '/mobile/',
   resolve: {
     alias: {

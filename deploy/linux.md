@@ -1,6 +1,6 @@
 # 记账管理系统部署文档
 
-**Vue 3（电脑端）+ Koa 2 + PostgreSQL + Redis**，通过 Nginx 托管静态资源并反向代理 API。微信小程序不经 Nginx 托管。
+**Vue 3（电脑端）+ React（移动端 H5）+ Koa 2 + PostgreSQL + Redis**，通过 Nginx 托管静态资源并反向代理 API。微信小程序不经 Nginx 托管。
 
 适用于 **Ubuntu 22.04 LTS**（腾讯云等）。其他发行版请将 `apt` 换成对应包管理器。
 
@@ -499,6 +499,6 @@ CREATE DATABASE bill ENCODING 'UTF8';
 
 ## 移动端 H5 `/mobile/`
 
-- 构建：`cd mobile-h5 && npm run build`
+- 构建：`cd mobile-h5 && pnpm build`
 - 发布目录：Windows `html/bill/mobile/`；Linux `/var/www/bill/mobile/`
 - Nginx 模板已含 `location /mobile/`

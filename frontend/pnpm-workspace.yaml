@@ -1,7 +1,3 @@
+# pnpm 10.15+ / 11 / 12 在此读取构建脚本策略（不再读 package.json#pnpm 和 .npmrc）。
+# 未出现在下面的依赖若带 install 脚本，pnpm install 会因 ERR_PNPM_IGNORED_BUILDS 失败。
 engineStrict: true
-allowBuilds:
-  '@parcel/watcher': true
-  esbuild: true
-  vue-demi: true
-minimumReleaseAgeExclude:
-  - vite@8.4.3

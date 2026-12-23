@@ -1,18 +1,17 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 3.10.1 → 3.11.0
-Bump rationale: MINOR。原则 II 将移动端 H5 技术栈由 Vue 3 改为 React + antd-mobile；补充同一客户端换栈时的临时对照目录规则（切流后必须回到 mobile-h5/，不得写入长期端表）。
+Version change: 3.13.0 → 3.13.1
+Bump rationale: PATCH。原则 V 删除电脑网页 `env.local.js` / `.env.production` / `VITE_BASEURL` 约定；PC 与 H5 同源请求 `/api/v1`。小程序仍用 `miniapp/.env`。
 
 Principles amended:
-  II. 多端边界不可混用（H5 栈替换 + 临时对照目录）
-  技术栈与模块落点（H5 落点仍为 mobile-h5/src/，允许切流前临时对照）
+  V. 密钥与部署约束（Web 本地联调不再使用 env.local.js）
 
 Added sections: 无
 Removed sections: 无
 
 Templates reviewed for alignment:
-  无需模板措辞变更；规格点名端时须包含「官网 website/」。
+  无需模板措辞变更。
 
 Follow-up TODOs: 无
 -->
@@ -38,17 +37,17 @@ Follow-up TODOs: 无
 
 必须保留现有客户端分工，禁止无故引入平行技术栈或把一端的职责塞进另一端。旧版已关停的 `mobile/` 工程不得恢复；现行手机浏览器入口是独立工程 `mobile-h5/`（React + antd-mobile），部署路径 `/mobile/`。公开品牌官网使用独立工程 `website/`，部署在站点根路径 `/`，不得把登录后记账能力塞进官网，也不得把 SEO 官网页塞进 `frontend/`。
 
-同一客户端更换呈现技术栈时，仍是原有那一端，不是新增平行端。开发期可以用临时目录对照冻结快照；全量对等后必须覆盖回规范目录并删除临时工程。不得把临时目录名写入下表。未齐之前不得把生产 `/mobile/` 切到缺页实现。除紧急线上修复外，对照期间不得再给被替换的旧实现加功能。
+同一客户端更换呈现技术栈时，仍是原有那一端，不是新增平行端。开发期可以用临时目录对照冻结快照；全量对等后必须覆盖回规范目录并删除临时工程。不得把临时目录名写入下表。未齐之前不得把生产 `/pc/` 或 `/mobile/` 切到缺页实现。除紧急线上修复外，对照期间不得再给被替换的旧实现加功能。
 
 | 端 | 目录 | 职责 |
 |----|------|------|
 | 官网 | `website/` | Nuxt（Vue 3），公开品牌站：首页/功能/场景/帮助内容/合规页与 SEO；只做导流，不承载登录后记账 |
-| PC | `frontend/` | Vue 3 + Vite + TypeScript，功能完整（含注册）；生产部署 `/pc/` |
+| PC | `frontend/` | React + Ant Design，功能完整（含注册）；生产部署 `/pc/` |
 | 移动端 H5 | `mobile-h5/` | React + antd-mobile，能力对齐小程序日常记账、当年预算、计划、收支概览查看，以及家庭资产（不含资产组成）；账号密码登录与注册；部署 `/mobile/` |
 | 微信小程序 | `miniapp/` | 原生 + TypeScript + Vant Weapp；记账主路径、当年预算、计划、收支概览查看，以及家庭资产（不含资产组成）；支持注册即绑定与绑定已有账号 |
 | 后端 | `server/` | TypeScript 源码，运行时 Node.js + Koa 2 + PostgreSQL + Redis，公开 API |
 
-- PC 前端按页面模块组织：每个页面自带 `api.ts` / `router.ts`，框架自动收集路由。新增页面必须遵循这一约定。
+- PC 前端按页面模块组织：文件路由对齐现网路径，接口按领域模块封装。新增页面必须遵循这一约定。
 - 小程序页面落在 `miniapp/miniprogram/pages/`（及既有业务分包），用微信开发者工具打开 `miniapp/`，执行「工具 -> 构建 npm」后编译。不要把小程序做成另一套浏览器网页，也不要用小程序去实现 PC 专属能力。
 - 小程序与 H5 当前能力：注册/绑定（或账号登录）、账本查看/进入/加入、记账增改查、**当年预算查看与增删改**、**计划查看与增删改**、**收支概览查看**、**家庭资产管理**（总览、四笔钱、月历、趋势、养老、登记、盘点、成员汇率和年度收支对账）。类型配置、近五年收支趋势、各支出类型的归属构成、资产组成仍以 PC 为准。概览规则只在电脑端配置，手机不提供数量、归属或临时试算。
 - 规格必须写明改官网、PC、mobile-h5、Miniapp、API 中的哪一端；未点名的端默认不改。
@@ -91,7 +90,7 @@ Follow-up TODOs: 无
 密钥不得进入源码或 Git。部署约定以 `deploy/` 为准。
 
 - `AI_API_KEY`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`、`SESSION_SECRET`、`AES_KEY`、`PG_USER`、`PG_PASSWORD` 只放 `server/.env` 或进程环境变量；`server/.env` 已被 Git 忽略。`REDIS_PASSWORD`、`ADMIN_USER_ID`、`CORS_ORIGINS`、`PUBLIC_ORIGIN` 同样只放环境变量。`server/config/db.ts` 只读取这些变量，可以提交。
-- 本地联调：Web 使用 `env.local.js`；小程序体验版/正式版地址写在 `miniapp/.env` 的 `MINIAPP_BASE_URL`，执行 `npm run sync-env` 生成 `env.local.ts`。`.env` 与 `env.local.ts` 均不提交。
+- 电脑网页与移动端 H5 与 API 同源，请求前缀写死 `/api/v1`，不使用 `VITE_BASEURL`、`.env.production` 或 `env.local.js`。开发期由 Vite 把 `/api` 代理到本机后端。小程序体验版/正式版地址写在 `miniapp/.env` 的 `MINIAPP_BASE_URL`，执行 `npm run sync-env` 生成 `env.local.ts`。`.env` 与 `env.local.ts` 均不提交。
 - 小程序 `project.config.json` 的正式 `appid` 可按发布环境修改，但不要把密钥或生产接口地址写入可提交源码。
 - 生产启动与 Nginx 配置遵循 `deploy/README.md`、`deploy/linux.md`、`deploy/windows.md`；小程序发布步骤见 `deploy/README.md`「微信小程序」。
 - 代码标识符使用英文；注释、规格、手册使用简体中文。
@@ -109,7 +108,7 @@ Follow-up TODOs: 无
 
 - 后端按业务领域放在 `server/modules/<领域>`。每个领域的路由与业务同居该目录，对外只通过该目录的 `index.ts`。数据存放 `server/database` 只负责连接、表、启动补表，以及新建账本的默认分类名单。小程序登录/注册绑定走 `server/modules/auth` 的 `/wxLogin`、`/wxBind`、`/wxRegister`。
 - 官网改动落在 `website/`（页面、布局、内容、SEO 配置）；不得写入业务记账逻辑。
-- PC 改动落在 `frontend/src/views/<页面>` 及其 `api.ts`。
+- PC 改动落在 `frontend/src/`。同一客户端换栈时，切流前可用临时目录对照冻结快照；切流后源码必须回到 `frontend/src/`，并删除临时目录。
 - 移动端 H5 改动落在 `mobile-h5/src/`；不得写入已关停的旧 `mobile/`。同一客户端换栈时，切流前可用临时目录对照冻结快照；切流后源码必须回到 `mobile-h5/src/`，并删除临时目录。
 - 小程序改动落在 `miniapp/miniprogram/pages/<页面>`，请求封装放 `miniapp/miniprogram/apis` 与 `utils`。
 - 现有模块：账本（bill）、记账（transaction）、类型与概览规则（catalog，对外前缀仍是 billtype）、概览（overview）、预算（budget）、计划（plan）、资产（asset）、智能解析（ai）、账号与微信绑定（auth）、账本权限（access，无路由）。
@@ -131,4 +130,4 @@ Follow-up TODOs: 无
 - 计划阶段若违反原则，必须在 Constitution Check 中写明理由；无理由则不得进入实现。
 - 复杂度必须被规格中的用户价值证明；禁止「顺便重构」。
 
-**Version**: 3.11.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-21
+**Version**: 3.13.1 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-23

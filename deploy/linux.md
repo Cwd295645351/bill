@@ -1,6 +1,6 @@
 # 记账管理系统部署文档
 
-**Vue 3（电脑端）+ React（移动端 H5）+ Koa 2 + PostgreSQL + Redis**，通过 Nginx 托管静态资源并反向代理 API。微信小程序不经 Nginx 托管。
+**React + Ant Design（电脑端）+ React（移动端 H5）+ Koa 2 + PostgreSQL + Redis**，通过 Nginx 托管静态资源并反向代理 API。微信小程序不经 Nginx 托管。
 
 适用于 **Ubuntu 22.04 LTS**（腾讯云等）。其他发行版请将 `apt` 换成对应包管理器。
 
@@ -59,7 +59,7 @@
 - `https://你的域名/pc/` → `/var/www/bill/pc/`
 - `https://你的域名/api/v1/...` → Nginx 反代到 `127.0.0.1:3000`
 
-生产环境前端与 API **同源**：`frontend/.env.production` 中 `VITE_BASEURL=""`，请求走 `/api`，由 Nginx 转发，无需再让 Koa 提供静态页。
+生产环境前端与 API **同源**：电脑网页请求写死 `/api/v1`，由 Nginx 转发，无需再让 Koa 提供静态页。
 
 运行时依赖：
 
@@ -271,10 +271,10 @@ pnpm install --prefix frontend
 cd frontend && pnpm build   # 产物 frontend/dist
 ```
 
-构建前确认生产配置：
+构建前确认：
 
-- PC：`frontend/.env.production` 保持 `VITE_BASEURL=""`、`VITE_VERSION="v1"`
-- 电脑端 Vite `base` 为 `./`，可挂在 `/pc/` 子路径下
+- Vite 生产 `base` 为 `/pc/`（`frontend/vite.config.ts`），挂在 `/pc/` 子路径下
+- 接口前缀写死 `/api/v1`，由 Nginx 同源转发；电脑网页没有 `.env.production`，也不读取 `VITE_BASEURL`
 
 把 `dist` 推到 `/var/www/bill/pc/`（与 `deploy/nginx-linux.conf` 一致）。目录已在第 7 节建好则跳过：
 

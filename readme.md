@@ -8,9 +8,7 @@
 
 ## 一、项目结构
 
-`frontent` 为前端页面，通过 `vite` + `vue3` + `tpyescript` 编写，每个页面都是独立的模块，包含独有的 `api.js`、 `router.js` 等元素，框架会自动读取每个页面的 `router.js` 文件并加入到路由当中。
-
-接口请求地址从 `public` 文件下的 `env.js` 读取，本地开发需要自行添加 `env.local.js` 文件进行调试
+`frontend` 为电脑网页，通过 `Vite` + `React` + `TypeScript` + `Ant Design` 编写，生产入口 `/pc/`。页面按文件路由组织，领域请求放在 `frontend/src/api/`。
 
 `server` 为后端服务，使用 `koa2` 框架进行开发
 
@@ -86,7 +84,7 @@ cd ~/bill/server && pnpm run prd
    - **Linux**：见 [deploy/linux.md](deploy/linux.md)，配置模板 [deploy/nginx-linux.conf](deploy/nginx-linux.conf)。
    - **Windows**：见 [deploy/windows.md](deploy/windows.md)，配置复制到 `nginx/conf/bill.conf`，静态文件放到 `nginx/html/bill/`。
 
-访问地址：PC 为 `/pc/`，API 为 `/api/v1/...`。生产环境 `VITE_BASEURL` 为空字符串时，浏览器与 Nginx 同源访问 `/api`，无需再经 Koa 提供静态页面。
+访问地址：PC 为 `/pc/`，API 为 `/api/v1/...`。电脑网页接口前缀写死 `/api/v1`，与 Nginx 同源，无需 `.env.production` 或 `VITE_BASEURL`，也无需再经 Koa 提供静态页面。
 
 ## node版本
 

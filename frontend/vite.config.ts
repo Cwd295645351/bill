@@ -1,47 +1,27 @@
 import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
-import path from 'path'
-import AutoImport from 'unplugin-auto-import/vite'
-import Components from 'unplugin-vue-components/vite'
-import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import { tanstackRouter } from '@tanstack/router-plugin/vite'
+import viteReact from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import path from 'node:path'
 
-const pathResolve = (dir: string) => path.resolve(import.meta.dirname, dir)
-
-// https://vitejs.dev/config/
 export default defineConfig(({ command }) => ({
   plugins: [
-    vue(),
-    AutoImport({
-      resolvers: [ElementPlusResolver()],
-    }),
-    Components({
-      resolvers: [ElementPlusResolver()],
-    }),
+    tailwindcss(),
+    tanstackRouter({ target: 'react', autoCodeSplitting: true }),
+    viteReact(),
   ],
-  define: {
-    __VUE_OPTIONS_API__: false,
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      '@': path.resolve(import.meta.dirname, './src'),
+    },
   },
-  esbuild: {
-    // drop: ['console', 'debugger'],
-  },
+  // History 模式：生产挂在 /pc/；本地 dev 用根路径
+  base: command === 'build' ? '/pc/' : '/',
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 1500,
-    rollupOptions: {
-      output: {
-        chunkFileNames: 'js/[name]-[hash].js',
-        entryFileNames: 'js/[name]-[hash].js',
-        assetFileNames: '[ext]/[name]-[hash].[ext]',
-      },
-    },
   },
-  resolve: {
-    alias: {
-      '@': pathResolve('./src'),
-    },
-  },
-  // History 模式：生产挂在 /pc/；本地 dev 用根路径，便于 http://localhost:4000/
-  base: command === 'build' ? '/pc/' : '/',
   server: {
     host: '0.0.0.0',
     port: 4000,
@@ -50,10 +30,10 @@ export default defineConfig(({ command }) => ({
     hmr: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        // 与 H5 一致：保留 /api 前缀。Koa 路由挂在 /api/v1
+        target: 'http://127.0.0.1:3000',
         changeOrigin: true,
         secure: false,
-        rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
   },

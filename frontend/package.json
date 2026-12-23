@@ -1,41 +1,53 @@
 {
-  "name": "bill-vue3",
+  "name": "bill-frontend",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
   "engines": {
     "node": ">=24",
     "pnpm": ">=11"
   },
+  "imports": {
+    "#/*": "./src/*"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc && vite build",
-    "preview": "vite preview"
+    "generate-routes": "tsr generate",
+    "build": "vite build",
+    "preview": "vite preview",
+    "format": "biome format",
+    "lint": "biome lint",
+    "check": "biome check"
   },
   "dependencies": {
-    "@ai-sdk/vue": "^4.0.194",
-    "@element-plus/icons-vue": "^2.3.2",
-    "@types/jsrsasign": "^10.5.15",
-    "@vue/devtools-api": "^8.2.1",
-    "ai": "7.1.4",
-    "axios": "^1.22.0",
+    "@ai-sdk/react": "^4.0.212",
+    "@ant-design/icons": "^6.3.4",
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/react-devtools": "0.10.17",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-router-devtools": "1.167.5",
+    "ai": "^7.1.16",
+    "antd": "^6.7.4",
     "dayjs": "^1.11.23",
-    "echarts": "^5.6.0",
-    "element-plus": "^2.14.9",
+    "echarts": "^6.1.0",
     "jsrsasign": "^10.9.0",
-    "markstream-vue": "^2.0.37",
-    "pinia": "^4.1.0",
-    "sass": "^1.109.0",
-    "unplugin-auto-import": "^21.1.0",
-    "unplugin-vue-components": "^32.1.0",
-    "vue": "^3.5.47",
-    "vue-router": "^5.7.1"
+    "ky": "^2.3.0",
+    "markstream-react": "^2.0.41",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
-    "@types/node": "^24.19.5",
-    "@vitejs/plugin-vue": "^6.1.1",
-    "typescript": "~6.0.2",
-    "vite": "^8.4.3",
-    "vue-tsc": "^3.4.1"
+    "@biomejs/biome": "2.4.5",
+    "@tanstack/devtools-vite": "0.8.8",
+    "@tanstack/router-cli": "^1.132.0",
+    "@tanstack/router-plugin": "1.170.1",
+    "@types/jsrsasign": "^10.5.15",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.0"
   }
 }

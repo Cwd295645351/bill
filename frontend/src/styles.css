@@ -1,0 +1,359 @@
+@import "tailwindcss";
+@import "./assets/iconfont/iconfont.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --ledger-paper: #f6f5f2;
+  --ledger-surface: #fffcf8;
+  --ledger-accent: #1f6f5b;
+  --ledger-accent-soft: #e7f3ef;
+  --ledger-income: #1f7a4d;
+  --ledger-expense: #c2413a;
+  --ledger-ink: #1f2430;
+  --ledger-muted: #6b7280;
+  --ledger-faint: #9aa193;
+  --ledger-line: #eceae4;
+  --ledger-font: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif;
+
+  --background: #f6f5f2;
+  --foreground: #1f2a26;
+  --card: #fffcf8;
+  --card-foreground: #1f2a26;
+  --popover: #fffcf8;
+  --popover-foreground: #1f2a26;
+  --primary: #1f6f5b;
+  --primary-foreground: #ffffff;
+  --secondary: #e7f3ef;
+  --secondary-foreground: #1f6f5b;
+  --muted: #efece6;
+  --muted-foreground: #5c6b66;
+  --accent: #e7f3ef;
+  --accent-foreground: #1f6f5b;
+  --destructive: #c2413a;
+  --border: #e4e0d8;
+  --input: #e4e0d8;
+  --ring: #1f6f5b;
+  --radius: 0.625rem;
+
+  --ant-color-primary: #1f6f5b;
+  --ant-color-info: #1f6f5b;
+  --ant-color-link: #1f6f5b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ledger-paper: var(--ledger-paper);
+  --color-ledger-surface: var(--ledger-surface);
+  --color-ledger-accent: var(--ledger-accent);
+  --color-ledger-accent-soft: var(--ledger-accent-soft);
+  --color-ledger-income: var(--ledger-income);
+  --color-ledger-expense: var(--ledger-expense);
+  --font-sans: var(--ledger-font);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+  font-family: var(--ledger-font);
+}
+
+body {
+  margin: 0;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
+  font-family: var(--ledger-font);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* 表单与默认按钮：对齐 Element Plus 常规文字色 #606266 */
+.ant-btn-default {
+  color: #606266;
+}
+.ant-form-item-label > label {
+  color: #606266;
+}
+.ant-input,
+.ant-input-number-input,
+.ant-select-selection-item,
+.ant-picker-input > input {
+  color: #606266;
+}
+
+/* 顶栏菜单：写在非 @layer 中，避免被 Tailwind / button 继承字号盖掉 */
+.pc-header-nav {
+  display: flex;
+  align-items: center;
+  margin-left: 36px;
+  height: 100%;
+}
+.pc-header-menu {
+  height: 100%;
+  padding: 0 2px;
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--ledger-muted);
+  font-size: 18px;
+  line-height: normal;
+  cursor: pointer;
+}
+.pc-header-menu + .pc-header-menu {
+  margin-left: 28px;
+}
+.pc-header-menu:hover {
+  color: var(--ledger-ink);
+}
+.pc-header-menu.is-active {
+  color: var(--ledger-ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ledger-accent);
+}
+.header-avatar,
+.header-avatar img {
+  cursor: pointer;
+}
+
+.bill-information .ant-popover-inner {
+  width: 240px;
+  padding: 12px;
+  color: var(--ledger-ink);
+  background: var(--ledger-surface);
+}
+.bill-information .name-line {
+  display: flex;
+  align-items: center;
+}
+.bill-information .name-line .avatar {
+  display: flex;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ledger-accent-soft);
+  color: var(--ledger-accent);
+}
+.bill-information .name-line .avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bill-information .nick-name {
+  min-width: 0;
+  flex: 1;
+  margin-left: 10px;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bill-information .num-line {
+  display: flex;
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ledger-line);
+}
+.bill-information .num-line .item {
+  flex: 1;
+  text-align: center;
+}
+.bill-information .num-line .num {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bill-information .num-line .is-expense {
+  color: var(--ledger-expense);
+}
+.bill-information .num-line .is-income {
+  color: var(--ledger-income);
+}
+.bill-information .num-line .label {
+  margin-top: 4px;
+  color: var(--ledger-muted);
+  font-size: 12px;
+}
+.bill-information .update-info,
+.bill-information .logout {
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ledger-ink);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: center;
+  cursor: pointer;
+}
+.bill-information .update-info:hover,
+.bill-information .logout:hover {
+  background: var(--ledger-accent-soft);
+}
+.bill-information .update-info {
+  border-bottom: 1px solid var(--ledger-line);
+  border-radius: 0;
+}
+.bill-information .logout {
+  border-radius: 8px;
+}
+
+a {
+  color: var(--ledger-accent);
+}
+
+.ant-modal-content,
+.ant-modal-header,
+.ant-modal-footer {
+  background: #fffcf8;
+}
+
+.login-fields.ant-form .ant-form-item {
+  margin-bottom: 24px !important;
+}
+.login-fields .ant-form-item-explain-error {
+  min-height: 22px;
+  padding-top: 2px;
+}
+.login-fields .ant-form-item-control-input-content > .ant-input,
+.login-fields .ant-form-item-control-input-content > .ant-input-affix-wrapper {
+  height: 42px;
+}
+.login-fields .ant-input-affix-wrapper .ant-input {
+  height: 100%;
+  min-height: 0;
+}
+.login-fields .login-submit-item {
+  margin-bottom: 0;
+}
+.login-error {
+  margin: 0;
+  color: var(--ledger-expense);
+  font-size: 13px;
+}
+.login-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0 0 18px;
+  color: var(--ledger-muted);
+  font-size: 13px;
+}
+.login-switch button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ledger-accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+.login-submit {
+  width: 100%;
+  height: 40px;
+  font-weight: 600;
+}
+
+.profile-dialog .ant-form-item-row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.profile-dialog .ant-form-item-control {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.profile-dialog .profile-avatar-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+.profile-dialog .profile-avatar-preview {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--ledger-line);
+  border-radius: 50%;
+  background: var(--ledger-accent-soft);
+  cursor: pointer;
+}
+.profile-dialog .profile-avatar-preview,
+.profile-dialog .profile-avatar-preview img {
+  cursor: pointer;
+}
+.profile-dialog .profile-avatar-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profile-dialog .profile-avatar-preview .avatar-fallback {
+  color: var(--ledger-accent);
+  font-size: 32px;
+}
+.profile-dialog .profile-avatar-actions {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.profile-dialog .profile-avatar-hint {
+  width: 100%;
+  color: var(--ledger-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+}
+.profile-dialog .tab-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.profile-dialog .ant-form-item {
+  margin-bottom: 12px;
+}

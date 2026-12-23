@@ -9,6 +9,19 @@
 | [nginx-linux.conf](nginx-linux.conf) | Linux Nginx 模板 |
 | [nginx.conf](nginx.conf) | Windows Nginx 模板 |
 
+## 电脑网页（`/pc/`）
+
+源码在仓库 `frontend/`（React + Ant Design）。构建产物部署到 `pc/` 目录，对外路径 `/pc/`。接口前缀写死 `/api/v1`，构建时不需要 `.env` 或 `.env.production`。会话键仍为 `userInfo`、`expiresAt`、`billId`、`tabValue`，切流后同一标签页未过期即可续登。
+
+1. 在 `frontend/` 执行 `pnpm install` 后 `pnpm build`
+2. 把 `frontend/dist/` 全部内容复制到：
+   - Windows：`nginx/html/bill/pc/`
+   - Linux：`/var/www/bill/pc/`
+3. 确认 Nginx 已包含 `location /pc/`
+4. `nginx -t` 后 reload；访问 `https://<host>/pc/` 应打开电脑网页
+
+切流失败时：不要改 Nginx 路径。用 git 恢复切流前的 `frontend/` 后重新 `pnpm build` 并覆盖发布目录，或直接回滚已发布的 `pc/` 静态资源；用户仍走 `/pc/`。
+
 ## 移动端 H5（`/mobile/`）
 
 源码在仓库 `mobile-h5/`（React + antd-mobile）。构建产物部署到与 PC 对称的 `mobile/` 目录，对外路径 `/mobile/`。
@@ -47,6 +60,6 @@ PC「更好问」使用 UI Message Stream。Nginx 须对该路径关闭 response
 无新数据库脚本。滑块题目写在现有 Redis（TTL 约 2 分钟）。发布含 captcha 的后端后，确认：
 
 1. Redis 可达（与 Session 同一实例即可）。
-2. `GET /api/v1/common/captcha` **无需登录**即可返回题目（JWT 白名单已放行）；若返回「请重新登录」，检查服务端 `unless` 与 PC 端 axios 免刷新名单。
+2. `GET /api/v1/common/captcha` **无需登录**即可返回题目（JWT 白名单已放行）；若返回「请重新登录」，检查服务端 `unless` 与电脑网页免刷新名单。
 3. PC `/pc/` 登录与注册、H5 `/mobile/` 登录、小程序绑定页：点提交后弹窗滑块；已绑定用户静默登录无滑块。
 4. 同步发布三端前端 / 小程序，旧客户端缺 `captchaId`/`captchaX` 时 login/register/wxBind 会被拒绝。

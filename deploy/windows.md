@@ -6,7 +6,7 @@
 
 - PC：`frontend/dist` → Nginx `/pc/`
 - API：Koa（`server`，默认 `127.0.0.1:3000`）→ Nginx `/api/`
-- 生产前端 `VITE_BASEURL=""`，与 Nginx 同源，不要把 `/api` 前缀用 `proxy_pass .../` 剥掉
+- 电脑网页接口前缀写死 `/api/v1`，与 Nginx 同源；构建无需 `.env.production`，也不要读 `VITE_BASEURL`。不要把 `/api` 前缀用 `proxy_pass .../` 剥掉
 - 助手问数 `/api/v1/ai/chat` 为流式响应：须使用模板中的专用 `location`（`proxy_buffering off`，读写超时 ≥60s），否则 PC 端可能长时间无出字
 
 ## 目录结构

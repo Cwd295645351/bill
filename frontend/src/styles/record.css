@@ -1,0 +1,489 @@
+.pc-record {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  padding: 20px;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
+}
+.pc-record.is-income .detail-item .money {
+  color: var(--ledger-income);
+}
+.pc-record .timeline-container {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--ledger-line);
+  border-radius: 12px;
+  background: var(--ledger-surface);
+}
+.pc-record .locate-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--ledger-line);
+  padding: 12px 16px;
+}
+.pc-record .locate-label {
+  flex-shrink: 0;
+  font-size: 16px;
+  color: var(--ledger-muted);
+}
+.pc-record .locate-bar .ant-picker {
+  width: 180px;
+}
+.pc-record .timeline-scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-end;
+  overflow: auto;
+  padding-top: 20px;
+}
+.pc-record .month-group {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.pc-record .month-header {
+  align-self: stretch;
+  z-index: 1;
+  margin: 16px 16px 8px;
+  display: flex;
+  cursor: pointer;
+  user-select: none;
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+  background: var(--ledger-accent-soft);
+  padding: 8px 16px;
+}
+.pc-record .month-header + .day-item {
+  margin-top: 28px;
+}
+.pc-record .month-label {
+  font-size: 16px;
+  font-weight: 650;
+}
+.pc-record .month-summary {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ledger-muted);
+}
+.pc-record .day-item {
+  position: relative;
+  display: block;
+  width: 50%;
+  height: fit-content;
+  padding: 40px 20px 30px;
+  list-style: none;
+}
+.pc-record .decorate {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  height: 100%;
+  width: fit-content;
+}
+.pc-record .decorate .line {
+  position: relative;
+  width: 10px;
+  height: 100%;
+  border-radius: 5px;
+  background: #d7e3de;
+}
+.pc-record .decorate .circle {
+  position: absolute;
+  top: -15px;
+  left: -10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ledger-accent);
+}
+.pc-record .date {
+  position: absolute;
+  top: -12px;
+  left: -160px;
+  width: fit-content;
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pc-record .types {
+  position: absolute;
+  top: -15px;
+  display: flex;
+  align-items: center;
+}
+.pc-record .type-item {
+  width: fit-content;
+  margin-left: 10px;
+  border: 1px solid #d2e2de;
+  border-radius: 8px;
+  background: var(--ledger-accent-soft);
+  padding: 5px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.pc-record .detail {
+  display: flex;
+  height: 70%;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 16px;
+}
+.pc-record .detail-item {
+  width: 500px;
+  max-width: 100%;
+  border: 1px solid var(--ledger-line);
+  border-radius: 12px;
+  background: var(--belong-bg, var(--ledger-surface));
+  padding: 12px;
+}
+.pc-record .detail-item + .detail-item {
+  margin-top: 10px;
+}
+.pc-record .detail-item.gray-background {
+  background: #f3f1ec;
+}
+.pc-record .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.pc-record .top-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+}
+.pc-record .cat-badge {
+  display: flex;
+  height: 36px;
+  width: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-right: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 18px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 16px;
+  font-weight: 400;
+}
+.pc-record .cat-badge .iconfont {
+  font-size: 16px;
+  line-height: 1;
+}
+.pc-record .top-text {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  line-height: 1.35;
+}
+.pc-record .cat-name {
+  color: var(--ledger-muted);
+  white-space: nowrap;
+}
+.pc-record .sep {
+  margin: 0 6px;
+  color: var(--ledger-faint);
+  font-weight: 400;
+}
+.pc-record .belong-user {
+  color: var(--ledger-accent);
+  white-space: nowrap;
+}
+.pc-record .pay-tip {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ledger-muted);
+}
+.pc-record .money {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ledger-expense);
+}
+.pc-record .remark-container {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 16px;
+  color: var(--ledger-muted);
+}
+.pc-record .remark {
+  min-width: 0;
+  flex: 1;
+  word-break: break-all;
+}
+.pc-record .photo-link {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 16px;
+  color: var(--ledger-accent);
+  vertical-align: baseline;
+}
+.pc-record .operate {
+  margin-left: 40px;
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pc-record .day-item.is-reverse {
+  align-self: flex-start;
+}
+.pc-record .day-item.is-reverse .decorate {
+  left: unset;
+  right: -5px;
+}
+.pc-record .day-item.is-reverse .decorate .circle {
+  left: unset;
+  right: -10px;
+}
+.pc-record .day-item.is-reverse .date {
+  left: unset;
+  right: -160px;
+}
+.pc-record .day-item.is-reverse .types {
+  right: 20px;
+}
+.pc-record .day-item.is-reverse .detail {
+  align-items: flex-end;
+}
+.pc-record .tips-label {
+  align-self: center;
+  margin-top: 20px;
+  height: 48px;
+  width: 100%;
+  text-align: center;
+  line-height: 48px;
+  color: var(--ledger-muted);
+  background: var(--ledger-paper);
+}
+.pc-record .header {
+  width: 360px;
+  flex-shrink: 0;
+  margin-left: 16px;
+  overflow: auto;
+  border: 1px solid var(--ledger-line);
+  border-radius: 12px;
+  background: var(--ledger-surface);
+  padding: 14px;
+}
+.pc-record .type-box {
+  display: flex;
+  height: 36px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border: 1px solid var(--ledger-line);
+  border-radius: 8px;
+}
+.pc-record .type-box button {
+  flex: 1;
+  height: 100%;
+  font-size: 14px;
+  line-height: 34px;
+  color: var(--ledger-muted);
+}
+.pc-record .type-box button.active {
+  background: var(--ledger-accent);
+  font-weight: 600;
+  color: #fff;
+}
+:is(.pc-record, .record-form) .side-field {
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+:is(.pc-record, .record-form) .side-field label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ledger-muted);
+}
+:is(.pc-record, .record-form) .side-field .ant-picker {
+  width: 100%;
+}
+:is(.pc-record, .record-form) .side-field > input,
+:is(.pc-record, .record-form) .side-field > select,
+:is(.pc-record, .record-form) .side-field > textarea {
+  height: 42px;
+  width: 100%;
+  border: 1px solid var(--ledger-line);
+  border-radius: 8px;
+  background: var(--ledger-paper);
+  padding: 0 12px;
+  color: var(--ledger-ink);
+}
+:is(.pc-record, .record-form) .side-field textarea {
+  height: auto;
+  min-height: 42px;
+  padding: 8px 12px;
+}
+.pc-record .record-query .ant-form-item,
+.record-form .ant-form-item {
+  margin-bottom: 10px;
+}
+.pc-record .record-query .ant-form-item-label,
+.record-form .ant-form-item-label {
+  padding-bottom: 2px;
+}
+.pc-record .record-query .ant-form-item-label > label,
+.record-form .ant-form-item-label > label {
+  height: auto;
+  font-size: 14px;
+  color: #606266;
+}
+.pc-record .record-query .ant-picker,
+.pc-record .record-query .ant-select,
+.record-form .ant-picker,
+.record-form .ant-select,
+.record-form .ant-input-number,
+.record-form .ant-input-number-affix-wrapper {
+  width: 100%;
+}
+.pc-record .range-row {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+  gap: 8px;
+}
+.pc-record .range-row .ant-select {
+  width: 108px;
+  flex: 0 0 108px;
+}
+.pc-record .range-row .range-money {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pc-record .range-row .range-money .ant-input-number {
+  width: 100%;
+}
+.record-form .reimburse-radios {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: 4px;
+}
+.record-form .reimburse-radios .ant-radio-wrapper {
+  margin-inline-end: 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+:is(.pc-record, .record-form) .side-actions {
+  display: flex;
+  width: 100%;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+:is(.pc-record, .record-form) .side-actions .ant-btn {
+  flex: 1;
+  margin: 0;
+}
+.record-form .dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.record-form .dialog-actions .ant-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 16px;
+}
+:is(.pc-record, .record-form) .radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+:is(.pc-record, .record-form) .radio-row input {
+  height: auto;
+  width: auto;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+:is(.pc-record, .record-form) .edit-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:is(.pc-record, .record-form) .edit-photo {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+:is(.pc-record, .record-form) .edit-photo img {
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+:is(.pc-record, .record-form) .photo-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 0 8px 0 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  cursor: pointer;
+  line-height: 1;
+}
+:is(.pc-record, .record-form) .edit-photo-add {
+  box-sizing: border-box;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #d5ddd6;
+  border-radius: 8px;
+  background: var(--ledger-paper);
+  color: var(--ledger-muted);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+:is(.pc-record, .record-form) .photo-tip {
+  margin-top: 6px;
+  color: var(--ledger-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.batch-parse-dialog .batch-input-area {
+  display: flex;
+  flex-direction: column;
+}
+.batch-parse-dialog .batch-result-table {
+  font-size: 14px;
+}
+.batch-parse-dialog .ant-input-number-input {
+  text-align: left;
+}
+.batch-parse-dialog .image-parse-hint {
+  margin: 0 0 12px;
+  color: #5b6b66;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}

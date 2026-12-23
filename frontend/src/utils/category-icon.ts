@@ -1,13 +1,10 @@
-/** 分类名称 → iconfont class。与 specs/036 contracts/category-icon-map 保持一致。 */
+/** 分类名称 → iconfont class。与现网 category-icon 保持一致。 */
 
 export interface CategoryIconResult {
-  /** 匹配成功时为 icon-* class，否则为空 */
   iconClass: string
-  /** 名称首字，表单无图标时回退 */
   short: string
 }
 
-/** 精确匹配表：种子名 + 扩展名「社保」。不含「其他/兼职」别名 */
 const NAME_TO_ICON: Record<string, string> = {
   餐饮买菜: 'icon-canyinmaicai',
   交通: 'icon-jiaotong',
@@ -35,7 +32,7 @@ const NAME_TO_ICON: Record<string, string> = {
   奖金: 'icon-jiangjin',
   福利: 'icon-fuli',
   其它收入: 'icon-qitashouru',
-  社保: 'icon-shebao'
+  社保: 'icon-shebao',
 }
 
 /** 按类型名称解析图标；匹配前去首尾空白 */

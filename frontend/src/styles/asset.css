@@ -1,0 +1,988 @@
+/* 资产页样式，对齐现网 views/asset。写在 @layer 之外，优先级高于 Tailwind preflight */
+
+/* ---------- 外壳 ---------- */
+.asset-page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ledger-paper);
+  color: var(--ledger-ink);
+  /* 抵消 antd App 容器的 14px 字号与行高 */
+  font-size: 16px;
+  line-height: normal;
+}
+.asset-page h2,
+.asset-page h3 {
+  font-weight: bold;
+}
+.asset-page *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.asset-page *::-webkit-scrollbar-track-piece {
+  background: #fff;
+}
+.asset-page *::-webkit-scrollbar-thumb {
+  background: #eee;
+  border-radius: 3.5px;
+}
+.asset-page .subbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  height: 48px;
+  background: var(--ledger-surface);
+  border-bottom: 1px solid var(--ledger-line);
+}
+.asset-page .members,
+.asset-page .tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.asset-page .tabs button {
+  height: 48px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ledger-muted);
+  font-size: 14px;
+}
+.asset-page .tabs button.active {
+  color: var(--ledger-ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ledger-accent);
+}
+.asset-page .page {
+  flex: 1;
+  min-height: 0;
+  padding: 20px;
+  overflow: auto;
+}
+.asset-page .page.fill {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- 公共 ---------- */
+.asset-page .asset-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--ledger-line);
+  background: var(--ledger-surface);
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--ledger-ink);
+  font-size: 14px;
+}
+.asset-page .asset-btn.active,
+.asset-page .asset-btn.primary {
+  background: var(--ledger-accent);
+  border-color: var(--ledger-accent);
+  color: #fff;
+}
+.asset-page .up {
+  color: var(--ledger-income);
+}
+.asset-page .down {
+  color: var(--ledger-expense);
+}
+.asset-page .flat {
+  color: var(--ledger-muted);
+}
+.asset-page .seg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.asset-page .summary,
+.asset-page .chart-card,
+.asset-page .group,
+.asset-page .ledger-card,
+.asset-page .four-compare,
+.asset-page .card,
+.asset-page .sankey-wrap,
+.asset-page .month-card,
+.asset-page .trend-card,
+.asset-page .retire-card {
+  background: var(--ledger-surface);
+  border: 1px solid var(--ledger-line);
+  border-radius: 12px;
+}
+
+/* 输入类控件：纸色底，对齐现网主题 */
+.asset-page .ant-input-outlined:not([disabled]),
+.asset-page .ant-select-outlined.ant-select:not(.ant-select-disabled),
+.asset-page .ant-picker-outlined.ant-picker,
+.asset-modal .ant-input-outlined:not([disabled]),
+.asset-modal .ant-select-outlined.ant-select:not(.ant-select-disabled),
+.asset-modal .ant-picker-outlined.ant-picker {
+  background: #f6f5f2;
+}
+.asset-page .ant-select-outlined.ant-select:not(.ant-select-disabled):hover,
+.asset-page .ant-picker-outlined.ant-picker:hover,
+.asset-modal .ant-input-outlined:not([disabled]):hover,
+.asset-modal .ant-select-outlined.ant-select:not(.ant-select-disabled):hover,
+.asset-modal .ant-picker-outlined.ant-picker:hover,
+.asset-modal .ant-input-outlined:focus,
+.asset-modal .ant-picker-outlined.ant-picker-focused,
+.asset-page .ant-picker-outlined.ant-picker-focused {
+  background: var(--ledger-surface);
+}
+
+/* ---------- 总览 ---------- */
+.asset-page .overview .top {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  align-items: stretch;
+}
+.asset-page .summary {
+  width: 280px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 18px;
+}
+.asset-page .summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.asset-page .summary h2 {
+  font-size: 22px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.asset-page .exclude-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ledger-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.asset-page .summary .metric {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--ledger-line);
+}
+.asset-page .summary .metric .label {
+  font-size: 16px;
+  color: var(--ledger-ink);
+}
+.asset-page .summary .metric .num {
+  font-size: 26px;
+  font-weight: bold;
+  line-height: 1.3;
+}
+.asset-page .summary .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.asset-page .fx-line {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ledger-faint);
+  line-height: 1.5;
+}
+.asset-page .chart-card {
+  min-width: 0;
+  padding: 14px 16px 10px;
+}
+.asset-page .chart-card h3 {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.asset-page .change-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 500px;
+  min-width: 220px;
+}
+.asset-page .change-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ledger-ink);
+}
+.asset-page .change-head .change-num {
+  margin-left: 8px;
+}
+.asset-page .change-head .split {
+  margin-left: 22px;
+}
+.asset-page .change-sub {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .change-sub .compare-date {
+  width: 150px;
+  margin: 0 6px;
+}
+.asset-page .vchange {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: 1;
+  min-height: 220px;
+  margin-top: 8px;
+}
+.asset-page .vchange-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+.asset-page .vchange-plot {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  border-bottom: 1px solid var(--ledger-line);
+}
+.asset-page .vchange-label {
+  min-height: 18px;
+  margin-bottom: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.asset-page .vchange-label.muted {
+  font-weight: 400;
+  color: var(--ledger-faint);
+}
+.asset-page .vchange-bar {
+  width: 78%;
+  max-width: 92px;
+  background: #d7e3de;
+  border-radius: 2px 2px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ledger-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.asset-page .vchange-name {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ledger-muted);
+}
+.asset-page .pie-col {
+  flex: 1.8 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+}
+.asset-page .pie-col .chart-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: auto;
+}
+.asset-page .pie-link {
+  cursor: pointer;
+}
+.asset-page .pie-col .legend {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .pie-host {
+  flex: 1;
+  min-height: 200px;
+}
+.asset-page .pie-col .pie-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  color: var(--ledger-faint);
+  font-size: 14px;
+}
+
+/* 分组表 */
+.asset-page .groups {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.asset-page .sheet-head,
+.asset-page .group-head,
+.asset-page .member-head,
+.asset-page .asset-row {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 1.15fr 0.7fr 0.9fr 72px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px;
+}
+.asset-page .sheet-head {
+  color: var(--ledger-faint);
+  font-size: 16px;
+}
+.asset-page .group {
+  overflow: hidden;
+}
+.asset-page .group.located {
+  box-shadow: 0 0 0 2px var(--ledger-accent);
+}
+.asset-page .group-head {
+  background: var(--ledger-accent-soft);
+  color: var(--ledger-ink);
+  font-weight: bold;
+  cursor: pointer;
+}
+.asset-page .group-head:hover {
+  filter: brightness(0.96);
+}
+.asset-page .group-head[data-fold='流动资金'] {
+  background: #e7f3ef;
+}
+.asset-page .group-head[data-fold='投资理财'] {
+  background: #f8f1e6;
+}
+.asset-page .group-head[data-fold='固定资产'] {
+  background: #f6f1ea;
+}
+.asset-page .group-head[data-fold='应收款'] {
+  background: #eef2f0;
+}
+.asset-page .group-head[data-fold='负债'] {
+  background: #f8eeec;
+  color: #9b2c22;
+}
+.asset-page .caret {
+  display: inline-block;
+  width: 14px;
+  margin-right: 2px;
+  color: var(--ledger-faint);
+  font-style: normal;
+}
+.asset-page .member-head {
+  background: #f3f7f5;
+  color: var(--ledger-accent);
+  font-weight: 600;
+  border-top: 1px solid var(--ledger-line);
+}
+.asset-page .member-head span:first-child {
+  padding-left: 12px;
+}
+.asset-page .asset-row {
+  border-top: 1px solid var(--ledger-line);
+  cursor: pointer;
+}
+.asset-page .asset-row.cycle-t0 {
+  background: #e7f3ef;
+}
+.asset-page .asset-row.cycle-t1 {
+  background: #e8f5ee;
+}
+.asset-page .asset-row.cycle-longterm {
+  background: #f8f1e6;
+}
+.asset-page .asset-row.cycle-nonwithdrawable {
+  background: #f6f5f2;
+}
+.asset-page .asset-row[class*='cycle-']:hover {
+  filter: brightness(0.98);
+}
+.asset-page .asset-row > span:first-child {
+  padding-left: 28px;
+}
+.asset-page .row-actions {
+  display: flex;
+  gap: 8px;
+}
+.asset-page .fx {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ledger-faint);
+  font-weight: normal;
+  line-height: 1.3;
+}
+.asset-page .row-actions .link {
+  border: none;
+  background: none;
+  color: var(--ledger-accent);
+  cursor: pointer;
+  padding: 0;
+  font-size: 13px;
+}
+.asset-page .row-actions .link.danger {
+  color: var(--ledger-expense);
+}
+.asset-page .row-actions .link:disabled {
+  color: #c4c1b8;
+  cursor: not-allowed;
+}
+
+/* 年度对账 */
+.asset-page .ledger-card {
+  padding: 14px 18px 12px;
+  margin-top: 12px;
+}
+.asset-page .ledger-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.asset-page .ledger-head h3 {
+  font-size: 16px;
+}
+.asset-page .ledger-year {
+  width: 110px;
+}
+.asset-page .ledger-range {
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .ledger-rules {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ledger-muted);
+}
+.asset-page .rule-tag {
+  background: var(--ledger-accent-soft);
+  color: var(--ledger-accent);
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.asset-page .ledger-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.asset-page .ledger-stats > div {
+  background: var(--ledger-paper);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.asset-page .ledger-stats .label {
+  font-size: 16px;
+  color: var(--ledger-faint);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.asset-page .ledger-stats .num {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1.4;
+}
+.asset-page .ledger-stats .sub {
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .ledger-tag {
+  font-size: 12px;
+  padding: 0 6px;
+  border-radius: 3px;
+  line-height: 18px;
+}
+.asset-page .ledger-tag.ok {
+  background: #e7f3ef;
+  color: var(--ledger-income);
+}
+.asset-page .ledger-tag.warn {
+  background: #f8f1e6;
+  color: #c4893a;
+}
+.asset-page .ledger-note {
+  font-size: 12px;
+  color: var(--ledger-faint);
+  margin-top: 10px;
+  line-height: 1.6;
+}
+
+/* ---------- 四笔钱 ---------- */
+.asset-page .four-compare {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 16px 24px;
+  margin-bottom: 12px;
+}
+.asset-page .four-compare h3 {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.asset-page .four-compare .legend {
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .four-compare .pie-empty {
+  color: var(--ledger-faint);
+  font-size: 14px;
+}
+.asset-page .four-compare .pie-body {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 28px;
+  min-height: 0;
+}
+.asset-page .pie-disk {
+  width: 148px;
+  height: 148px;
+  flex: none;
+  border-radius: 50%;
+}
+.asset-page .pie-legend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ledger-muted);
+}
+.asset-page .pie-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+}
+.asset-page .pie-legend b {
+  color: var(--ledger-ink);
+  font-weight: 600;
+}
+.asset-page .cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.asset-page .card {
+  padding: 16px;
+}
+.asset-page .card h3 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.asset-page .card .num {
+  font-size: 28px;
+  font-weight: bold;
+}
+.asset-page .card .meta {
+  margin-top: 6px;
+  color: var(--ledger-faint);
+  font-size: 13px;
+}
+.asset-page .card ul {
+  margin-top: 12px;
+  list-style: none;
+}
+.asset-page .card li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid var(--ledger-line);
+  font-size: 14px;
+}
+.asset-page .card li.member-line,
+.asset-page .card li.asset-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 120px;
+  align-items: center;
+  column-gap: 8px;
+}
+.asset-page .card li.member-line > span:last-child,
+.asset-page .card li.asset-line > span:last-child {
+  text-align: right;
+}
+.asset-page .card li.member-line {
+  margin: 0 -16px;
+  padding: 8px 16px;
+  font-weight: 600;
+  color: var(--ledger-accent);
+  background: #f3f7f5;
+}
+.asset-page .card li.member-line > span:last-child {
+  grid-column: 3;
+}
+.asset-page .card li.asset-line > span:first-child {
+  padding-left: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asset-page .four-pick {
+  width: 100%;
+}
+
+/* ---------- 资产组成 ---------- */
+.asset-page .sankey-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.asset-page .sankey-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.asset-page .sankey {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- 月历 ---------- */
+.asset-page .year-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.asset-page .year-bar > span {
+  font-size: 16px;
+  color: var(--ledger-muted);
+}
+.asset-page .month-panel .month-note {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .month-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.asset-page .month-card {
+  min-width: 0;
+  padding: 14px 16px 12px;
+}
+.asset-page .month-card.wide {
+  grid-column: 1 / -1;
+}
+.asset-page .month-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.asset-page .month-card h3 {
+  font-size: 16px;
+}
+.asset-page .month-card .meta {
+  margin-top: 4px;
+  font-size: 16px;
+  color: var(--ledger-faint);
+  line-height: 1.4;
+}
+.asset-page .month-card .num {
+  font-size: 22px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+.asset-page .month-chart {
+  height: 180px;
+}
+
+/* ---------- 资产趋势 ---------- */
+.asset-page .trend-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.asset-page .trend-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.asset-page .trend-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.asset-page .trend-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.asset-page .trend-panel .seg {
+  margin-bottom: 0;
+}
+.asset-page .seg-label {
+  font-size: 16px;
+  color: var(--ledger-faint);
+}
+.asset-page .trend-custom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--ledger-muted);
+}
+.asset-page .trend-custom label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.asset-page .trend-panel .month-note {
+  margin-bottom: 16px;
+  line-height: 1.8;
+  font-size: 12px;
+  color: var(--ledger-faint);
+}
+.asset-page .trend {
+  flex: 1;
+  min-height: 360px;
+}
+
+/* ---------- 养老计划 ---------- */
+.asset-page .retire-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.asset-page .retire-card {
+  padding: 16px 18px;
+}
+.asset-page .retire-card.wide {
+  grid-column: 1 / -1;
+}
+.asset-page .retire-card h3 {
+  font-size: 16px;
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.asset-page .retire-card.retire-empty {
+  text-align: center;
+  padding: 48px 0;
+  color: var(--ledger-faint);
+}
+.asset-page .retire-empty .asset-btn {
+  margin-top: 12px;
+}
+.asset-page .retire-goal {
+  display: flex;
+  gap: 40px;
+  flex-wrap: wrap;
+}
+.asset-page .retire-goal .label {
+  font-size: 16px;
+  color: var(--ledger-faint);
+}
+.asset-page .retire-goal .num {
+  font-size: 24px;
+  font-weight: bold;
+  line-height: 1.4;
+}
+.asset-page .progress-row {
+  margin-top: 14px;
+}
+.asset-page .progress-row .line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ledger-muted);
+  margin-bottom: 6px;
+}
+.asset-page .progress-row .line b {
+  color: var(--ledger-ink);
+}
+.asset-page .progress {
+  height: 12px;
+  border-radius: 6px;
+  background: #e7e5e0;
+  overflow: hidden;
+}
+.asset-page .progress i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+}
+.asset-page .retire-scheme {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 16px;
+  color: var(--ledger-muted);
+}
+.asset-page .retire-scheme .seg {
+  margin-bottom: 0;
+}
+.asset-page .retire-panel .month-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ledger-faint);
+  line-height: 1.6;
+}
+.asset-page .retire-stat {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+.asset-page .retire-stat > div {
+  background: #f3f7f5;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.asset-page .retire-stat .label {
+  font-size: 16px;
+  color: var(--ledger-faint);
+}
+.asset-page .retire-stat .num {
+  font-size: 20px;
+  font-weight: bold;
+  margin-top: 2px;
+}
+.asset-page .retire-result {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: #e7f3ef;
+  border: 1px solid #d2e2de;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.asset-page .retire-result.bad {
+  background: #f8eeec;
+  border-color: #f0d9d6;
+}
+.asset-page .retire-result .big {
+  font-size: 22px;
+  font-weight: bold;
+}
+.asset-page .retire-chart {
+  margin-top: 12px;
+}
+.asset-page .retire-host {
+  height: 320px;
+}
+
+/* ---------- 弹窗（挂载在 body 上，单独作用域） ---------- */
+.asset-modal .ant-modal-title {
+  color: var(--ledger-ink);
+  font-weight: 650;
+}
+.asset-modal .two,
+.asset-modal .three {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.asset-modal .three {
+  grid-template-columns: repeat(3, 1fr);
+}
+.asset-modal .two.single {
+  grid-template-columns: 1fr;
+}
+.asset-modal .hint {
+  font-size: 12px;
+  color: var(--ledger-faint);
+  margin-top: 4px;
+}
+.asset-modal .hint.error {
+  color: var(--ledger-expense);
+}
+.asset-modal .member-add,
+.asset-modal .member-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.asset-modal .member-add .ant-input,
+.asset-modal .member-row .ant-input,
+.asset-modal .member-row .linked-name {
+  flex: 1;
+}
+.asset-modal .record-table {
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.asset-modal .record-table th,
+.asset-modal .record-table td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ledger-line);
+  text-align: left;
+}
+.asset-modal .record-table th:last-child,
+.asset-modal .record-table .ops {
+  text-align: right;
+}
+.asset-modal .record-table .link {
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--ledger-accent);
+  font-size: 14px;
+  cursor: pointer;
+}
+.asset-modal .record-table .link + .link {
+  margin-left: 12px;
+}
+.asset-modal .record-table .link.danger {
+  color: var(--ledger-expense);
+}
+.asset-modal .record-table .link:disabled {
+  color: #c4c1b8;
+  cursor: not-allowed;
+}
+.asset-modal .pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: var(--ledger-muted);
+}

@@ -1,0 +1,209 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { Button, DatePicker, Form, Switch } from 'antd'
+import dayjs from 'dayjs'
+import { useEffect, useState } from 'react'
+import { getBalance, getSettlement } from '@/api/overview'
+import { BelongStackChart } from '@/components/charts/BelongStackChart'
+import { CategoryRecordsModal, type CategoryRecordsPayload } from '@/components/charts/CategoryRecordsModal'
+import { FiveYearChart } from '@/components/charts/FiveYearChart'
+import { TypePieChart } from '@/components/charts/TypePieChart'
+import { dayEndTs, dayStartTs, pickerString } from '@/utils/date'
+import { toast } from '@/utils/toast'
+import '@/styles/pc-pages.css'
+
+export const Route = createFileRoute('/layout/bill/$billId/overview')({
+  component: OverviewPage,
+})
+
+function moneyText(value: number | undefined) {
+  return Number(value || 0).toFixed(2)
+}
+
+function OverviewPage() {
+  const { billId } = Route.useParams()
+  const [start, setStart] = useState(dayjs().startOf('year').format('YYYY-MM-DD'))
+  const [end, setEnd] = useState(dayjs().format('YYYY-MM-DD'))
+  const [byIncome, setByIncome] = useState(false)
+  const [noteDirty, setNoteDirty] = useState(true)
+  const [serverNote, setServerNote] = useState('')
+  const [balance, setBalance] = useState<any>(null)
+  const [settle, setSettle] = useState<any>(null)
+  const [detail, setDetail] = useState<CategoryRecordsPayload | null>(null)
+  const crossYear = dayjs(start).year() !== dayjs(end).year()
+  const serverDiffer = settle && (settle.incomeBeginDate !== settle.expenseBeginDate || settle.incomeEndDate !== settle.expenseEndDate)
+  const incomeLabel = serverDiffer ? '总收入（分账区间）' : '总收入'
+  const incomeRows = ((settle?.members || []) as { userId: string; name: string; income: number }[])
+    .filter((item) => Number(item.income) > 0)
+
+  const localNote = (() => {
+    if (!byIncome || crossYear) return ''
+    const incomeStart = dayjs(start).startOf('year')
+    const same = dayjs(start).startOf('day').valueOf() === incomeStart.valueOf()
+    const text = `收入区间：${incomeStart.format('YYYY-MM-DD')} 至 ${dayjs(end).format('YYYY-MM-DD')}`
+    return same ? `${text}，与支出区间相同` : text
+  })()
+  const incomeNote = !byIncome || crossYear ? '' : (noteDirty || !serverNote ? localNote : serverNote)
+
+  useEffect(() => {
+    setByIncome(false)
+    setNoteDirty(true)
+    setServerNote('')
+    setStart(dayjs().startOf('year').format('YYYY-MM-DD'))
+    setEnd(dayjs().format('YYYY-MM-DD'))
+    void query(dayjs().startOf('year').format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD'), false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billId])
+
+  async function query(startDate = start, endDate = end, cumulative = byIncome) {
+    const isCross = dayjs(startDate).year() !== dayjs(endDate).year()
+    if (cumulative && isCross) {
+      toast.warning('跨年时按支出区间自身的收入分账')
+      setByIncome(false)
+      cumulative = false
+    }
+    const expenseBegin = dayStartTs(startDate)
+    const expenseEnd = dayEndTs(endDate)
+    const useCumulative = cumulative && !isCross
+    const incomeBegin = useCumulative ? dayjs(expenseBegin).startOf('year').valueOf() : expenseBegin
+    const rangesDiffer = useCumulative && incomeBegin !== expenseBegin
+    const params = { billId, beginDate: expenseBegin, endDate: expenseEnd }
+    const [bal, incomeBal, set] = await Promise.all([
+      getBalance(params),
+      rangesDiffer ? getBalance({ billId, beginDate: incomeBegin, endDate: expenseEnd }) : Promise.resolve(null),
+      getSettlement(useCumulative ? { ...params, cumulativeIncome: true } : params),
+    ])
+    if (bal.retCode !== 0) {
+      toast.error(bal.message ? `查询概览失败，${bal.message}` : '查询概览失败')
+      return
+    }
+    if (incomeBal && incomeBal.retCode !== 0) {
+      toast.error(incomeBal.message ? `查询概览失败，${incomeBal.message}` : '查询概览失败')
+      return
+    }
+    if (set.retCode !== 0) {
+      toast.error(set.message ? `查询概览失败，${set.message}` : '查询概览失败')
+      return
+    }
+    const nextBalance = { ...(bal.data as any) }
+    if (incomeBal?.data) nextBalance.totalIncomes = (incomeBal.data as any).totalIncomes
+    const result = set.data as any
+    setBalance(nextBalance)
+    setSettle(result)
+    const same = result.incomeBeginDate === result.expenseBeginDate && result.incomeEndDate === result.expenseEndDate
+    const begin = dayjs(result.incomeBeginDate).format('YYYY-MM-DD')
+    const finish = dayjs(result.incomeEndDate).format('YYYY-MM-DD')
+    const text = `收入区间：${begin} 至 ${finish}`
+    setServerNote(same ? `${text}，与支出区间相同` : text)
+    setNoteDirty(false)
+  }
+
+  function openDetail(payload: Omit<CategoryRecordsPayload, 'beginDate' | 'endDate'>) {
+    setDetail({ ...payload, beginDate: start, endDate: end })
+  }
+
+  return (
+    <div className="pc-overview">
+      <aside className="side">
+        <div className="title">收支概览</div>
+        <div className="metrics">
+          <div className="metric">
+            <div className="metric-label">总支出</div>
+            <div className="metric-value color-red">{moneyText(balance?.totalCost)}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">总投资</div>
+            <div className="metric-value color-red">{moneyText(balance?.investCost)}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">总消费</div>
+            <div className="metric-value color-red">{moneyText(balance?.consumptionCost)}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">{incomeLabel}</div>
+            <div className="metric-value color-green">{moneyText(balance?.totalIncomes)}</div>
+          </div>
+        </div>
+        <div className="income-rows">
+          {incomeRows.map((item) => (
+            <div className="metric" key={item.userId}>
+              <div className="metric-label">{item.name}收入</div>
+              <div className="metric-value color-green">{moneyText(item.income)}</div>
+            </div>
+          ))}
+        </div>
+        <div className="query-box">
+          <Form layout="vertical" size="small">
+            <Form.Item label="开始时间" required>
+              <DatePicker
+                value={start ? dayjs(start) : null}
+                onChange={(_, s) => {
+                  const next = pickerString(s)
+                  setStart(next)
+                  setNoteDirty(true)
+                  if (dayjs(next).year() !== dayjs(end).year() && byIncome) {
+                    setByIncome(false)
+                    toast.warning('跨年时按支出区间自身的收入分账')
+                  }
+                }}
+                placeholder="开始时间"
+                allowClear={false}
+                getPopupContainer={() => document.body}
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+            <Form.Item label="结束时间" required>
+              <DatePicker
+                value={end ? dayjs(end) : null}
+                onChange={(_, s) => {
+                  const next = pickerString(s)
+                  setEnd(next)
+                  setNoteDirty(true)
+                  if (dayjs(start).year() !== dayjs(next).year() && byIncome) {
+                    setByIncome(false)
+                    toast.warning('跨年时按支出区间自身的收入分账')
+                  }
+                }}
+                placeholder="结束时间"
+                allowClear={false}
+                getPopupContainer={() => document.body}
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+            <Form.Item>
+              <div className="cumulative">
+                <span>按累计收入分</span>
+                <Switch
+                  checked={byIncome}
+                  disabled={crossYear}
+                  onChange={(v) => {
+                    if (crossYear) {
+                      toast.warning('跨年时按支出区间自身的收入分账')
+                      return
+                    }
+                    setByIncome(v)
+                    setNoteDirty(true)
+                  }}
+                />
+              </div>
+              {incomeNote ? <div className="income-note">{incomeNote}</div> : null}
+            </Form.Item>
+            <Form.Item className="query-action">
+              <Button type="primary" onClick={() => void query()}>查询</Button>
+            </Form.Item>
+          </Form>
+          <div className="settlement-lines">
+            {(settle?.lines || []).map((line: string, index: number) => (
+              <div className="settlement-line" key={index}>{line}</div>
+            ))}
+          </div>
+        </div>
+      </aside>
+      <main className="charts">
+        <FiveYearChart billId={billId} />
+        <BelongStackChart rows={balance?.costTypeByBelong || []} onSelect={openDetail} />
+        <TypePieChart pies={settle?.pies} onSelect={openDetail} />
+      </main>
+      <CategoryRecordsModal billId={billId} payload={detail} onClose={() => setDetail(null)} />
+    </div>
+  )
+}

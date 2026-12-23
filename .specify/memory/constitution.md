@@ -1,11 +1,11 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 3.13.0 → 3.13.1
-Bump rationale: PATCH。原则 V 删除电脑网页 `env.local.js` / `.env.production` / `VITE_BASEURL` 约定；PC 与 H5 同源请求 `/api/v1`。小程序仍用 `miniapp/.env`。
+Version change: 3.13.1 → 3.14.0
+Bump rationale: MINOR。原则 II 将官网呈现栈由 Nuxt（Vue 3）改为 Next.js（React）；补齐官网换栈的临时对照目录、冻结与切流门禁，与 PC / H5 对称。
 
 Principles amended:
-  V. 密钥与部署约束（Web 本地联调不再使用 env.local.js）
+  II. 多端边界不可混用（官网 = Next.js；未齐不得切站点根路径 `/`）
 
 Added sections: 无
 Removed sections: 无
@@ -13,7 +13,7 @@ Removed sections: 无
 Templates reviewed for alignment:
   无需模板措辞变更。
 
-Follow-up TODOs: 无
+Follow-up TODOs: 切流完成后更新 website/README 与 deploy Nginx 注释中的构建产物路径。
 -->
 
 # 记亿由薪 Constitution
@@ -37,11 +37,11 @@ Follow-up TODOs: 无
 
 必须保留现有客户端分工，禁止无故引入平行技术栈或把一端的职责塞进另一端。旧版已关停的 `mobile/` 工程不得恢复；现行手机浏览器入口是独立工程 `mobile-h5/`（React + antd-mobile），部署路径 `/mobile/`。公开品牌官网使用独立工程 `website/`，部署在站点根路径 `/`，不得把登录后记账能力塞进官网，也不得把 SEO 官网页塞进 `frontend/`。
 
-同一客户端更换呈现技术栈时，仍是原有那一端，不是新增平行端。开发期可以用临时目录对照冻结快照；全量对等后必须覆盖回规范目录并删除临时工程。不得把临时目录名写入下表。未齐之前不得把生产 `/pc/` 或 `/mobile/` 切到缺页实现。除紧急线上修复外，对照期间不得再给被替换的旧实现加功能。
+同一客户端更换呈现技术栈时，仍是原有那一端，不是新增平行端。开发期可以用临时目录对照冻结快照；全量对等后必须覆盖回规范目录并删除临时工程。不得把临时目录名写入下表。未齐之前不得把生产站点根路径 `/`、`/pc/` 或 `/mobile/` 切到缺页实现。除紧急线上修复外，对照期间不得再给被替换的旧实现加功能。
 
 | 端 | 目录 | 职责 |
 |----|------|------|
-| 官网 | `website/` | Nuxt（Vue 3），公开品牌站：首页/功能/场景/帮助内容/合规页与 SEO；只做导流，不承载登录后记账 |
+| 官网 | `website/` | Next.js（React），公开品牌站：首页/功能/场景/帮助内容/合规页与 SEO；只做导流，不承载登录后记账。生产以静态公开页挂站点根路径 `/` |
 | PC | `frontend/` | React + Ant Design，功能完整（含注册）；生产部署 `/pc/` |
 | 移动端 H5 | `mobile-h5/` | React + antd-mobile，能力对齐小程序日常记账、当年预算、计划、收支概览查看，以及家庭资产（不含资产组成）；账号密码登录与注册；部署 `/mobile/` |
 | 微信小程序 | `miniapp/` | 原生 + TypeScript + Vant Weapp；记账主路径、当年预算、计划、收支概览查看，以及家庭资产（不含资产组成）；支持注册即绑定与绑定已有账号 |
@@ -107,7 +107,7 @@ Follow-up TODOs: 无
 规划（`/speckit-plan`）必须复用现有分层，而不是另起炉灶。
 
 - 后端按业务领域放在 `server/modules/<领域>`。每个领域的路由与业务同居该目录，对外只通过该目录的 `index.ts`。数据存放 `server/database` 只负责连接、表、启动补表，以及新建账本的默认分类名单。小程序登录/注册绑定走 `server/modules/auth` 的 `/wxLogin`、`/wxBind`、`/wxRegister`。
-- 官网改动落在 `website/`（页面、布局、内容、SEO 配置）；不得写入业务记账逻辑。
+- 官网改动落在 `website/`（页面、布局、内容、SEO 配置）；不得写入业务记账逻辑。同一客户端换栈时，切流前可用临时目录对照冻结快照；切流后源码必须回到 `website/`，并删除临时目录。
 - PC 改动落在 `frontend/src/`。同一客户端换栈时，切流前可用临时目录对照冻结快照；切流后源码必须回到 `frontend/src/`，并删除临时目录。
 - 移动端 H5 改动落在 `mobile-h5/src/`；不得写入已关停的旧 `mobile/`。同一客户端换栈时，切流前可用临时目录对照冻结快照；切流后源码必须回到 `mobile-h5/src/`，并删除临时目录。
 - 小程序改动落在 `miniapp/miniprogram/pages/<页面>`，请求封装放 `miniapp/miniprogram/apis` 与 `utils`。
@@ -130,4 +130,4 @@ Follow-up TODOs: 无
 - 计划阶段若违反原则，必须在 Constitution Check 中写明理由；无理由则不得进入实现。
 - 复杂度必须被规格中的用户价值证明；禁止「顺便重构」。
 
-**Version**: 3.13.1 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-23
+**Version**: 3.14.0 | **Ratified**: 2026-09-15 | **Last Amended**: 2026-12-23

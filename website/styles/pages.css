@@ -1,0 +1,179 @@
+/* 固定页与文章页版式 */
+
+.anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.anchors a {
+  color: var(--color-ink);
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.steps li {
+  padding: var(--space-4) var(--space-5);
+}
+
+.steps strong {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+}
+
+.steps span {
+  color: var(--color-muted);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.feature {
+  padding: var(--space-6);
+  scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+
+.feature h2 {
+  font-size: var(--text-xl);
+}
+
+.points {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: var(--color-muted);
+}
+
+.points li + li {
+  margin-top: var(--space-2);
+}
+
+.feature__links {
+  margin-top: var(--space-4);
+  margin-bottom: 0;
+  font-size: var(--text-sm);
+}
+
+#clients,
+#start-title {
+  scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-top: var(--space-5);
+}
+
+.matrix {
+  width: 100%;
+  min-width: 40rem;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.matrix th,
+.matrix td {
+  padding: 0.85rem 1rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.matrix thead th {
+  color: var(--color-ink);
+  font-weight: 600;
+  background: var(--color-accent-soft);
+}
+
+.matrix tbody th {
+  color: var(--color-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.matrix td {
+  color: var(--color-muted);
+}
+
+@media (min-width: 700px) {
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.scenario-card {
+  padding: var(--space-5);
+}
+
+.scenario-card h2 {
+  font-size: var(--text-xl);
+}
+
+.scenario-card ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: var(--color-muted);
+}
+
+.scenario-card li + li {
+  margin-top: var(--space-2);
+}
+
+.scenario-card__more {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+}
+
+.links {
+  margin-top: var(--space-6);
+}
+
+.cta-row {
+  margin-top: var(--space-5);
+}
+
+.help-list {
+  margin-top: var(--space-6);
+}
+
+.article-head {
+  margin-bottom: var(--space-6);
+}
+
+.article-meta {
+  font-size: var(--text-sm);
+  color: var(--color-faint);
+}
+
+.article-body {
+  margin-bottom: var(--space-7);
+}
+
+.article-cta {
+  padding: var(--space-5);
+  margin-top: var(--space-6);
+}
+
+.article-cta h2 {
+  font-size: var(--text-lg);
+}
+
+.article-back {
+  margin-top: var(--space-6);
+}

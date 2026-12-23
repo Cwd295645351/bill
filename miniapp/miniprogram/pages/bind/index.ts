@@ -30,7 +30,6 @@ Page({
   },
 
   redirect: '',
-  publicKey: '',
 
   onLoad(query: Record<string, string>) {
     this.redirect = query.redirect ? decodeURIComponent(query.redirect) : ''
@@ -51,8 +50,6 @@ Page({
         showTip('微信登录失败，请检查网络与小程序配置')
       }
     }
-    const cfg = await getLoginConfig()
-    if (cfg.retCode === 0 && cfg.data) this.publicKey = cfg.data.publicKey
   },
 
   onUsername(e: WechatMiniprogram.CustomEvent) {
@@ -143,10 +140,6 @@ Page({
         return
       }
     }
-    if (!this.publicKey) {
-      showTip('登录公钥获取失败')
-      return
-    }
     const ticket = getBindTicket()
     if (!ticket) {
       showTip('绑定凭证已失效，请重新进入')
@@ -172,9 +165,16 @@ Page({
       return
     }
     this.setData({ submitting: true })
+    const cfg = await getLoginConfig()
+    const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
+    if (!key) {
+      this.setData({ submitting: false })
+      showTip('无法获取登录配置')
+      return
+    }
     let cipher = ''
     try {
-      cipher = await encryptPassword(this.publicKey, password)
+      cipher = await encryptPassword(key, password)
     } catch (err) {
       this.setData({ submitting: false })
       showTip('密码加密失败')
@@ -216,9 +216,16 @@ Page({
       return
     }
     this.setData({ submitting: true })
+    const cfg = await getLoginConfig()
+    const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
+    if (!key) {
+      this.setData({ submitting: false })
+      showTip('无法获取登录配置')
+      return
+    }
     let cipher = ''
     try {
-      cipher = await encryptPassword(this.publicKey, password)
+      cipher = await encryptPassword(key, password)
     } catch (err) {
       this.setData({ submitting: false })
       showTip('密码加密失败')

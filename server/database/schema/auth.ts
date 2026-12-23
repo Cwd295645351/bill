@@ -1,4 +1,4 @@
-import { char, text, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
+import { bigint, char, text, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 import { createdAtMs, flag, money } from './columns'
 import { defineTable } from './define-table'
 
@@ -43,6 +43,9 @@ export const encryptions = defineTable(
   {
     id: char('id', { length: 36 }).primaryKey(),
     privateKey: text('private_key').notNull(),
-    publicKey: text('public_key').notNull()
+    publicKey: text('public_key').notNull(),
+    rotatedAt: bigint('rotated_at', { mode: 'number' }).notNull(),
+    previousPrivateKey: text('previous_private_key'),
+    previousUntil: bigint('previous_until', { mode: 'number' })
   }
 )

@@ -78,9 +78,13 @@ export function AppHeader() {
     void navigate({ to: billTabPath(billId, tab) })
   }
 
-  function onLogout() {
+  async function onLogout() {
     const redirect = currentPathForRedirect()
-    void logout()
+    try {
+      await logout()
+    } catch {
+      /* 接口失败仍清本地会话 */
+    }
     queryClient.clear()
     clearSession()
     navigateToLogin(redirect)

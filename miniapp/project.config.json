@@ -5,10 +5,6 @@
       {
         "value": ".map",
         "type": "suffix"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/jsrsasign"
       }
     ],
     "include": []

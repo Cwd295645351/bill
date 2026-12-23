@@ -49,6 +49,12 @@ export interface EncryptionRecord {
   privateKey: string
   /** 公钥。下发给登录页加密口令 */
   publicKey: string
+  /** 当前钥生效毫秒时间戳 */
+  rotatedAt: number
+  /** 刚换下来的上一把私钥，可空 */
+  previousPrivateKey: string | null
+  /** 上一把失效毫秒时间戳，可空 */
+  previousUntil: number | null
 }
 
 /** 账本。 */

@@ -9,11 +9,6 @@
   ],
   "subPackages": [
     {
-      "root": "packageCrypto",
-      "name": "crypto",
-      "pages": ["pages/keep/index"]
-    },
-    {
       "root": "packageBook",
       "name": "book",
       "pages": [
@@ -39,14 +34,6 @@
     "pages/bills/index": {
       "network": "all",
       "packages": ["book"]
-    },
-    "pages/bind/index": {
-      "network": "all",
-      "packages": ["crypto"]
-    },
-    "pages/mine/index": {
-      "network": "all",
-      "packages": ["crypto"]
     }
   },
   "window": {

@@ -1,13 +1,12 @@
-import { randomUUID } from 'crypto'
+import { constants, privateDecrypt, randomUUID } from 'crypto'
 import { and, eq } from 'drizzle-orm'
 import type { UploadFile } from '../../types/domain'
 import type { UserRecord } from '../../types/entities'
 import type { ViewOrigin } from '../../http/view-origin'
 import type { ChangePasswordResult, ClientUser, LoginConfigResult, RegisterResult } from './types'
-import { KEYUTIL, KJUR, b64tohex } from 'jsrsasign'
 import { xssData } from '../../utils/xss'
 import { billUsers, db, encryptions, members, userWechats, users } from '../../database/index'
-import { generateRsaKeyPair, ensureEncryptionKey } from '../../database/ensureEncryption'
+import { ensureEncryptionKey, rotateEncryptionKey } from '../../database/ensureEncryption'
 import { code2session } from '../../utils/wechat'
 import { createBindTicket, peekBindTicket, consumeBindTicket } from '../../utils/redis'
 
@@ -30,9 +29,17 @@ const isDuplicateKey = (err: unknown) => {
   return false
 }
 
-const readPrivateKey = async () => {
-  const rows = await db.select({ privateKey: encryptions.privateKey }).from(encryptions).limit(1)
-  return rows[0]?.privateKey || ''
+const readEncryptionRow = async () => {
+  const rows = await db
+    .select({
+      id: encryptions.id,
+      privateKey: encryptions.privateKey,
+      previousPrivateKey: encryptions.previousPrivateKey,
+      previousUntil: encryptions.previousUntil
+    })
+    .from(encryptions)
+    .limit(1)
+  return rows[0] ?? null
 }
 
 const findWechatByOpenid = async (openid: string) => {
@@ -79,17 +86,10 @@ const assertAdmin = async (userId: string | null | undefined) => {
   return '非管理员没有权限生成密钥'
 }
 
-// 更新密钥
+// 更新密钥：与自动轮换共用带行锁的 rotateEncryptionKey
 const updateEncryptionKey = async (actorUserId?: string | null) => {
-  const { publicKey, privateKey } = generateRsaKeyPair()
   try {
-    const rows = await db.select({ id: encryptions.id }).from(encryptions).limit(1)
-    const exist = rows[0]
-    if (exist) {
-      await db.update(encryptions).set({ publicKey, privateKey }).where(eq(encryptions.id, exist.id))
-    } else {
-      await db.insert(encryptions).values({ id: randomUUID(), publicKey, privateKey })
-    }
+    await rotateEncryptionKey()
     if (actorUserId) {
       writeActionLog({
         scope: 'admin',
@@ -105,8 +105,6 @@ const updateEncryptionKey = async (actorUserId?: string | null) => {
   }
 }
 
-const RSA_OAEP = 'RSAOAEP256'
-
 const assertPasswordStrength = (plain: string) => {
   if (plain.length < 8) return '密码至少需要8位'
   if (!/[a-z]/.test(plain)) return '密码必须包含小写字母'
@@ -115,13 +113,37 @@ const assertPasswordStrength = (plain: string) => {
   return null
 }
 
+/** 用 PKCS#1 私钥按 RSA-OAEP SHA-256 解开 Base64 口令密文 */
+const decryptWithPrivateKey = (cipherText: string, privateKeyPem: string) =>
+  privateDecrypt(
+    {
+      key: privateKeyPem,
+      padding: constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256'
+    },
+    Buffer.from(String(cipherText), 'base64')
+  ).toString('utf8')
+
 const decryptPasswordCipher = async (cipherText: string) => {
-  const privateKeyPem = await readPrivateKey()
-  if (!privateKeyPem) {
+  const row = await readEncryptionRow()
+  if (!row?.privateKey) {
     throw new Error('登录密钥未初始化，请联系管理员')
   }
-  const privateKey = KEYUTIL.getKey(privateKeyPem)
-  return KJUR.crypto.Cipher.decrypt(b64tohex(String(cipherText)), privateKey, RSA_OAEP)
+  const now = Date.now()
+  if (row.previousUntil != null && row.previousUntil <= now) {
+    await db
+      .update(encryptions)
+      .set({ previousPrivateKey: null, previousUntil: null })
+      .where(eq(encryptions.id, row.id))
+  }
+  try {
+    return decryptWithPrivateKey(cipherText, row.privateKey)
+  } catch {
+    if (row.previousPrivateKey && row.previousUntil != null && row.previousUntil > now) {
+      return decryptWithPrivateKey(cipherText, row.previousPrivateKey)
+    }
+    throw new Error('decrypt failed')
+  }
 }
 
 /** RSA 解密登录密码并校验账号，供密码登录与微信绑定共用 */

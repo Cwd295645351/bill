@@ -4,3 +4,6 @@
 engineStrict: true
 allowBuilds:
   esbuild: true
+# 强制签发库 9.x，避免锁文件再解析到 jsonwebtoken@8（CVE-2022-23540 等）
+overrides:
+  jsonwebtoken: "^9.0.3"

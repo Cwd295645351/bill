@@ -52,6 +52,7 @@ const billtype = loadDefault<Router>('./modules/catalog/index')
 const ai = loadDefault<Router>('./modules/ai/index')
 const admin = loadDefault<Router>('./modules/admin/index')
 const { startSecurityEventRetention } = nodeRequire('./modules/admin/security-retention') as typeof import('./modules/admin/security-retention')
+const { startEncryptionRotate } = nodeRequire('./modules/auth/encryption-rotate') as typeof import('./modules/auth/encryption-rotate')
 const { jwtGuard } = nodeRequire('./modules/auth/jwt-guard') as typeof import('./modules/auth/jwt-guard')
 
 const app = new Koa()
@@ -66,6 +67,7 @@ onerror(app)
 connectDB()
   .then(() => {
     startSecurityEventRetention()
+    startEncryptionRotate()
   })
   .catch((err: unknown) => {
     console.error(err)

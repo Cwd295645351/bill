@@ -31,7 +31,6 @@ export default function MineView() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [savingInfo, setSavingInfo] = useState(false)
   const [savingPwd, setSavingPwd] = useState(false)
-  const [publicKey, setPublicKey] = useState('')
   const fileInput = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -85,14 +84,12 @@ export default function MineView() {
     setSheetAvatarPreview(URL.createObjectURL(file))
   }
 
-  async function ensureKey() {
-    if (publicKey) return publicKey
+  async function fetchSubmitPublicKey() {
     const res = await getLoginConfig()
     if (res.retCode === 0 && res.data?.publicKey) {
-      setPublicKey(res.data.publicKey)
       return res.data.publicKey
     }
-    Toast.show({ content: res.message || '获取加密配置失败' })
+    Toast.show({ content: '无法获取登录配置' })
     return ''
   }
 
@@ -169,9 +166,9 @@ export default function MineView() {
 
     setSavingPwd(true)
     try {
-      const key = await ensureKey()
+      const key = await fetchSubmitPublicKey()
       if (!key) return
-      const resPwd = await changePassword(encryptPassword(oldPwd, key), encryptPassword(newPwd, key))
+      const resPwd = await changePassword(await encryptPassword(oldPwd, key), await encryptPassword(newPwd, key))
       if (resPwd.retCode !== 0) {
         Toast.show({ content: resPwd.message || '修改密码失败' })
         return

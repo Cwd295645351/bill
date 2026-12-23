@@ -104,23 +104,6 @@ declare module 'ali-oss' {
   export = OSS
 }
 
-declare module 'jsrsasign' {
-  interface RsaKey {
-    // 库返回的密钥对象，只用于解密登录口令
-  }
-  export function b64tohex(value: string): string
-  export const KEYUTIL: {
-    getKey(pem: string): RsaKey
-  }
-  export const KJUR: {
-    crypto: {
-      Cipher: {
-        decrypt(hex: string, key: RsaKey, alg: string): string
-      }
-    }
-  }
-}
-
 declare module 'node-xlsx' {
   interface Sheet {
     name: string

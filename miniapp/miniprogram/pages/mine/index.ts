@@ -234,7 +234,7 @@ Page({
     try {
       const cfg = await getLoginConfig()
       if (cfg.retCode !== 0 || !cfg.data?.publicKey) {
-        showTip(cfg.message || '获取加密配置失败')
+        showTip('无法获取登录配置')
         return
       }
       const retPwd = await changePassword(

@@ -135,6 +135,8 @@ const api = ky.create({
         }
         const is401 = response.status === 401 || body?.retCode === 401
         if (!is401) return
+        // 退出登录即使 401 也不刷新或弹「请重新登录」，由调用方清会话
+        if (pathOf(request.url).endsWith('common/logout')) return
 
         const ok = await singleFlightRefresh()
         if (ok) {

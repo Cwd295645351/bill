@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from '@/utils/toast'
 import { getLoginConfig, login, register } from '@/api/common'
 import { LoginShowcase } from '@/components/LoginShowcase'
@@ -27,28 +27,12 @@ function LoginPage() {
   const search = Route.useSearch()
   const [mode, setMode] = useState<Mode>('login')
   const [form] = Form.useForm()
-  const [publicKey, setPublicKey] = useState('')
-  const publicKeyRef = useRef('')
   const [error, setError] = useState('')
   const [captchaVisible, setCaptchaVisible] = useState(false)
   const captchaRef = useRef<SliderCaptchaHandle | null>(null)
   const pendingAction = useRef<Mode | null>(null)
   const loadingRef = useRef(false)
   const [loading, setLoading] = useState(false)
-
-  async function loadConfig() {
-    const res = await getLoginConfig()
-    if (res.retCode === 0 && res.data?.publicKey) {
-      publicKeyRef.current = res.data.publicKey
-      setPublicKey(res.data.publicKey)
-    } else {
-      setError(res.message || '获取登录配置失败')
-    }
-  }
-
-  useEffect(() => {
-    void loadConfig()
-  }, [])
 
   function switchMode(next: Mode) {
     setMode(next)
@@ -77,9 +61,16 @@ function LoginPage() {
     setLoading(true)
     try {
       const { username, password } = credentials()
+      const cfg = await getLoginConfig()
+      const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
+      if (!key) {
+        toast.error('无法获取登录配置')
+        captchaRef.current?.reload()
+        return
+      }
       const res = await login({
         username,
-        password: encryptPassword(password, publicKeyRef.current || publicKey),
+        password: await encryptPassword(password, key),
         captchaId: payload.captchaId,
         captchaX: payload.captchaX,
       })
@@ -106,9 +97,16 @@ function LoginPage() {
     setLoading(true)
     try {
       const { username, password, nickName } = credentials()
+      const cfg = await getLoginConfig()
+      const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
+      if (!key) {
+        toast.error('无法获取登录配置')
+        captchaRef.current?.reload()
+        return
+      }
       const res = await register({
         username,
-        password: encryptPassword(password, publicKeyRef.current || publicKey),
+        password: await encryptPassword(password, key),
         nickName: nickName || username,
         captchaId: payload.captchaId,
         captchaX: payload.captchaX,
@@ -136,15 +134,6 @@ function LoginPage() {
 
   async function onSubmit() {
     setError('')
-    let key = publicKeyRef.current || publicKey
-    if (!key) {
-      await loadConfig()
-      key = publicKeyRef.current
-      if (!key) {
-        toast.error('无法获取登录配置')
-        return
-      }
-    }
     try {
       await form.validateFields()
     } catch {

@@ -14,7 +14,7 @@
   "dependencies": {
     "@vant/weapp": "^1.11.7",
     "dayjs": "^1.11.23",
-    "jsrsasign": "^10.9.0"
+    "rsa-oaep-encryption": "^1.2.1"
   },
   "devDependencies": {
     "miniprogram-api-typings": "^4.1.3"

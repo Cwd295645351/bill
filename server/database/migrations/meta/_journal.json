@@ -22,6 +22,13 @@
       "when": 1797300000000,
       "tag": "0002_admin_ops",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0003_encryption_rotate",
+      "breakpoints": true
     }
   ]
 }

@@ -97,7 +97,7 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
         toast.error('无法获取登录配置')
         return
       }
-      const res = await changePassword(encryptPassword(oldPassword, key), encryptPassword(newPassword, key))
+      const res = await changePassword(await encryptPassword(oldPassword, key), await encryptPassword(newPassword, key))
       if (res.retCode !== 0) {
         toast.error(res.message || '改密失败')
         return

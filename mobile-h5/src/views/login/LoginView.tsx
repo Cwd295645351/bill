@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button, CenterPopup, Form, Input, Toast } from 'antd-mobile'
 import { getLoginConfig, login, register } from '@/api/common'
@@ -18,8 +18,6 @@ export default function LoginView() {
   const [nickName, setNickName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [publicKey, setPublicKey] = useState('')
-  const publicKeyRef = useRef('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [captchaVisible, setCaptchaVisible] = useState(false)
@@ -37,24 +35,6 @@ export default function LoginView() {
     pendingAction.current = null
     setCaptcha({ captchaId: '', captchaX: 0, ready: false })
   }
-
-  async function loadConfig() {
-    try {
-      const res = await getLoginConfig()
-      if (res.retCode === 0 && res.data?.publicKey) {
-        publicKeyRef.current = res.data.publicKey
-        setPublicKey(res.data.publicKey)
-      } else {
-        setError(res.message || '获取登录配置失败')
-      }
-    } catch {
-      setError('获取登录配置失败')
-    }
-  }
-
-  useEffect(() => {
-    void loadConfig()
-  }, [])
 
   function validateRegisterForm(): string | null {
     const name = username.trim()
@@ -77,9 +57,17 @@ export default function LoginView() {
     loadingRef.current = true
     setLoading(true)
     try {
+      const cfg = await getLoginConfig()
+      const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
+      if (!key) {
+        setError('无法获取登录配置')
+        Toast.show({ content: '无法获取登录配置' })
+        captchaRef.current?.reload()
+        return
+      }
       const res = await login({
         username: username.trim(),
-        password: encryptPassword(password, publicKeyRef.current || publicKey),
+        password: await encryptPassword(password, key),
         captchaId: payload.captchaId,
         captchaX: payload.captchaX,
       })
@@ -117,9 +105,17 @@ export default function LoginView() {
     setLoading(true)
     try {
       const name = username.trim()
+      const cfg = await getLoginConfig()
+      const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
+      if (!key) {
+        setError('无法获取登录配置')
+        Toast.show({ content: '无法获取登录配置' })
+        captchaRef.current?.reload()
+        return
+      }
       const res = await register({
         username: name,
-        password: encryptPassword(password, publicKeyRef.current || publicKey),
+        password: await encryptPassword(password, key),
         nickName: nickName.trim() || name,
         captchaId: payload.captchaId,
         captchaX: payload.captchaX,
@@ -157,15 +153,6 @@ export default function LoginView() {
 
   async function onSubmit() {
     setError('')
-    let key = publicKeyRef.current || publicKey
-    if (!key) {
-      await loadConfig()
-      key = publicKeyRef.current
-      if (!key) {
-        Toast.show({ content: '无法获取登录配置' })
-        return
-      }
-    }
     if (mode === 'register') {
       const formErr = validateRegisterForm()
       if (formErr) {

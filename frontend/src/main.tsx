@@ -30,8 +30,12 @@ if (typeof window !== 'undefined' && window.location.hash.startsWith('#/')) {
   window.history.replaceState(null, '', `${window.location.pathname.replace(/\/$/, '')}${next}`)
 }
 
+/** 生产挂在 /pc/，路由必须吃掉同一前缀，否则 /pc/login 会落到 404 */
+const routerBasepath = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
+
 const router = createRouter({
   routeTree,
+  basepath: routerBasepath,
   scrollRestoration: true,
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,

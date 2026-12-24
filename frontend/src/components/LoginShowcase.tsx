@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 
 const SLIDES = [
-  '/images/img1.jpg',
-  '/images/img2.jpg',
-  '/images/img3.jpg',
-  '/images/img4.jpg',
+  `${import.meta.env.BASE_URL}images/img1.jpg`,
+  `${import.meta.env.BASE_URL}images/img2.jpg`,
+  `${import.meta.env.BASE_URL}images/img3.jpg`,
+  `${import.meta.env.BASE_URL}images/img4.jpg`,
 ]
 
 /** 登录页左侧轮播，对照现网 el-carousel（5 秒、悬停箭头、无指示点） */

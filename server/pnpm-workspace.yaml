@@ -5,5 +5,12 @@ engineStrict: true
 allowBuilds:
   esbuild: true
 # 强制签发库 9.x，避免锁文件再解析到 jsonwebtoken@8（CVE-2022-23540 等）
+# qs / morgan / semver / brace-expansion / cross-spawn 用补丁版覆盖传递依赖，不升 Koa 3
 overrides:
   jsonwebtoken: "^9.0.3"
+  qs: "^6.17.2"
+  morgan: "^1.12.1"
+  semver: "^7.8.6"
+  brace-expansion: "^1.1.22"
+  cross-spawn: "^7.1.1"
+  follow-redirects: "^1.16.3"

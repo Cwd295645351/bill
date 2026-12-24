@@ -4,7 +4,6 @@ import {
   Button,
   Dialog,
   Empty,
-  ImageViewer,
   InfiniteScroll,
   List,
   NavBar,
@@ -17,6 +16,7 @@ import {
 } from 'antd-mobile'
 import { getRecordList } from '@/api/transaction'
 import BookTabBar from '@/components/BookTabBar'
+import { isolatePhotoTap, sortedViewUrls, usePhotoViewer } from '@/components/PhotoViewer'
 import {
   useBillDetailQuery,
   useInviteBillMutation,
@@ -55,6 +55,7 @@ export default function BillDetailView() {
   const deleteMut = useDeleteTransactionMutation(billId)
   const inviteMut = useInviteBillMutation()
   const quitMut = useQuitBillMutation()
+  const photos = usePhotoViewer()
 
   const billName = bill?.name || ''
   const loadError = !billId
@@ -217,6 +218,7 @@ export default function BillDetailView() {
   }
 
   function onEdit(item: RecordItem) {
+    if (photos.isOpen) return
     if (!item.canManage) {
       Toast.show({ content: '只能编辑自己记的账单' })
       return
@@ -226,12 +228,9 @@ export default function BillDetailView() {
   }
 
   function onPreviewImages(record: RecordItem, e: MouseEvent) {
-    e.stopPropagation()
-    if (!record.images || !record.images.length) return
-    const sorted = record.images.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0))
-    const urls = sorted.map((img) => img.viewUrl).filter(Boolean)
-    if (!urls.length) return
-    ImageViewer.Multi.show({ images: urls, defaultIndex: 0 })
+    isolatePhotoTap(e)
+    e.preventDefault()
+    photos.open(sortedViewUrls(record.images))
   }
 
   async function onDelete(record: RecordItem) {
@@ -465,12 +464,15 @@ export default function BillDetailView() {
                                 </div>
                                 {record.remark ? <div className="detail-remark">{record.remark}</div> : null}
                                 {record.images && record.images.length ? (
-                                  <div
+                                  <button
+                                    type="button"
                                     className="detail-photo-entry"
+                                    onPointerDown={isolatePhotoTap}
+                                    onTouchStart={isolatePhotoTap}
                                     onClick={(e) => onPreviewImages(record, e)}
                                   >
                                     查看照片 {record.images.length}
-                                  </div>
+                                  </button>
                                 ) : null}
                               </div>
                               <div className={`detail-money ${record.type === 1 ? 'cost' : 'income'}`}>
@@ -571,6 +573,7 @@ export default function BillDetailView() {
       </Popup>
 
       {billId ? <BookTabBar billId={billId} active="detail" /> : null}
+      {photos.node}
 
       <style>{`
         .detail-page {
@@ -727,9 +730,15 @@ export default function BillDetailView() {
           font-size: 12px;
         }
         .detail-photo-entry {
-          margin-top: 6px;
+          display: inline;
+          margin: 6px 0 0;
+          padding: 0;
+          border: none;
+          background: none;
           color: #1f6f5b;
           font-size: 12px;
+          line-height: 1.4;
+          touch-action: manipulation;
         }
         .detail-money {
           margin-left: 12px;

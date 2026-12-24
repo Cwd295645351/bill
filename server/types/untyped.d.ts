@@ -104,23 +104,6 @@ declare module 'ali-oss' {
   export = OSS
 }
 
-declare module 'node-xlsx' {
-  interface Sheet {
-    name: string
-    data: unknown[][]
-  }
-  interface Xlsx {
-    parse(file: Buffer | string): Sheet[]
-    build(sheets: Sheet[], options?: unknown): Buffer
-  }
-  const xlsx: Xlsx
-  export = xlsx
-}
-
-declare module 'uuid' {
-  export function v4(): string
-}
-
 declare module 'xss' {
   interface XssOptions {
     whiteList?: Record<string, string[]>

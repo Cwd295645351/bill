@@ -1,4 +1,4 @@
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 import { client } from '../../utils/redis'
 import { xssData } from '../../utils/xss'
 import { writeSecurityEvent, type SecurityEventInput } from '../../utils/ops-record'
@@ -188,7 +188,7 @@ export async function noteSourceWindow(kind: SourceKind, source: string): Promis
     const key = sourceKey(kind, source)
     const now = Date.now()
     const cutoff = now - SOURCE_WINDOW_MS
-    const member = `${now}:${uuidv4()}`
+    const member = `${now}:${randomUUID()}`
     await client.zadd(key, now, member)
     await client.zremrangebyscore(key, '-inf', cutoff)
     const count = await client.zcard(key)

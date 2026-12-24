@@ -1,6 +1,5 @@
 import crypto from 'crypto'
 import zlib from 'zlib'
-import { v4 as uuidv4 } from 'uuid'
 import { client, takeString } from './redis'
 
 const CAPTCHA_PREFIX = 'bill:captcha:'
@@ -193,7 +192,7 @@ export async function createCaptcha(): Promise<CaptchaChallenge> {
   const y = crypto.randomInt(12, HEIGHT - PUZZLE - 11)
   const c1 = pickColor()
   const c2 = pickColor(c1)
-  const captchaId = uuidv4()
+  const captchaId = crypto.randomUUID()
   await client.set(`${CAPTCHA_PREFIX}${captchaId}`, String(x), 'EX', CAPTCHA_TTL)
   return {
     captchaId,

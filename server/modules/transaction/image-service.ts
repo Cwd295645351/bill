@@ -10,7 +10,6 @@ import { readBillRole } from '../access'
 import fs from 'fs'
 import crypto from 'crypto'
 import OSS from 'ali-oss'
-import { v4 as uuidv4 } from 'uuid'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { db, transactionImages, transactions, type DbTransaction } from '../../database'
 import VERSION from '../../config/version'
@@ -123,7 +122,7 @@ const uploadImage = async ({ file, billId, userId }: UploadTransactionImageInput
     return ['照片没有保存成功', null]
   }
 
-  const id = uuidv4()
+  const id = crypto.randomUUID()
   const ext = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1]
   // 私有桶路径含账本，避免不同账本的对象键撞在一起
   const objectKey = `transaction-images/${billId}/${id}.${ext}`

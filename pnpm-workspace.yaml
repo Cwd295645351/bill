@@ -1,1 +1,4 @@
 engineStrict: true
+# concurrently 8 仍走 CommonJS；只把 shell-quote 拉到修复版，避免升到 ESM-only 的 10
+overrides:
+  shell-quote: "^1.12.0"

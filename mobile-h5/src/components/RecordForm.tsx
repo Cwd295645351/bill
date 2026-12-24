@@ -7,8 +7,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { DatePicker, Dialog, ImageViewer, List, Swiper, Toast } from 'antd-mobile'
+import { DatePicker, Dialog, List, Swiper, Toast } from 'antd-mobile'
 import MoneyKeyboard from '@/components/MoneyKeyboard'
+import { isolatePhotoTap, usePhotoViewer } from '@/components/PhotoViewer'
 import { useSessionStore } from '@/stores/session'
 import { dayStartTs, today, toDayText } from '@/utils/date'
 import { emptyPref, getLastPref, setLastPref, type RecordPref } from '@/utils/record-pref'
@@ -138,6 +139,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   const [newChipText, setNewChipText] = useState('')
   const [images, setImages] = useState<RecordImage[]>([])
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
+  const viewer = usePhotoViewer()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   /** 预填后锁住，避免随后的账本同步用偏好分类盖掉草稿 */
@@ -532,15 +534,17 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   }
 
   function onPreviewLocal(index: number) {
-    const urls = photos.map((p) => p.url)
-    if (!urls.length) return
-    ImageViewer.Multi.show({ images: urls, defaultIndex: index })
+    viewer.open(
+      photos.map((p) => p.url),
+      index,
+    )
   }
 
   function onPreviewExisting(index: number) {
-    const urls = images.map((img) => img.viewUrl).filter(Boolean)
-    if (!urls.length) return
-    ImageViewer.Multi.show({ images: urls, defaultIndex: index })
+    viewer.open(
+      images.map((img) => img.viewUrl).filter(Boolean),
+      index,
+    )
   }
 
   /** 供父页上传成功后回写 serverId */
@@ -833,6 +837,8 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
                 <div
                   key={img.id}
                   className="record-form__photo-item"
+                  onPointerDown={isolatePhotoTap}
+                  onTouchStart={isolatePhotoTap}
                   onClick={() => onPreviewExisting(index)}
                 >
                   <img className="record-form__photo-thumb" src={img.viewUrl} alt="" />
@@ -854,6 +860,8 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
                 <div
                   key={photo.url}
                   className="record-form__photo-item"
+                  onPointerDown={isolatePhotoTap}
+                  onTouchStart={isolatePhotoTap}
                   onClick={() => onPreviewLocal(index)}
                 >
                   <img className="record-form__photo-thumb" src={photo.url} alt="" />
@@ -1143,6 +1151,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
           overflow: hidden;
           border-radius: 6px;
           background: #f3f4f6;
+          touch-action: manipulation;
         }
         .record-form__photo-thumb { width: 100%; height: 100%; object-fit: cover; }
         .record-form__photo-del {
@@ -1231,6 +1240,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
           box-sizing: border-box;
         }
       `}</style>
+      {viewer.node}
     </div>
   )
 })

@@ -4,7 +4,6 @@ import {
   Button,
   DatePicker,
   Empty,
-  ImageViewer,
   Input,
   List,
   NavBar,
@@ -13,6 +12,7 @@ import {
 } from 'antd-mobile'
 import { getBillDetail } from '@/api/bill'
 import { getRecordList } from '@/api/transaction'
+import { isolatePhotoTap, sortedViewUrls, usePhotoViewer } from '@/components/PhotoViewer'
 import { useSessionStore } from '@/stores/session'
 import { dayEndTs, dayStartTs } from '@/utils/date'
 import { groupRecords, type DayGroup, type RecordItem } from '@/utils/records'
@@ -67,6 +67,7 @@ export default function RecordSearchView() {
   const [finished, setFinished] = useState(false)
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
+  const photos = usePhotoViewer()
   const listEl = useRef<HTMLDivElement | null>(null)
   const loadingRef = useRef(false)
   const finishedRef = useRef(false)
@@ -192,6 +193,7 @@ export default function RecordSearchView() {
   }
 
   function onEdit(item: RecordItem) {
+    if (photos.isOpen) return
     if (!item.canManage) {
       Toast.show({ content: '只能编辑自己记的账单' })
       return
@@ -201,11 +203,7 @@ export default function RecordSearchView() {
   }
 
   function onPreviewImages(record: RecordItem) {
-    if (!record.images || !record.images.length) return
-    const sorted = record.images.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0))
-    const urls = sorted.map((img) => img.viewUrl).filter(Boolean)
-    if (!urls.length) return
-    ImageViewer.Multi.show({ images: urls, defaultIndex: 0 })
+    photos.open(sortedViewUrls(record.images))
   }
 
   useEffect(() => {
@@ -356,15 +354,19 @@ export default function RecordSearchView() {
                     </div>
                     {record.remark ? <div className="record-search__remark">{record.remark}</div> : null}
                     {record.images && record.images.length ? (
-                      <div
+                      <button
+                        type="button"
                         className="record-search__photo-entry"
+                        onPointerDown={isolatePhotoTap}
+                        onTouchStart={isolatePhotoTap}
                         onClick={(e) => {
-                          e.stopPropagation()
+                          isolatePhotoTap(e)
+                          e.preventDefault()
                           onPreviewImages(record)
                         }}
                       >
                         查看照片 {record.images.length}
-                      </div>
+                      </button>
                     ) : null}
                   </div>
                   <div className={`record-search__money ${record.type === 1 ? 'cost' : 'income'}`}>
@@ -440,6 +442,8 @@ export default function RecordSearchView() {
           setShowCondition(false)
         }}
       />
+
+      {photos.node}
 
       <style>{`
         .record-search {
@@ -531,7 +535,17 @@ export default function RecordSearchView() {
           text-overflow: ellipsis;
           white-space: nowrap;
         }
-        .record-search__photo-entry { margin-top: 4px; color: #1f6f5b; font-size: 12px; }
+        .record-search__photo-entry {
+          display: inline;
+          margin: 4px 0 0;
+          padding: 0;
+          border: none;
+          background: none;
+          color: #1f6f5b;
+          font-size: 12px;
+          line-height: 1.4;
+          touch-action: manipulation;
+        }
         .record-search__money { flex-shrink: 0; font-weight: 600; font-size: 15px; }
         .record-search__money.cost { color: #c2413a; }
         .record-search__money.income { color: #1f7a4d; }

@@ -4,7 +4,6 @@ import type { AvatarFileInput, AvatarFileResult } from './types'
 import fs from 'fs'
 import crypto from 'crypto'
 import OSS from 'ali-oss'
-import { v4 as uuidv4 } from 'uuid'
 import { and, eq } from 'drizzle-orm'
 import { db, users } from '../../database'
 import VERSION from '../../config/version'
@@ -138,7 +137,7 @@ const uploadAvatar = async ({
     return ['头像没有保存成功', null]
   }
 
-  const id = uuidv4()
+  const id = crypto.randomUUID()
   const ext = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1]
   const objectKey = `avatars/${userId}/${id}.${ext}`
 

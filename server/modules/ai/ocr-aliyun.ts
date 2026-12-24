@@ -3,7 +3,6 @@
  * 图片以二进制 body 直传；AccessKey 只从 config/aliyun 读取。
  */
 import crypto from 'crypto'
-import { v4 as uuidv4 } from 'uuid'
 import {
   accessKeyId,
   accessKeySecret,
@@ -124,7 +123,7 @@ const recognizeImageBuffer = async (buffer: Buffer): Promise<OcrOutcome> => {
     Action: ocrAction,
     Format: 'JSON',
     SignatureMethod: 'HMAC-SHA1',
-    SignatureNonce: uuidv4(),
+    SignatureNonce: crypto.randomUUID(),
     SignatureVersion: '1.0',
     Timestamp: utcTimestamp(),
     Version: '2021-07-07'

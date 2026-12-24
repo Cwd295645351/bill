@@ -1,5 +1,5 @@
+import { randomUUID } from 'crypto'
 import redisStore from 'koa-redis'
-import { v4 as uuidv4 } from 'uuid'
 import { REDIS_CONF } from '../config/db'
 
 const storeOptions: { host: string; port: number; password?: string } = {
@@ -28,7 +28,7 @@ const takeString = async (key: string): Promise<string | null> => {
 
 /** 签发绑定临时凭证，5 分钟内有效，值为 openid */
 const createBindTicket = async (openid: string) => {
-  const ticket = uuidv4()
+  const ticket = randomUUID()
   await client.set(`${BIND_PREFIX}${ticket}`, openid, 'EX', BIND_TTL)
   return ticket
 }

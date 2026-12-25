@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { SiteLink as Link } from '@/components/SiteLink'
 import { ConversionCta } from '@/components/ConversionCta'
 import { JsonLdScript } from '@/components/JsonLdScript'
 import { PageChrome } from '@/components/SiteBreadcrumb'

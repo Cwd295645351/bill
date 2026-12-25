@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { SiteLink as Link } from '@/components/SiteLink'
 import { getFooterNavItems } from '@/lib/navigation'
 import { getSiteConfig } from '@/lib/site-config'
 

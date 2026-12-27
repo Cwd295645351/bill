@@ -1,10 +1,10 @@
 import { currentUserId } from '../../http/current-user'
 import { viewOriginOf } from '../../http/view-origin'
-import { queryString, readBody, type HttpContext } from '../../types/domain'
-import type { Next } from 'koa'
+import { queryString, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import dayjs from 'dayjs'
 import { ResModel } from '../../http/res-model'
+import { pickSingleUploadFile, validate, validated } from '../../http/validate'
 import { xssData } from '../../utils/xss'
 import { getList, getCurrentMonthCost, exportData } from './query-service'
 import { addTransaction, batchAddTransaction, editTransaction, deleteTransaction } from './command-service'
@@ -15,40 +15,36 @@ import type {
   BatchAddTransactionBody,
   CurrentMonthCostInput,
   EditTransactionBody,
-  ImportTransactionBody,
-  TransactionFilterInput,
-  UploadTransactionImageBody
+  TransactionFilterInput
 } from './types'
+import {
+  addTransactionBodySchema,
+  batchAddTransactionBodySchema,
+  currentMonthCostQuerySchema,
+  deleteTransactionQuerySchema,
+  editTransactionBodySchema,
+  exportTransactionBodySchema,
+  importTransactionBodySchema,
+  transactionListBodySchema,
+  uploadTransactionImageBodySchema
+} from './schema'
 import VERSION from '../../config/version'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/transaction` })
 
 // 交易明细(可根据周/月/年进行查询)
-router.post('/list', async (ctx: HttpContext, next: Next) => {
-  const data: TransactionFilterInput = { ...readBody<TransactionFilterInput>(ctx) }
-  xssData(data)
-  const { pageIndex, pageSize, type, billId } = data
-  if (!billId) {
-    ctx.body = new ResModel(null, '账本id不能为空', 'error')
-    return
+router.post('/list', validate({ body: transactionListBodySchema, xss: true }), async (ctx: HttpContext) => {
+  const parsed = validated(ctx, { body: transactionListBodySchema }).body
+  const data: TransactionFilterInput = {
+    ...(parsed as unknown as TransactionFilterInput),
+    billId: parsed.billId,
+    pageIndex: parsed.pageIndex,
+    pageSize: parsed.pageSize,
+    type: parsed.type,
+    rangeMoney: parsed.rangeMoney as TransactionFilterInput['rangeMoney'],
+    // 校验账本成员，勿与筛选条件里的 userId 混淆
+    viewerUserId: currentUserId(ctx)
   }
-  // 页码小于1的统一按第一页开始，前端页码从1开始
-  const pageIndexNum = Number(pageIndex)
-  const pageSizeNum = Number(pageSize)
-  data.pageIndex = !Number.isFinite(pageIndexNum) || pageIndexNum < 1 ? 0 : pageIndexNum - 1
-  // 每页 10～100 条，防止一次拉爆内存
-  if (!Number.isFinite(pageSizeNum) || pageSizeNum < 10) {
-    data.pageSize = 10
-  } else if (pageSizeNum > 100) {
-    data.pageSize = 100
-  }
-  // 交易类型非收入（2）时，一律处理为支出（1）
-  if (type != 2) {
-    data.type = 1
-  }
-  if (!data.rangeMoney) data.rangeMoney = 0
-  // 校验账本成员，勿与筛选条件里的 userId 混淆
-  data.viewerUserId = currentUserId(ctx)
 
   const [err, res] = await getList(data, viewOriginOf(ctx))
   if (res) ctx.body = new ResModel(res, '查找成功')
@@ -56,17 +52,12 @@ router.post('/list', async (ctx: HttpContext, next: Next) => {
 })
 
 // 上传一张记账照片（未挂接）
-router.post('/image', async (ctx: HttpContext) => {
+router.post('/image', validate({ body: uploadTransactionImageBodySchema }), async (ctx: HttpContext) => {
   const userId = currentUserId(ctx)
-  const billId = readBody<UploadTransactionImageBody>(ctx).billId
-  const uploaded = ctx.request.files && ctx.request.files.file
-  const file = Array.isArray(uploaded) ? uploaded[0] : uploaded
+  const { billId } = validated(ctx, { body: uploadTransactionImageBodySchema }).body
+  const file = pickSingleUploadFile(ctx)
   if (!userId) {
     ctx.body = new ResModel(null, 'userId不能为空', 'error')
-    return
-  }
-  if (!billId) {
-    ctx.body = new ResModel(null, '未找到账本', 'error')
     return
   }
   if (!file) {
@@ -95,45 +86,36 @@ router.get('/image/file', async (ctx: HttpContext) => {
 })
 
 // 新增交易
-router.post('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody<AddTransactionBody>(ctx)
-  const userId = currentUserId(ctx)
-  data.userId = userId
-  xssData(data)
-  const { date, money, type, billId } = data
-  if (!billId) ctx.body = new ResModel(null, '账本id不能为空', 'error')
-  else if (!userId) ctx.body = new ResModel(null, 'userId不能为空', 'error')
-  else if (!date) ctx.body = new ResModel(null, '记账时间不能为空', 'error')
-  else if (!money) ctx.body = new ResModel(null, '金额不能为空', 'error')
-  else if (!type) ctx.body = new ResModel(null, '类型不能为空', 'error')
-  else {
-    const [err, res] = await addTransaction({ ...data, billId, userId: data.userId ?? userId, date, money, type })
-    if (res) ctx.body = new ResModel(null, '新增成功')
-    else ctx.body = new ResModel(null, err, 'error')
-  }
-})
-
-// 批量新增交易
-router.post('/batch', async (ctx: HttpContext, next: Next) => {
-  const { list } = readBody<BatchAddTransactionBody>(ctx)
+router.post('/', validate({ body: addTransactionBodySchema, xss: true }), async (ctx: HttpContext) => {
+  const parsed = validated(ctx, { body: addTransactionBodySchema }).body
   const userId = currentUserId(ctx)
   if (!userId) {
     ctx.body = new ResModel(null, 'userId不能为空', 'error')
     return
   }
-  if (!Array.isArray(list) || list.length === 0) {
-    ctx.body = new ResModel(null, '批量数据不能为空', 'error')
+  const data = parsed as unknown as AddTransactionBody
+  const [err, res] = await addTransaction({
+    ...data,
+    billId: parsed.billId,
+    userId,
+    date: parsed.date as number,
+    money: parsed.money as number,
+    type: parsed.type as number
+  })
+  if (res) ctx.body = new ResModel(null, '新增成功')
+  else ctx.body = new ResModel(null, err, 'error')
+})
+
+// 批量新增交易
+router.post('/batch', validate({ body: batchAddTransactionBodySchema }), async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx)
+  if (!userId) {
+    ctx.body = new ResModel(null, 'userId不能为空', 'error')
     return
   }
-  if (list.length > 100) {
-    ctx.body = new ResModel(null, '一次最多新增 100 条', 'error')
-    return
-  }
-  const billId = list[0].billId
-  if (!billId) {
-    ctx.body = new ResModel(null, '账本id不能为空', 'error')
-    return
-  }
+  const list = validated(ctx, { body: batchAddTransactionBodySchema }).body.list as unknown as NonNullable<
+    BatchAddTransactionBody['list']
+  >
   list.forEach((item) => {
     item.userId = userId
     xssData(item)
@@ -144,86 +126,81 @@ router.post('/batch', async (ctx: HttpContext, next: Next) => {
 })
 
 // 编辑交易
-router.put('/', async (ctx: HttpContext, next: Next) => {
-  const data = readBody<EditTransactionBody>(ctx)
+router.put('/', validate({ body: editTransactionBodySchema, xss: true }), async (ctx: HttpContext) => {
+  const parsed = validated(ctx, { body: editTransactionBodySchema }).body
   const userId = currentUserId(ctx)
-  data.userId = userId
-  xssData(data)
-  const { date, money, type, id, billId } = data
-  if (!id) ctx.body = new ResModel(null, 'id不能为空', 'error')
-  else if (!userId) ctx.body = new ResModel(null, 'userId不能为空', 'error')
-  else if (!billId) ctx.body = new ResModel(null, '账本id不能为空', 'error')
-  else if (!date) ctx.body = new ResModel(null, '记账时间不能为空', 'error')
-  else if (!money) ctx.body = new ResModel(null, '金额不能为空', 'error')
-  else if (!type) ctx.body = new ResModel(null, '类型不能为空', 'error')
-  else {
-    const [err, res] = await editTransaction({ ...data, id, billId, userId: data.userId ?? userId, date, money, type })
-    if (res) ctx.body = new ResModel(null, '编辑成功')
-    else ctx.body = new ResModel(null, err, 'error')
+  if (!userId) {
+    ctx.body = new ResModel(null, 'userId不能为空', 'error')
+    return
   }
+  const data = parsed as unknown as EditTransactionBody
+  const [err, res] = await editTransaction({
+    ...data,
+    id: parsed.id,
+    billId: parsed.billId,
+    userId,
+    date: parsed.date as number,
+    money: parsed.money as number,
+    type: parsed.type as number
+  })
+  if (res) ctx.body = new ResModel(null, '编辑成功')
+  else ctx.body = new ResModel(null, err, 'error')
 })
 
 // 删除交易
-router.delete('/', async (ctx: HttpContext, next: Next) => {
-  const data = ctx.request.query
-  xssData(data)
-  const id = queryString(data.id)
-  if (!id) ctx.body = new ResModel(null, 'id不能为空', 'error')
-  else {
-    const [err, res] = await deleteTransaction({ id, operatorId: currentUserId(ctx) })
-    if (res) ctx.body = new ResModel(null, '删除成功')
-    else ctx.body = new ResModel(null, err, 'error')
-  }
+router.delete('/', validate({ query: deleteTransactionQuerySchema, xss: true }), async (ctx: HttpContext) => {
+  const { id } = validated(ctx, { query: deleteTransactionQuerySchema }).query
+  const [err, res] = await deleteTransaction({ id, operatorId: currentUserId(ctx) })
+  if (res) ctx.body = new ResModel(null, '删除成功')
+  else ctx.body = new ResModel(null, err, 'error')
 })
 
 // 查询本月收支概况
-router.get('/currentMonthCost', async (ctx: HttpContext, next: Next) => {
+router.get('/currentMonthCost', validate({ query: currentMonthCostQuerySchema }), async (ctx: HttpContext) => {
   const userId = currentUserId(ctx)
-  const billId = queryString(ctx.query.billId)
+  const { billId } = validated(ctx, { query: currentMonthCostQuerySchema }).query
+  if (!userId) {
+    ctx.body = new ResModel(null, 'userId不能为空', 'error')
+    return
+  }
   const currentDate = new Date()
   const beginDate = dayjs(currentDate).startOf('month').valueOf()
-  if (!billId) ctx.body = new ResModel(null, '账本id不能为空', 'error')
-  else if (!userId) ctx.body = new ResModel(null, 'userId不能为空', 'error')
-  else {
-    const params: CurrentMonthCostInput = {
-      beginDate,
-      endDate: currentDate.getTime(),
-      billId: billId
-    }
-    const [err, res] = await getCurrentMonthCost(params, userId)
-    if (res) ctx.body = new ResModel(res, '查找成功')
-    else ctx.body = new ResModel(null, err, 'error')
+  const params: CurrentMonthCostInput = {
+    beginDate,
+    endDate: currentDate.getTime(),
+    billId
   }
+  const [err, res] = await getCurrentMonthCost(params, userId)
+  if (res) ctx.body = new ResModel(res, '查找成功')
+  else ctx.body = new ResModel(null, err, 'error')
 })
 
 // 导出交易明细
-router.post('/export', async (ctx: HttpContext, next: Next) => {
-  const data = readBody<TransactionFilterInput>(ctx)
-  xssData(data)
-  const { type, billId } = data
-  if (!billId) ctx.body = new ResModel(null, '账本id不能为空', 'error')
-  else if (!type) ctx.body = new ResModel(null, '类型不能为空', 'error')
-  else {
-    if (!data.rangeMoney) data.rangeMoney = 0
+router.post('/export', validate({ body: exportTransactionBodySchema, xss: true }), async (ctx: HttpContext) => {
+  const parsed = validated(ctx, { body: exportTransactionBodySchema }).body
+  const data: TransactionFilterInput = {
+    ...(parsed as unknown as TransactionFilterInput),
+    billId: parsed.billId,
+    type: parsed.type as TransactionFilterInput['type'],
+    rangeMoney: parsed.rangeMoney as TransactionFilterInput['rangeMoney'],
     // 校验账本成员，勿与筛选条件里的 userId 混淆
-    data.viewerUserId = currentUserId(ctx)
-    const buffer = await exportData(data)
-    if (Array.isArray(buffer)) {
-      ctx.body = new ResModel(null, buffer[0], 'error')
-      return
-    }
-    // 设置content-type请求头
-    ctx.set('Content-Type', 'application/vnd.openxmlformats')
-    // 将buffer返回给前端
-    ctx.body = buffer
+    viewerUserId: currentUserId(ctx)
   }
+  const buffer = await exportData(data)
+  if (Array.isArray(buffer)) {
+    ctx.body = new ResModel(null, buffer[0], 'error')
+    return
+  }
+  // 设置content-type请求头
+  ctx.set('Content-Type', 'application/vnd.openxmlformats')
+  // 将buffer返回给前端
+  ctx.body = buffer
 })
 
 // 导入交易明细
-router.post('/const', async (ctx: HttpContext, next: Next) => {
-  const uploaded = ctx.request.files && ctx.request.files.file // 获取上传文件
-  const file = Array.isArray(uploaded) ? uploaded[0] : uploaded
-  const billId = readBody<ImportTransactionBody>(ctx).billId || ''
+router.post('/const', validate({ body: importTransactionBodySchema }), async (ctx: HttpContext) => {
+  const file = pickSingleUploadFile(ctx)
+  const { billId } = validated(ctx, { body: importTransactionBodySchema }).body
   const userId = currentUserId(ctx) || ''
 
   const filePath = file && file.filepath

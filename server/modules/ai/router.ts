@@ -2,11 +2,20 @@ import { currentUserId } from '../../http/current-user'
 import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
-import { parseBatch, parseOne, resolveParseTimeZone } from './parse-service'
+import { billIdSchema, parseOrFail, pickUploadFiles, VALIDATION_MSG } from '../../http/validate'
+import {
+  annualNarrativeBodySchema,
+  chatAbortBodySchema,
+  chatBillIdSchema,
+  chatSessionParamsSchema,
+  parseBatchInputSchema,
+  parseOneInputSchema,
+  putPreferencesFieldsSchema
+} from './schema'
+import { parseBatch, parseOne } from './parse-service'
 import { runParseImage } from './parse-image-service'
 import { generateAnnualNarrative } from './narrative-service'
-import { getAnnualReport, isValidReportYear } from '../overview'
-import { resolveTimeZone } from '../../utils/timezone'
+import { getAnnualReport } from '../overview'
 import type {
   ParseBatchInput,
   ParseBatchResult,
@@ -32,15 +41,6 @@ import * as preferenceStore from './preference-store'
 import type { UIMessage } from 'ai'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/ai` })
-
-/** 待解析原文总字符上限 */
-const MAX_TEXT_LENGTH = 20000
-/** 单次最多解析的非空行数 */
-const MAX_LINE_COUNT = 100
-/** 单行记录字符上限 */
-const MAX_LINE_LENGTH = 500
-/** 一句话原文去空白后的长度上限 */
-const MAX_PARSE_ONE_LENGTH = 2000
 
 /** 把账本类型名单收成未隐藏白名单 */
 const normalizeVisibleTypes = (list: unknown) => {
@@ -86,37 +86,16 @@ router.post('/parse-batch', async (ctx: HttpContext) => {
   }
 
   // ① 输入校验（不计次、可不打审计）
-  if (typeof text !== 'string' || !text.trim()) {
-    ctx.body = new ResModel(null, '解析内容不能为空', 'error')
-    return
-  }
-  if (text.length > MAX_TEXT_LENGTH) {
-    ctx.body = new ResModel(null, `解析内容不能超过 ${MAX_TEXT_LENGTH} 个字符`, 'error')
-    return
-  }
-  const timeZone = resolveParseTimeZone(timezone)
-  if (!timeZone.ok) {
-    ctx.body = new ResModel(null, '时区不正确', 'error')
-    return
-  }
+  const parsedBatch = parseOrFail(ctx, parseBatchInputSchema, body)
+  if (!parsedBatch) return
+  const { lines } = parsedBatch
+  const timeZone = { ok: true as const, timeZone: parsedBatch.timeZone }
 
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-  if (lines.length > MAX_LINE_COUNT) {
-    ctx.body = new ResModel(null, `每次最多解析 ${MAX_LINE_COUNT} 条记录`, 'error')
-    return
-  }
-  if (lines.some((line) => line.length > MAX_LINE_LENGTH)) {
-    ctx.body = new ResModel(null, `每条记录不能超过 ${MAX_LINE_LENGTH} 个字符`, 'error')
-    return
-  }
-
-  // ② billId 必填与成员校验（缺账本不计次、不打上游）
-  if (!billId) {
+  // ② billId 必填与成员校验（缺账本不计次、不打上游；保持缺账本审计写入）
+  const parsedBillId = billIdSchema.safeParse(rawBillId)
+  if (!parsedBillId.success) {
     audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
-    ctx.body = new ResModel(null, '请选择账本', 'error')
+    ctx.body = new ResModel(null, VALIDATION_MSG.BILL_ID_REQUIRED, 'error')
     return
   }
   if (!userId) {
@@ -229,24 +208,15 @@ router.post('/parse-one', async (ctx: HttpContext) => {
   }
 
   // ① 输入校验（不计次、可不打审计）
-  if (!trimmed) {
-    ctx.body = new ResModel(null, '解析内容不能为空', 'error')
-    return
-  }
-  if (trimmed.length > MAX_PARSE_ONE_LENGTH) {
-    ctx.body = new ResModel(null, `解析内容不能超过 ${MAX_PARSE_ONE_LENGTH} 个字符`, 'error')
-    return
-  }
-  const timeZone = resolveParseTimeZone(timezone)
-  if (!timeZone.ok) {
-    ctx.body = new ResModel(null, '时区不正确', 'error')
-    return
-  }
+  const parsedOne = parseOrFail(ctx, parseOneInputSchema, body)
+  if (!parsedOne) return
+  const timeZone = { ok: true as const, timeZone: parsedOne.timeZone }
 
-  // ② billId 必填与成员校验（缺账本不计次）
-  if (!billId) {
+  // ② billId 必填与成员校验（缺账本不计次；保持缺账本审计写入）
+  const parsedOneBillId = billIdSchema.safeParse(rawBillId)
+  if (!parsedOneBillId.success) {
     audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
-    ctx.body = new ResModel(null, '请选择账本', 'error')
+    ctx.body = new ResModel(null, VALIDATION_MSG.BILL_ID_REQUIRED, 'error')
     return
   }
   if (!userId) {
@@ -354,15 +324,17 @@ router.post('/parse-image', async (ctx: HttpContext) => {
   }
 
   // ① 至少有文件字段（细校验在 service；缺文件不计次、可不打审计）
-  if (!fileField || (Array.isArray(fileField) && !fileField.length)) {
+  const uploadFiles = pickUploadFiles(ctx)
+  if (!fileField || uploadFiles.length === 0) {
     ctx.body = new ResModel(null, '请选择 1～9 张图片', 'error')
     return
   }
 
-  // ② billId 与成员（缺账本不计次）
-  if (!billId) {
+  // ② billId 与成员（缺账本不计次；保持缺账本审计写入）
+  const parsedImgBillId = billIdSchema.safeParse(body.billId)
+  if (!parsedImgBillId.success) {
     audit({ upstreamRequested: false, outcome: 'error', errorCategory: 'forbidden_bill' })
-    ctx.body = new ResModel(null, '请选择账本', 'error')
+    ctx.body = new ResModel(null, VALIDATION_MSG.BILL_ID_REQUIRED, 'error')
     return
   }
   if (!userId) {
@@ -476,21 +448,10 @@ router.post('/annual-narrative', async (ctx: HttpContext) => {
   }
 
   // ① 输入校验（不计次、不打审计）
-  if (!billId) {
-    ctx.body = new ResModel(null, '账本id不能为空', 'error')
-    return
-  }
-  const yearText = body.year === undefined || body.year === null ? '' : String(body.year)
-  const year = Number(yearText)
-  if (!/^\d{4}$/.test(yearText) || !isValidReportYear(year)) {
-    ctx.body = new ResModel(null, '年份不正确', 'error')
-    return
-  }
-  const timeZone = resolveTimeZone(body.timezone)
-  if (!timeZone.ok) {
-    ctx.body = new ResModel(null, '时区不正确', 'error')
-    return
-  }
+  const parsedAnnual = parseOrFail(ctx, annualNarrativeBodySchema, body)
+  if (!parsedAnnual) return
+  const { year } = parsedAnnual
+  const timeZone = { ok: true as const, timeZone: parsedAnnual.timezone }
 
   // ② 成员校验（非成员不计次、不返回金额）
   const member = userId ? await readBillRole(userId, billId) : null
@@ -588,17 +549,13 @@ router.post('/chat', async (ctx: HttpContext) => {
  */
 router.post('/chat/abort', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const body = readBody<{ billId?: string; sessionId?: string }>(ctx)
-  const billId = body.billId ? String(body.billId) : ''
-  const sessionId = body.sessionId ? String(body.sessionId) : ''
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
-  if (!billId || !sessionId) {
-    ctx.body = new ResModel(null, '账本和会话不能为空', 'error')
-    return
-  }
+  const parsed = parseOrFail(ctx, chatAbortBodySchema, ctx.request.body ?? {})
+  if (!parsed) return
+  const { billId, sessionId } = parsed
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -612,15 +569,13 @@ router.post('/chat/abort', async (ctx: HttpContext) => {
 /** 会话列表 */
 router.get('/chat/sessions', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const billId = String(ctx.query.billId || '')
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
-  if (!billId) {
-    ctx.body = new ResModel(null, '账本不能为空', 'error')
-    return
-  }
+  const parsed = parseOrFail(ctx, chatBillIdSchema, ctx.query)
+  if (!parsed) return
+  const { billId } = parsed
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -634,12 +589,16 @@ router.get('/chat/sessions', async (ctx: HttpContext) => {
 /** 会话详情 */
 router.get('/chat/sessions/:sessionId', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const billId = String(ctx.query.billId || '')
-  const sessionId = String(ctx.params.sessionId || '')
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
+  const parsedParams = parseOrFail(ctx, chatSessionParamsSchema, ctx.params)
+  if (!parsedParams) return
+  const parsedQuery = parseOrFail(ctx, chatBillIdSchema, ctx.query)
+  if (!parsedQuery) return
+  const { sessionId } = parsedParams
+  const { billId } = parsedQuery
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -660,16 +619,13 @@ router.get('/chat/sessions/:sessionId', async (ctx: HttpContext) => {
 /** 开启新对话 */
 router.post('/chat/sessions', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const body = readBody<{ billId?: string }>(ctx)
-  const billId = body.billId ? String(body.billId) : ''
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
-  if (!billId) {
-    ctx.body = new ResModel(null, '账本不能为空', 'error')
-    return
-  }
+  const parsed = parseOrFail(ctx, chatBillIdSchema, ctx.request.body ?? {})
+  if (!parsed) return
+  const { billId } = parsed
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -682,12 +638,16 @@ router.post('/chat/sessions', async (ctx: HttpContext) => {
 /** 软删会话 */
 router.delete('/chat/sessions/:sessionId', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const billId = String(ctx.query.billId || '')
-  const sessionId = String(ctx.params.sessionId || '')
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
+  const parsedParams = parseOrFail(ctx, chatSessionParamsSchema, ctx.params)
+  if (!parsedParams) return
+  const parsedQuery = parseOrFail(ctx, chatBillIdSchema, ctx.query)
+  if (!parsedQuery) return
+  const { sessionId } = parsedParams
+  const { billId } = parsedQuery
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -706,11 +666,13 @@ router.delete('/chat/sessions/:sessionId', async (ctx: HttpContext) => {
 /** 偏好 GET */
 router.get('/chat/preferences', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const billId = String(ctx.query.billId || '')
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
+  const parsed = parseOrFail(ctx, chatBillIdSchema, ctx.query)
+  if (!parsed) return
+  const { billId } = parsed
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -723,38 +685,25 @@ router.get('/chat/preferences', async (ctx: HttpContext) => {
 /** 偏好 PUT */
 router.put('/chat/preferences', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const body = readBody<{
-    billId?: string
-    answerStyle?: preferenceStore.AnswerStyle
-    amountFocus?: preferenceStore.AmountFocus
-    note?: string | null
-  }>(ctx)
-  const billId = body.billId ? String(body.billId) : ''
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
-  if (!billId) {
-    ctx.body = new ResModel(null, '账本不能为空', 'error')
-    return
-  }
+  const rawBody = ctx.request.body ?? {}
+  const parsedBill = parseOrFail(ctx, chatBillIdSchema, rawBody)
+  if (!parsedBill) return
+  const { billId } = parsedBill
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
     return
   }
-  if (
-    body.answerStyle === undefined &&
-    body.amountFocus === undefined &&
-    body.note === undefined
-  ) {
-    ctx.body = new ResModel(null, '请至少提供一项偏好', 'error')
-    return
-  }
+  const parsedPrefs = parseOrFail(ctx, putPreferencesFieldsSchema, rawBody)
+  if (!parsedPrefs) return
   const [err, preferences] = await preferenceStore.upsertPreferences(userId, billId, {
-    answerStyle: body.answerStyle,
-    amountFocus: body.amountFocus,
-    note: body.note
+    answerStyle: parsedPrefs.answerStyle,
+    amountFocus: parsedPrefs.amountFocus,
+    note: parsedPrefs.note
   })
   if (err) {
     ctx.body = new ResModel(null, err, 'error')
@@ -766,11 +715,13 @@ router.put('/chat/preferences', async (ctx: HttpContext) => {
 /** 偏好清空 */
 router.delete('/chat/preferences', async (ctx: HttpContext) => {
   const userId = currentUserId(ctx) || ''
-  const billId = String(ctx.query.billId || '')
   if (!userId) {
     ctx.body = new ResModel(null, '请先登录', 'error')
     return
   }
+  const parsed = parseOrFail(ctx, chatBillIdSchema, ctx.query)
+  if (!parsed) return
+  const { billId } = parsed
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
     ctx.body = new ResModel(null, '不是该账本成员', 'error')
@@ -781,3 +732,4 @@ router.delete('/chat/preferences', async (ctx: HttpContext) => {
 })
 
 export default router
+

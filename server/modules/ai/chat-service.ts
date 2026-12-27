@@ -19,7 +19,8 @@ import {
   type AiErrorCategory
 } from '../../utils/ai'
 import { readBillRole } from '../access'
-import { resolveTimeZone } from '../../utils/timezone'
+import { extractErrorMessage } from '../../http/validate'
+import { chatBodySchema } from './schema'
 import * as chatStore from './chat-store'
 import * as preferenceStore from './preference-store'
 import {
@@ -32,7 +33,6 @@ import {
 import { runAskStream } from './agent-runtime'
 import { acquireSessionExclusive, registerActiveStream } from './active-streams'
 
-const MAX_TEXT = 2000
 
 const todayLabel = (timeZone: string) => {
   const parts = new Intl.DateTimeFormat('zh-CN', {
@@ -43,22 +43,6 @@ const todayLabel = (timeZone: string) => {
     weekday: 'short'
   }).format(new Date())
   return parts
-}
-
-const extractLastUserText = (messages: UIMessage[]): string => {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i]
-    if (m.role !== 'user') continue
-    const parts = Array.isArray(m.parts) ? m.parts : []
-    const texts = parts
-      .filter((p): p is { type: 'text'; text: string } => p.type === 'text' && typeof (p as { text?: string }).text === 'string')
-      .map((p) => p.text)
-    if (texts.length) return texts.join('\n').trim()
-    // 兼容旧 content 字段
-    const content = (m as { content?: unknown }).content
-    if (typeof content === 'string') return content.trim()
-  }
-  return ''
 }
 
 export type ChatJsonResult = {
@@ -109,9 +93,11 @@ export const handleChat = async (
   userId: string
 ): Promise<'streamed' | ChatJsonResult> => {
   const started = Date.now()
-  const billId = body.billId ? String(body.billId) : ''
-  const messages = Array.isArray(body.messages) ? body.messages : []
-  const userText = extractLastUserText(messages)
+  const parsed = chatBodySchema.safeParse(body ?? {})
+  if (!parsed.success) {
+    return { ok: false, message: extractErrorMessage(parsed.error.issues, chatBodySchema) }
+  }
+  const { billId, messages, userText, timeZone } = parsed.data
 
   const audit = (fields: {
     upstreamRequested: boolean
@@ -138,12 +124,7 @@ export const handleChat = async (
     }
   }
 
-  if (!billId) return { ok: false, message: '账本不能为空' }
-  if (!userText) return { ok: false, message: '请输入问题' }
-  if ([...userText].length > MAX_TEXT) return { ok: false, message: `问题不能超过 ${MAX_TEXT} 字` }
-
-  const tz = resolveTimeZone(body.timezone)
-  if (!tz.ok) return { ok: false, message: '时区不正确' }
+  const tz = { ok: true as const, timeZone }
 
   const member = await readBillRole(userId, billId)
   if (member.kind !== 'member') {
@@ -152,7 +133,7 @@ export const handleChat = async (
   }
 
   // 绑定/创建会话
-  let sessionId = body.sessionId ? String(body.sessionId) : ''
+  let sessionId = parsed.data.sessionId
   if (sessionId) {
     const owned = await chatStore.getOwnedSession(sessionId, userId, billId)
     if (!owned) return { ok: false, message: '会话不存在' }
@@ -482,3 +463,4 @@ export const handleChat = async (
     if (!holdUntilPersist) releaseSession()
   }
 }
+

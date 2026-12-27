@@ -1,6 +1,7 @@
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
-import { queryString, readBody, type HttpContext } from '../../types/domain'
+import { parseOrFail } from '../../http/validate'
+import { type HttpContext } from '../../types/domain'
 import VERSION from '../../config/version'
 import { currentUserId } from '../../http/current-user'
 import { shanghaiDateTime } from './time-window'
@@ -22,53 +23,35 @@ import type {
   ActionLogListResult,
   AiAuditListInput,
   AiAuditListResult,
-  BillDetailInput,
   BillDetailResult,
   BillListInput,
   BillListResult,
   CatalogDefaultListInput,
   CatalogDefaultListResult,
-  CreateCatalogDefaultInput,
   CreateCatalogDefaultResult,
-  DeleteCatalogDefaultInput,
   DeleteCatalogDefaultResult,
-  OverviewInput,
   OverviewResult,
-  RenameCatalogDefaultInput,
   RenameCatalogDefaultResult,
   SecurityEventListInput,
   SecurityEventListResult,
-  UserDetailInput,
   UserDetailResult,
   UserListInput,
   UserListResult
 } from './types'
+import {
+  adminActionLogListQuerySchema,
+  adminAiAuditListQuerySchema,
+  adminCatalogDefaultListQuerySchema,
+  adminCatalogDefaultParamsSchema,
+  adminCreateCatalogDefaultBodySchema,
+  adminIdParamsSchema,
+  adminOverviewQuerySchema,
+  adminPagedKeywordQuerySchema,
+  adminRenameCatalogDefaultBodySchema,
+  adminSecurityEventListQuerySchema
+} from './schema'
 
 const router = new KoaRouter({ prefix: `/api/${VERSION}/admin` })
-
-const truthy = (v: unknown) => v === true || v === 'true' || v === '1'
-
-const parseMs = (raw: string | undefined) => {
-  if (!raw) return undefined
-  const n = Number(raw)
-  return Number.isFinite(n) ? n : undefined
-}
-
-const readAiAuditQuery = (ctx: HttpContext): AiAuditListInput => ({
-  keyword: queryString(ctx.query.keyword) || '',
-  outcome: queryString(ctx.query.outcome) || '',
-  page: Number(queryString(ctx.query.page) || 1),
-  pageSize: Number(queryString(ctx.query.pageSize) || 20),
-  capability: queryString(ctx.query.capability) || undefined,
-  errorCategory: queryString(ctx.query.errorCategory) || undefined,
-  result: queryString(ctx.query.result) || undefined,
-  billKeyword: queryString(ctx.query.billKeyword) || undefined,
-  userId: queryString(ctx.query.userId) || undefined,
-  beginDate: parseMs(queryString(ctx.query.beginDate)),
-  endDate: parseMs(queryString(ctx.query.endDate)),
-  range: queryString(ctx.query.range) || undefined,
-  intent: queryString(ctx.query.intent) || undefined
-})
 
 const csvCell = (value: unknown) => {
   const text = value == null ? '' : String(value)
@@ -83,28 +66,25 @@ const auditResultLabel = (row: { outcome: string; errorCategory: string }) => {
 
 router.get('/overview', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const raw = queryString(ctx.query.range)
-  const input: OverviewInput = { range: raw === '30' ? 30 : 7 }
-  const data: OverviewResult = await getOverview(input.range)
+  const query = parseOrFail(ctx, adminOverviewQuerySchema, ctx.query)
+  if (!query) return
+  const data: OverviewResult = await getOverview(query.range)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.get('/users', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: UserListInput = {
-    keyword: queryString(ctx.query.keyword) || '',
-    includeDeleted: truthy(queryString(ctx.query.includeDeleted)),
-    page: Number(queryString(ctx.query.page) || 1),
-    pageSize: Number(queryString(ctx.query.pageSize) || 20)
-  }
+  const input: UserListInput | null = parseOrFail(ctx, adminPagedKeywordQuerySchema, ctx.query)
+  if (!input) return
   const data: UserListResult = await listUsers(input)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.get('/users/:id', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: UserDetailInput = { id: String(ctx.params.id || '') }
-  const data: UserDetailResult | null = await getUserDetail(input.id)
+  const params = parseOrFail(ctx, adminIdParamsSchema, ctx.params)
+  if (!params) return
+  const data: UserDetailResult | null = await getUserDetail(params.id)
   if (!data) {
     ctx.body = new ResModel(null, '找不到用户', 'error')
     return
@@ -114,20 +94,17 @@ router.get('/users/:id', async (ctx: HttpContext) => {
 
 router.get('/bills', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: BillListInput = {
-    keyword: queryString(ctx.query.keyword) || '',
-    includeDeleted: truthy(queryString(ctx.query.includeDeleted)),
-    page: Number(queryString(ctx.query.page) || 1),
-    pageSize: Number(queryString(ctx.query.pageSize) || 20)
-  }
+  const input: BillListInput | null = parseOrFail(ctx, adminPagedKeywordQuerySchema, ctx.query)
+  if (!input) return
   const data: BillListResult = await listBills(input)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.get('/bills/:id', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: BillDetailInput = { id: String(ctx.params.id || '') }
-  const data: BillDetailResult | null = await getBillDetail(input.id)
+  const params = parseOrFail(ctx, adminIdParamsSchema, ctx.params)
+  if (!params) return
+  const data: BillDetailResult | null = await getBillDetail(params.id)
   if (!data) {
     ctx.body = new ResModel(null, '找不到账本', 'error')
     return
@@ -137,47 +114,33 @@ router.get('/bills/:id', async (ctx: HttpContext) => {
 
 router.get('/security-events', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: SecurityEventListInput = {
-    beginDate: parseMs(queryString(ctx.query.beginDate)),
-    endDate: parseMs(queryString(ctx.query.endDate)),
-    range: queryString(ctx.query.range) || undefined,
-    action: queryString(ctx.query.action) || undefined,
-    outcome: queryString(ctx.query.outcome) || undefined,
-    keyword: queryString(ctx.query.keyword) || undefined,
-    userId: queryString(ctx.query.userId) || undefined,
-    page: Number(queryString(ctx.query.page) || 1),
-    pageSize: Number(queryString(ctx.query.pageSize) || 20)
-  }
+  const input: SecurityEventListInput | null = parseOrFail(ctx, adminSecurityEventListQuerySchema, ctx.query)
+  if (!input) return
   const data: SecurityEventListResult = await listSecurityEvents(input)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.get('/action-logs', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: ActionLogListInput = {
-    scope: queryString(ctx.query.scope) || 'admin',
-    action: queryString(ctx.query.action) || undefined,
-    billId: queryString(ctx.query.billId) || undefined,
-    beginDate: parseMs(queryString(ctx.query.beginDate)),
-    endDate: parseMs(queryString(ctx.query.endDate)),
-    range: queryString(ctx.query.range) || undefined,
-    page: Number(queryString(ctx.query.page) || 1),
-    pageSize: Number(queryString(ctx.query.pageSize) || 20)
-  }
+  const input: ActionLogListInput | null = parseOrFail(ctx, adminActionLogListQuerySchema, ctx.query)
+  if (!input) return
   const data: ActionLogListResult = await listActionLogs(input)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.get('/ai-audits', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const data: AiAuditListResult = await listAiAudits(readAiAuditQuery(ctx))
+  const input: AiAuditListInput | null = parseOrFail(ctx, adminAiAuditListQuerySchema, ctx.query)
+  if (!input) return
+  const data: AiAuditListResult = await listAiAudits(input)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.get('/ai-audits/export', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input = readAiAuditQuery(ctx)
-  input.exportMax = 5000
+  const parsed = parseOrFail(ctx, adminAiAuditListQuerySchema, ctx.query)
+  if (!parsed) return
+  const input: AiAuditListInput = { ...parsed, exportMax: 5000 }
   const data = await listAiAudits(input)
   if (data.total > 5000) {
     ctx.set('X-Export-Truncated', '1')
@@ -225,22 +188,17 @@ router.get('/ai-audits/export', async (ctx: HttpContext) => {
 
 router.get('/catalog-defaults', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: CatalogDefaultListInput = {
-    kind: queryString(ctx.query.kind) || '',
-    includeDeleted: truthy(queryString(ctx.query.includeDeleted))
-  }
+  const input: CatalogDefaultListInput | null = parseOrFail(ctx, adminCatalogDefaultListQuerySchema, ctx.query)
+  if (!input) return
   const data: CatalogDefaultListResult = await listCatalogDefaults(input)
   ctx.body = new ResModel(data, '查询成功')
 })
 
 router.post('/catalog-defaults', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const body = readBody<CreateCatalogDefaultInput>(ctx)
-  const [err, data] = await createCatalogDefault(
-    String(body.kind || ''),
-    String(body.name || ''),
-    currentUserId(ctx) || ''
-  )
+  const body = parseOrFail(ctx, adminCreateCatalogDefaultBodySchema, ctx.request.body ?? {})
+  if (!body) return
+  const [err, data] = await createCatalogDefault(body.kind, body.name, currentUserId(ctx) || '')
   if (err) {
     ctx.body = new ResModel(null, err, 'error')
     return
@@ -251,13 +209,11 @@ router.post('/catalog-defaults', async (ctx: HttpContext) => {
 
 router.put('/catalog-defaults/:kind/:id', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const body = readBody<Pick<RenameCatalogDefaultInput, 'name'>>(ctx)
-  const input: RenameCatalogDefaultInput = {
-    kind: String(ctx.params.kind || ''),
-    id: String(ctx.params.id || ''),
-    name: String(body.name || '')
-  }
-  const [err] = await renameCatalogDefault(input.kind, input.id, input.name, currentUserId(ctx) || '')
+  const params = parseOrFail(ctx, adminCatalogDefaultParamsSchema, ctx.params)
+  if (!params) return
+  const body = parseOrFail(ctx, adminRenameCatalogDefaultBodySchema, ctx.request.body ?? {})
+  if (!body) return
+  const [err] = await renameCatalogDefault(params.kind, params.id, body.name, currentUserId(ctx) || '')
   if (err) {
     ctx.body = new ResModel(null, err, 'error')
     return
@@ -268,11 +224,9 @@ router.put('/catalog-defaults/:kind/:id', async (ctx: HttpContext) => {
 
 router.post('/catalog-defaults/:kind/:id/delete', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
-  const input: DeleteCatalogDefaultInput = {
-    kind: String(ctx.params.kind || ''),
-    id: String(ctx.params.id || '')
-  }
-  const [err] = await deleteCatalogDefault(input.kind, input.id, currentUserId(ctx) || '')
+  const params = parseOrFail(ctx, adminCatalogDefaultParamsSchema, ctx.params)
+  if (!params) return
+  const [err] = await deleteCatalogDefault(params.kind, params.id, currentUserId(ctx) || '')
   if (err) {
     ctx.body = new ResModel(null, err, 'error')
     return

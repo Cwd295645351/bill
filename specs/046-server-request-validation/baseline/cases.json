@@ -1,0 +1,1253 @@
+[
+  {
+    "id": "auth-login-config-valid",
+    "module": "auth",
+    "category": "valid_readonly",
+    "auth": false,
+    "method": "GET",
+    "path": "/api/v1/common/login_config",
+    "expect": {
+      "status": 200,
+      "retCode": 0
+    }
+  },
+  {
+    "id": "auth-captcha-valid",
+    "module": "auth",
+    "category": "valid_readonly",
+    "auth": false,
+    "method": "GET",
+    "path": "/api/v1/common/captcha",
+    "expect": {
+      "status": 200,
+      "retCode": 0
+    }
+  },
+  {
+    "id": "auth-avatar-file-403",
+    "module": "auth",
+    "category": "signed_file_403",
+    "auth": false,
+    "method": "GET",
+    "path": "/api/v1/common/avatar/file?userId=invalid&exp=0&sig=bad",
+    "expect": {
+      "status": 403,
+      "retCode": 1
+    }
+  },
+  {
+    "id": "auth-login-invalid-username",
+    "module": "auth",
+    "category": "invalid_format",
+    "auth": false,
+    "method": "POST",
+    "path": "/api/v1/common/login",
+    "body": {
+      "username": "ab",
+      "password": "cipher-value"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "用户名不符合规范"
+    }
+  },
+  {
+    "id": "auth-login-empty-password",
+    "module": "auth",
+    "category": "missing_required",
+    "auth": false,
+    "method": "POST",
+    "path": "/api/v1/common/login",
+    "body": {
+      "username": "valid_user",
+      "password": ""
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "密码不符合规范"
+    }
+  },
+  {
+    "id": "auth-login-malformed-type",
+    "module": "auth",
+    "category": "malformed_type",
+    "auth": false,
+    "method": "POST",
+    "path": "/api/v1/common/login",
+    "body": {
+      "username": {
+        "bad": 1
+      },
+      "password": [
+        "bad"
+      ]
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "用户名不符合规范"
+    }
+  },
+  {
+    "id": "auth-wxlogin-missing-code",
+    "module": "auth",
+    "category": "missing_required",
+    "auth": false,
+    "method": "POST",
+    "path": "/api/v1/common/wxLogin",
+    "body": {},
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "code不能为空"
+    }
+  },
+  {
+    "id": "auth-wxbind-missing-ticket",
+    "module": "auth",
+    "category": "client_preserved",
+    "auth": false,
+    "method": "POST",
+    "path": "/api/v1/common/wxBind",
+    "body": {
+      "username": "valid_user",
+      "password": "cipher-value"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "绑定凭证不能为空"
+    }
+  },
+  {
+    "id": "auth-wxregister-missing-ticket",
+    "module": "auth",
+    "category": "client_preserved",
+    "auth": false,
+    "method": "POST",
+    "path": "/api/v1/common/wxRegister",
+    "body": {
+      "username": "valid_user",
+      "password": "cipher-value"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "绑定凭证不能为空"
+    }
+  },
+  {
+    "id": "auth-refresh-missing-token",
+    "module": "auth",
+    "category": "client_preserved",
+    "auth": false,
+    "method": "PUT",
+    "path": "/api/v1/common/refreshToken",
+    "body": {},
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "无效参数refreshToken"
+    }
+  },
+  {
+    "id": "auth-password-missing",
+    "module": "auth",
+    "category": "client_preserved",
+    "auth": true,
+    "method": "PUT",
+    "path": "/api/v1/common/password",
+    "body": {
+      "oldPassword": "only-old"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "请填写旧密码和新密码"
+    }
+  },
+  {
+    "id": "bill-list-valid",
+    "module": "bill",
+    "category": "valid_readonly",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/bill/list",
+    "expect": {
+      "status": 200,
+      "retCode": 0
+    }
+  },
+  {
+    "id": "bill-detail-missing-id-fr011",
+    "module": "bill",
+    "category": "fr011_fix",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/bill",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "bill-create-malformed-name",
+    "module": "bill",
+    "category": "malformed_type",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/bill",
+    "body": {
+      "name": 12345
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本名称不符合规范"
+    }
+  },
+  {
+    "id": "bill-rename-missing-id",
+    "module": "bill",
+    "category": "missing_required",
+    "auth": true,
+    "method": "PUT",
+    "path": "/api/v1/bill",
+    "body": {
+      "name": "家庭账本"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "bill-delete-missing-id-miniapp-query",
+    "module": "bill",
+    "category": "missing_required",
+    "auth": true,
+    "method": "DELETE",
+    "path": "/api/v1/bill",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "bill-invite-missing-id",
+    "module": "bill",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/bill/invite",
+    "body": {},
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "bill-join-missing-code-preserved",
+    "module": "bill",
+    "category": "client_preserved",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/bill/join",
+    "body": {},
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "邀请码不能为空"
+    }
+  },
+  {
+    "id": "bill-quit-missing-userid",
+    "module": "bill",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/bill/quit",
+    "body": {
+      "id": "bill-1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "userId不能为空"
+    }
+  },
+  {
+    "id": "plan-list-missing-billid",
+    "module": "plan",
+    "category": "missing_required",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/plan/list",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "plan-add-priority-zero-boundary",
+    "module": "plan",
+    "category": "boundary",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/plan",
+    "body": {
+      "billId": "b1",
+      "title": "测试标题",
+      "context": "测试内容",
+      "priority": 0
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "优先级不能为空"
+    }
+  },
+  {
+    "id": "plan-edit-missing-id",
+    "module": "plan",
+    "category": "missing_required",
+    "auth": true,
+    "method": "PUT",
+    "path": "/api/v1/plan",
+    "body": {
+      "billId": "b1",
+      "title": "t",
+      "context": "c",
+      "priority": 1
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "计划id不能为空"
+    }
+  },
+  {
+    "id": "plan-delete-missing-billid",
+    "module": "plan",
+    "category": "missing_required",
+    "auth": true,
+    "method": "DELETE",
+    "path": "/api/v1/plan?id=p1",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "budget-list-missing-year",
+    "module": "budget",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/budget/list?billId=b1",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "年份不能为空"
+    }
+  },
+  {
+    "id": "budget-list-invalid-year",
+    "module": "budget",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/budget/list?billId=b1&date=26",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "年份不正确"
+    }
+  },
+  {
+    "id": "budget-add-money-zero-boundary",
+    "module": "budget",
+    "category": "boundary",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/budget",
+    "body": {
+      "billId": "b1",
+      "date": 2026,
+      "costTypeId": "c1",
+      "money": 0
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "金额不能为空"
+    }
+  },
+  {
+    "id": "budget-delete-missing-date",
+    "module": "budget",
+    "category": "missing_required",
+    "auth": true,
+    "method": "DELETE",
+    "path": "/api/v1/budget?id=1&billId=b1",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "记账时间不能为空"
+    }
+  },
+  {
+    "id": "catalog-cost-create-missing-billid",
+    "module": "catalog",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/billtype/costType/create",
+    "body": {
+      "name": "餐饮"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "catalog-cost-create-malformed-name-sc002",
+    "module": "catalog",
+    "category": "malformed_type",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/billtype/costType/create",
+    "body": {
+      "billId": "b1",
+      "name": {
+        "bad": true
+      }
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "类型名称不能为空"
+    }
+  },
+  {
+    "id": "catalog-income-edit-missing-id",
+    "module": "catalog",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "PUT",
+    "path": "/api/v1/billtype/incomeType/edit",
+    "body": {
+      "billId": "b1",
+      "name": "工资"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "catalog-rule-saveyearly-missing-ruleid",
+    "module": "catalog",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/billtype/overviewRule/saveYearly",
+    "body": {
+      "billId": "b1",
+      "year": 2026
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "规则ID不能为空"
+    }
+  },
+  {
+    "id": "catalog-rule-saveyearly-missing-year",
+    "module": "catalog",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/billtype/overviewRule/saveYearly",
+    "body": {
+      "billId": "b1",
+      "ruleId": "r1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "年份不能为空"
+    }
+  },
+  {
+    "id": "tx-image-file-403",
+    "module": "transaction",
+    "category": "signed_file_403",
+    "auth": false,
+    "method": "GET",
+    "path": "/api/v1/transaction/image/file?id=bad&exp=0&sig=bad",
+    "expect": {
+      "status": 403,
+      "retCode": 1
+    }
+  },
+  {
+    "id": "tx-list-missing-billid",
+    "module": "transaction",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/transaction/list",
+    "body": {
+      "pageIndex": 0,
+      "pageSize": 999
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "tx-add-money-empty-string",
+    "module": "transaction",
+    "category": "boundary",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/transaction",
+    "body": {
+      "billId": "b1",
+      "date": 1700000000000,
+      "money": "",
+      "type": 1
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "金额不能为空"
+    }
+  },
+  {
+    "id": "tx-batch-empty-list",
+    "module": "transaction",
+    "category": "boundary",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/transaction/batch",
+    "body": {
+      "list": []
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "批量数据不能为空"
+    }
+  },
+  {
+    "id": "tx-batch-over-100",
+    "module": "transaction",
+    "category": "boundary",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/transaction/batch",
+    "body": {
+      "list": [
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        },
+        {
+          "billId": "b1"
+        }
+      ]
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "一次最多新增 100 条"
+    }
+  },
+  {
+    "id": "tx-delete-missing-id",
+    "module": "transaction",
+    "category": "missing_required",
+    "auth": true,
+    "method": "DELETE",
+    "path": "/api/v1/transaction",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "tx-export-missing-type",
+    "module": "transaction",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/transaction/export",
+    "body": {
+      "billId": "b1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "类型不能为空"
+    }
+  },
+  {
+    "id": "overview-balance-missing-billid",
+    "module": "overview",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/overview/balance",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "overview-settlement-bad-bool",
+    "module": "overview",
+    "category": "malformed_type",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/overview/settlement",
+    "body": {
+      "billId": "b1",
+      "beginDate": "2026-01-01",
+      "endDate": "2026-01-31",
+      "cumulativeIncome": "true"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "按累计收入分参数不正确"
+    }
+  },
+  {
+    "id": "overview-records-dup-belong",
+    "module": "overview",
+    "category": "boundary",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/overview/records?billId=b1&beginDate=2026-01-01&endDate=2026-01-31&costTypeId=c1&belongExact=true&belongUserIds=u1,u1",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "归属人列表无效"
+    }
+  },
+  {
+    "id": "overview-mobile-empty-cumulative",
+    "module": "overview",
+    "category": "boundary",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/overview/mobile?billId=b1&beginDate=2026-01-01&endDate=2026-01-31&cumulativeIncome=",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "按累计收入分参数不正确"
+    }
+  },
+  {
+    "id": "overview-fiveyear-missing-billid",
+    "module": "overview",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/overview/fiveYearCost",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "overview-annual-bad-timezone",
+    "module": "overview",
+    "category": "invalid_format",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/overview/annual-report?billId=b1&year=2026&timezone=Bad/Zone",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "时区不正确"
+    }
+  },
+  {
+    "id": "asset-members-missing-billid",
+    "module": "asset",
+    "category": "missing_required",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/asset/members",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "asset-add-missing-billid",
+    "module": "asset",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/asset",
+    "body": {
+      "name": "银行卡"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "asset-edit-missing-id",
+    "module": "asset",
+    "category": "missing_required",
+    "auth": true,
+    "method": "PUT",
+    "path": "/api/v1/asset",
+    "body": {
+      "name": "银行卡"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "asset-records-missing-assetid",
+    "module": "asset",
+    "category": "missing_required",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/asset/records",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "id不能为空"
+    }
+  },
+  {
+    "id": "asset-retire-missing-billid",
+    "module": "asset",
+    "category": "missing_required",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/asset/retire-plan",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "ai-parse-batch-empty-text",
+    "module": "ai",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/parse-batch",
+    "body": {
+      "text": "   ",
+      "billId": "b1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "解析内容不能为空"
+    }
+  },
+  {
+    "id": "ai-parse-batch-bad-timezone",
+    "module": "ai",
+    "category": "invalid_format",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/parse-batch",
+    "body": {
+      "text": "午饭 30",
+      "timezone": "Bad/Zone",
+      "billId": "b1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "时区不正确"
+    }
+  },
+  {
+    "id": "ai-parse-one-over-2000",
+    "module": "ai",
+    "category": "boundary",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/parse-one",
+    "body": {
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "billId": "b1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "解析内容不能超过 2000 个字符"
+    }
+  },
+  {
+    "id": "ai-annual-narrative-bad-year",
+    "module": "ai",
+    "category": "invalid_format",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/annual-narrative",
+    "body": {
+      "billId": "b1",
+      "year": "1899"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "年份不正确"
+    }
+  },
+  {
+    "id": "ai-chat-missing-billid",
+    "module": "ai",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/chat",
+    "body": {
+      "messages": []
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "ai-chat-empty-question",
+    "module": "ai",
+    "category": "missing_required",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/chat",
+    "body": {
+      "billId": "b1",
+      "messages": []
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "请输入问题"
+    }
+  },
+  {
+    "id": "ai-chat-abort-missing-session",
+    "module": "ai",
+    "category": "client_preserved",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/ai/chat/abort",
+    "body": {
+      "billId": "b1"
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本和会话不能为空"
+    }
+  },
+  {
+    "id": "ai-chat-sessions-missing-billid",
+    "module": "ai",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/ai/chat/sessions",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "ai-chat-prefs-missing-billid",
+    "module": "ai",
+    "category": "fr012_unified",
+    "auth": true,
+    "method": "PUT",
+    "path": "/api/v1/ai/chat/preferences",
+    "body": {},
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "message": "账本id不能为空"
+    }
+  },
+  {
+    "id": "admin-overview-nonadmin-first",
+    "module": "admin",
+    "category": "order_sensitive_fr007",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/admin/overview",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "messageNotContains": "参数不正确"
+    }
+  },
+  {
+    "id": "admin-catalog-create-nonadmin-before-validate",
+    "module": "admin",
+    "category": "order_sensitive_fr007",
+    "auth": true,
+    "method": "POST",
+    "path": "/api/v1/admin/catalog-defaults",
+    "body": {
+      "kind": {
+        "bad": 1
+      },
+      "name": [
+        "bad"
+      ]
+    },
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "messageNotContains": "参数不正确"
+    }
+  },
+  {
+    "id": "admin-ai-audits-export-nonadmin-first",
+    "module": "admin",
+    "category": "order_sensitive_fr007",
+    "auth": true,
+    "method": "GET",
+    "path": "/api/v1/admin/ai-audits/export?page=abc&pageSize=999",
+    "expect": {
+      "status": 200,
+      "retCode": 1,
+      "messageNotContains": "参数不正确"
+    }
+  }
+]

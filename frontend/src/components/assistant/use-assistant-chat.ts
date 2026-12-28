@@ -1,271 +1,586 @@
-import { useChat } from '@ai-sdk/react'
-import { DefaultChatTransport, type UIMessage } from 'ai'
-import { useEffect, useMemo, useRef, useState } from 'react'
+/**
+ * 会话级 Chat 实例：每个会话独立一份 Chat + transport，
+ * 实现多会话并发、流式写回目标隔离、切账本后台续跑。
+ *
+ * 为什么不用 useChat：它只能在 hook 里固定一个实例，无法按会话 new。
+ * Chat 实例必须放模块作用域：助手挂在账本布局上，回账本列表会卸载组件；
+ * 若实例跟着组件走，卸载就会中止在跑的流，「切走也在后台跑完」不成立。
+ */
+import { Chat } from "@ai-sdk/react";
 import {
-  abortChatStream,
-  createChatSession,
-  deleteChatPreferences,
-  deleteChatSession,
-  getChatPreferences,
-  getChatSession,
-  listChatSessions,
-  putChatPreferences,
-  type ChatPreferences,
-  type SessionGroup,
-} from '@/api/assistant'
-import { accessToken } from '@/session'
-import { toast } from '@/utils/toast'
+	type ChatInit,
+	type ChatStatus,
+	DefaultChatTransport,
+	type UIMessage,
+} from "ai";
+import {
+	type Dispatch,
+	type SetStateAction,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	abortChatStream,
+	type ChatPreferences,
+	createChatSession,
+	deleteChatPreferences,
+	deleteChatSession,
+	getChatPreferences,
+	getChatSession,
+	listChatSessions,
+	putChatPreferences,
+	type SessionGroup,
+} from "@/api/assistant";
+import { accessToken } from "@/session";
+import { toast } from "@/utils/toast";
 
-const STOPPED_MARK = '> 已停止生成'
-const STOPPED_SUFFIX = `\n\n${STOPPED_MARK}`
+const STOPPED_MARK = "> 已停止生成";
+const STOPPED_SUFFIX = `\n\n${STOPPED_MARK}`;
 const DEFAULT_PREFS: ChatPreferences = {
-  answerStyle: 'concise',
-  amountFocus: 'consumption',
-  note: null,
+	answerStyle: "concise",
+	amountFocus: "consumption",
+	note: null,
+};
+/** 最多保留的会话实例数，超出的已结束实例回收（历史仍可从后端重载） */
+const MAX_LIVE_INSTANCES = 8;
+const CHAT_API = "/api/v1/ai/chat";
+
+type LiveEntry = {
+	chat: Chat<UIMessage>;
+	createdAt: number;
+	finished: boolean;
+	/** 实例创建时所属账本：切走时判断能否领回，也防止跨账本刷列表 */
+	billId: string;
+	/** 流式期间后端还没落库，切走再回来要靠它把会话行补回左侧 */
+	title: string;
+	unsubscribe: () => void;
+};
+
+const chatRegistry = new Map<string, LiveEntry>();
+/** 已切走账本、仍在回答的实例：不中止，后台跑完写回原会话 */
+const detached = new Map<string, LiveEntry>();
+const historyCache = new Map<string, UIMessage[]>();
+const optimisticTitles = new Map<string, string>();
+/** 本地点过「停止」的会话：Chat 实例尚未带标注时给最后一条助手气泡补上 */
+const locallyStopped = new Set<string>();
+
+const registryListeners = new Set<() => void>();
+const bumpRegistry = () => {
+	for (const fn of registryListeners) fn();
+};
+
+/** 供 Chat 回调读取最新 UI 状态，避免闭包钉死旧账本 */
+const ui = {
+	billId: "",
+	refreshHistory: async () => {},
+};
+
+function useRegistryTick() {
+	const [, setTick] = useState(0);
+	useEffect(() => {
+		const onBump = () => setTick((n) => n + 1);
+		registryListeners.add(onBump);
+		return () => {
+			registryListeners.delete(onBump);
+		};
+	}, []);
 }
 
 function textOfMessage(m: UIMessage) {
-  const parts = Array.isArray(m.parts) ? m.parts : []
-  return parts
-    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-    .map((p) => p.text)
-    .join('')
+	const parts = Array.isArray(m.parts) ? m.parts : [];
+	return parts
+		.filter((p): p is { type: "text"; text: string } => p.type === "text")
+		.map((p) => p.text)
+		.join("");
 }
 
-function toUiMessages(rows: { role: string; content: string }[], prefix: string): UIMessage[] {
-  return (rows || []).map((m, index) => ({
-    id: `${prefix}-${index}`,
-    role: m.role as 'user' | 'assistant',
-    parts: [{ type: 'text' as const, text: m.content }],
-  }))
+function toUiMessages(
+	rows: { role: string; content: string }[],
+	prefix: string,
+): UIMessage[] {
+	return (rows || []).map((m, index) => ({
+		id: `${prefix}-${index}`,
+		role: m.role as "user" | "assistant",
+		parts: [{ type: "text" as const, text: m.content }],
+	}));
 }
 
 function withStoppedMark(msgs: UIMessage[]): UIMessage[] {
-  if (!msgs.length) return msgs
-  const last = msgs[msgs.length - 1]
-  if (last.role !== 'assistant') return msgs
-  if (textOfMessage(last).includes(STOPPED_MARK)) return msgs
-  let lastTextIdx = -1
-  const parts = Array.isArray(last.parts) ? last.parts : []
-  parts.forEach((p, i) => {
-    if (p.type === 'text') lastTextIdx = i
-  })
-  if (lastTextIdx < 0) return msgs
-  return [
-    ...msgs.slice(0, -1),
-    {
-      ...last,
-      parts: parts.map((p, i) =>
-        i === lastTextIdx && p.type === 'text' ? { ...p, text: `${p.text.trim()}${STOPPED_SUFFIX}` } : p,
-      ),
-    },
-  ]
+	if (!msgs.length) return msgs;
+	const last = msgs[msgs.length - 1];
+	if (last.role !== "assistant") return msgs;
+	if (textOfMessage(last).includes(STOPPED_MARK)) return msgs;
+	let lastTextIdx = -1;
+	const parts = Array.isArray(last.parts) ? last.parts : [];
+	parts.forEach((p, i) => {
+		if (p.type === "text") lastTextIdx = i;
+	});
+	if (lastTextIdx < 0) return msgs;
+	return [
+		...msgs.slice(0, -1),
+		{
+			...last,
+			parts: parts.map((p, i) =>
+				i === lastTextIdx && p.type === "text"
+					? { ...p, text: `${p.text.trim()}${STOPPED_SUFFIX}` }
+					: p,
+			),
+		},
+	];
+}
+
+function isStreamingStatus(status: ChatStatus | string) {
+	return status === "submitted" || status === "streaming";
+}
+
+function authHeaders() {
+	return { Authorization: accessToken() ? `bearer ${accessToken()}` : "" };
+}
+
+function resolveTimeZone() {
+	return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
+}
+
+function createLiveEntry(
+	sid: string,
+	targetBillId: string,
+	seed: UIMessage[],
+): LiveEntry {
+	const stillOnSameBill = () => ui.billId === targetBillId;
+	const init: ChatInit<UIMessage> = {
+		id: `assistant-${sid}`,
+		messages: seed,
+		transport: new DefaultChatTransport({
+			api: CHAT_API,
+			headers: () => authHeaders(),
+			// 传输层在创建时固化 sessionId / billId：切换 UI 不会改变写回目标
+			body: () => ({
+				billId: targetBillId,
+				sessionId: sid,
+				timezone: resolveTimeZone(),
+			}),
+		}),
+		onFinish: () => {
+			const live = chatRegistry.get(sid);
+			if (live) live.finished = true;
+			bumpRegistry();
+			// 用户已切走该账本：不再刷新当前账本列表（否则 A 的会话会刷进 B）
+			if (detached.delete(sid)) {
+				optimisticTitles.delete(sid);
+				return;
+			}
+			if (!stillOnSameBill()) return;
+			void (async () => {
+				await ui.refreshHistory();
+				optimisticTitles.delete(sid);
+				bumpRegistry();
+			})();
+		},
+		onError: () => {
+			if (detached.delete(sid)) return;
+			if (!stillOnSameBill()) return;
+			bumpRegistry();
+		},
+	};
+	const chat = new Chat<UIMessage>(init);
+	const unsubs = [
+		chat["~registerMessagesCallback"](() => bumpRegistry(), 50),
+		chat["~registerStatusCallback"](() => bumpRegistry()),
+		chat["~registerErrorCallback"](() => bumpRegistry()),
+	];
+	return {
+		chat,
+		createdAt: Date.now(),
+		finished: false,
+		billId: targetBillId,
+		title: "",
+		unsubscribe: () => {
+			for (const fn of unsubs) fn();
+		},
+	};
+}
+
+function trimRegistry() {
+	if (chatRegistry.size < MAX_LIVE_INSTANCES) return;
+	const candidates = [...chatRegistry.entries()]
+		.filter(
+			([, entry]) => entry.finished && !isStreamingStatus(entry.chat.status),
+		)
+		.sort((a, b) => a[1].createdAt - b[1].createdAt);
+	while (chatRegistry.size >= MAX_LIVE_INSTANCES && candidates.length) {
+		const oldest = candidates.shift();
+		if (!oldest) break;
+		const [sid, entry] = oldest;
+		historyCache.set(sid, entry.chat.messages.slice());
+		entry.unsubscribe();
+		chatRegistry.delete(sid);
+	}
+}
+
+function ensureLiveEntry(sid: string) {
+	const existing = chatRegistry.get(sid);
+	if (existing) return existing;
+	trimRegistry();
+	const seed = historyCache.get(sid) ?? [];
+	const entry = createLiveEntry(sid, ui.billId, seed);
+	chatRegistry.set(sid, entry);
+	bumpRegistry();
+	return entry;
+}
+
+function detachInstances() {
+	for (const [sid, entry] of chatRegistry) {
+		if (isStreamingStatus(entry.chat.status)) {
+			detached.set(sid, entry);
+			continue;
+		}
+		optimisticTitles.delete(sid);
+		entry.unsubscribe();
+	}
+	chatRegistry.clear();
+	historyCache.clear();
+	bumpRegistry();
+}
+
+function adoptDetached(target: string) {
+	let changed = false;
+	for (const [sid, entry] of [...detached]) {
+		if (entry.billId !== target) continue;
+		detached.delete(sid);
+		if (isStreamingStatus(entry.chat.status)) {
+			chatRegistry.set(sid, entry);
+			changed = true;
+		} else {
+			entry.unsubscribe();
+		}
+	}
+	if (changed) bumpRegistry();
+	return changed;
+}
+
+/** 把「后端还没落库、仍在回答」的会话补进左侧，避免切账本回来入口消失 */
+function mergeLiveSessions(
+	setGroups: Dispatch<SetStateAction<SessionGroup[]>>,
+) {
+	setGroups((prev) => {
+		const known = new Set(prev.flatMap((g) => g.sessions).map((s) => s.id));
+		const additions: { id: string; title: string; updatedAt: number }[] = [];
+		for (const [sid, entry] of chatRegistry) {
+			if (known.has(sid)) continue;
+			const title = optimisticTitles.get(sid) || entry.title || "正在回答…";
+			optimisticTitles.set(sid, title);
+			additions.push({ id: sid, title, updatedAt: Date.now() });
+		}
+		if (!additions.length) return prev;
+		const today = prev.find((g) => g.label === "今天");
+		if (today) {
+			return prev.map((g) =>
+				g.label === "今天"
+					? { ...g, sessions: [...additions, ...g.sessions] }
+					: g,
+			);
+		}
+		return [{ label: "今天", sessions: additions }, ...prev];
+	});
 }
 
 export function useAssistantChat(billId: string) {
-  const [sessionId, setSessionId] = useState('')
-  const [groups, setGroups] = useState<SessionGroup[]>([])
-  const [prefs, setPrefs] = useState<ChatPreferences>(DEFAULT_PREFS)
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [viewLoading, setViewLoading] = useState(false)
-  const [optimisticTitle, setOptimisticTitle] = useState('')
-  const sessionRef = useRef(sessionId)
-  sessionRef.current = sessionId
+	useRegistryTick();
+	ui.billId = billId;
 
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: '/api/v1/ai/chat',
-        headers: () => ({ Authorization: accessToken() ? `bearer ${accessToken()}` : '' }),
-        body: () => ({
-          billId,
-          sessionId: sessionRef.current,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
-        }),
-      }),
-    [billId],
-  )
+	const [sessionId, setSessionId] = useState("");
+	const [groups, setGroups] = useState<SessionGroup[]>([]);
+	const [prefs, setPrefs] = useState<ChatPreferences>(DEFAULT_PREFS);
+	const [historyLoading, setHistoryLoading] = useState(false);
+	const [viewLoading, setViewLoading] = useState(false);
+	const sessionRef = useRef(sessionId);
+	sessionRef.current = sessionId;
 
-  const chat = useChat({ transport })
-  const busy = chat.status === 'submitted' || chat.status === 'streaming'
-  const streamingIds = busy && sessionId ? [sessionId] : []
-  const sessionTitle = sessionId
-    ? optimisticTitle || groups.flatMap((g) => g.sessions).find((s) => s.id === sessionId)?.title || '新对话'
-    : '新对话'
+	const refreshHistory = async () => {
+		if (!billId) {
+			setGroups([]);
+			return;
+		}
+		setHistoryLoading(true);
+		try {
+			const res = await listChatSessions({ billId });
+			if (res.retCode === 0) {
+				const next = res.data?.groups;
+				setGroups(Array.isArray(next) ? next : []);
+			}
+		} finally {
+			setHistoryLoading(false);
+		}
+		mergeLiveSessions(setGroups);
+	};
+	ui.refreshHistory = refreshHistory;
 
-  useEffect(() => {
-    setSessionId('')
-    sessionRef.current = ''
-    setGroups([])
-    setOptimisticTitle('')
-    setPrefs(DEFAULT_PREFS)
-    chat.setMessages([])
-  }, [billId])
+	function ensureSessionInList(id: string, title: string) {
+		setGroups((prev) => {
+			if (prev.flatMap((g) => g.sessions).some((s) => s.id === id)) return prev;
+			const entry = { id, title, updatedAt: Date.now() };
+			const today = prev.find((g) => g.label === "今天");
+			if (today) {
+				return prev.map((g) =>
+					g.label === "今天" ? { ...g, sessions: [entry, ...g.sessions] } : g,
+				);
+			}
+			return [{ label: "今天", sessions: [entry] }, ...prev];
+		});
+	}
 
-  async function refreshHistory() {
-    if (!billId) {
-      setGroups([])
-      return
-    }
-    setHistoryLoading(true)
-    try {
-      const res = await listChatSessions({ billId })
-      if (res.retCode === 0) {
-        const next = res.data?.groups
-        setGroups(Array.isArray(next) ? next : [])
-      }
-    } finally {
-      setHistoryLoading(false)
-    }
-  }
+	useEffect(() => {
+		detachInstances();
+		setSessionId("");
+		sessionRef.current = "";
+		setGroups([]);
+		setPrefs(DEFAULT_PREFS);
+		const id = billId;
+		if (!id) return;
+		const adopted = adoptDetached(id);
+		let cancelled = false;
+		void (async () => {
+			setHistoryLoading(true);
+			try {
+				const res = await listChatSessions({ billId: id });
+				if (cancelled) return;
+				if (res.retCode === 0) {
+					const next = res.data?.groups;
+					setGroups(Array.isArray(next) ? next : []);
+				}
+			} finally {
+				if (!cancelled) setHistoryLoading(false);
+			}
+			if (cancelled) return;
+			const prefsRes = await getChatPreferences({ billId: id });
+			if (cancelled) return;
+			if (prefsRes.retCode === 0 && prefsRes.data?.preferences) {
+				setPrefs(prefsRes.data.preferences);
+			}
+			mergeLiveSessions(setGroups);
+		})();
+		if (adopted) mergeLiveSessions(setGroups);
+		return () => {
+			cancelled = true;
+		};
+	}, [billId]);
 
-  function ensureSessionInList(id: string, title: string) {
-    setGroups((prev) => {
-      if (prev.flatMap((g) => g.sessions).some((s) => s.id === id)) return prev
-      const entry = { id, title, updatedAt: Date.now() }
-      const today = prev.find((g) => g.label === '今天')
-      if (today) {
-        return prev.map((g) => (g.label === '今天' ? { ...g, sessions: [entry, ...g.sessions] } : g))
-      }
-      return [{ label: '今天', sessions: [entry] }, ...prev]
-    })
-  }
+	async function ensureSession() {
+		if (sessionRef.current) return sessionRef.current;
+		const res = await createChatSession({ billId });
+		const id =
+			(res.data as { sessionId?: string } | undefined)?.sessionId || "";
+		if (res.retCode !== 0 || !id) {
+			toast.error(res.message || "无法创建会话");
+			return "";
+		}
+		setSessionId(id);
+		sessionRef.current = id;
+		return id;
+	}
 
-  async function ensureSession() {
-    if (sessionRef.current) return sessionRef.current
-    const res = await createChatSession({ billId })
-    const id = (res.data as { sessionId?: string } | undefined)?.sessionId || ''
-    if (res.retCode !== 0 || !id) {
-      toast.error(res.message || '无法创建会话')
-      return ''
-    }
-    setSessionId(id)
-    sessionRef.current = id
-    return id
-  }
+	async function send(text: string) {
+		const trimmed = text.trim();
+		if (!trimmed || !billId) return;
+		if ([...trimmed].length > 2000) {
+			toast.warning("问题不能超过 2000 字");
+			return;
+		}
+		// 同会话串行：只拦当前正在看的这一路，其它会话互不影响
+		const viewingId = sessionRef.current;
+		const viewingEntry = viewingId ? chatRegistry.get(viewingId) : undefined;
+		if (viewingEntry && isStreamingStatus(viewingEntry.chat.status)) {
+			toast.warning("本轮回答还在进行，请稍候");
+			return;
+		}
+		const sid = await ensureSession();
+		if (!sid) return;
+		const entry = ensureLiveEntry(sid);
+		locallyStopped.delete(sid);
+		entry.finished = false;
+		setSessionId(sid);
+		sessionRef.current = sid;
+		const clean = trimmed.replace(/\s+/g, " ");
+		const tempTitle = clean.length <= 40 ? clean : `${clean.slice(0, 40)}…`;
+		const known = groups.flatMap((g) => g.sessions).some((s) => s.id === sid);
+		if (!known) {
+			entry.title = tempTitle;
+			optimisticTitles.set(sid, tempTitle);
+			ensureSessionInList(sid, tempTitle);
+		}
+		bumpRegistry();
+		await entry.chat.sendMessage({ text: trimmed });
+	}
 
-  async function send(text: string) {
-    const trimmed = text.trim()
-    if (!trimmed || !billId) return
-    if ([...trimmed].length > 2000) {
-      toast.warning('问题不能超过 2000 字')
-      return
-    }
-    if (busy) {
-      toast.warning('本轮回答还在进行，请稍候')
-      return
-    }
-    const sid = await ensureSession()
-    if (!sid) return
-    const known = groups.flatMap((g) => g.sessions).some((s) => s.id === sid)
-    if (!known) {
-      const clean = trimmed.replace(/\s+/g, ' ')
-      const tempTitle = clean.length <= 40 ? clean : `${clean.slice(0, 40)}…`
-      setOptimisticTitle(tempTitle)
-      ensureSessionInList(sid, tempTitle)
-    }
-    await chat.sendMessage({ text: trimmed })
-    void refreshHistory().then(() => setOptimisticTitle(''))
-  }
+	async function stop() {
+		const id = sessionRef.current;
+		if (!id || !billId) return;
+		const entry = chatRegistry.get(id);
+		if (!entry) return;
+		const wasStreaming = isStreamingStatus(entry.chat.status);
+		try {
+			entry.chat.stop();
+		} catch {
+			/* 已结束的流 stop 可能抛错，忽略 */
+		}
+		if (wasStreaming) {
+			locallyStopped.add(id);
+			entry.finished = true;
+			void abortChatStream({ sessionId: id, billId });
+		}
+		bumpRegistry();
+	}
 
-  async function stop() {
-    const id = sessionRef.current
-    if (!id || !busy) {
-      chat.stop()
-      return
-    }
-    chat.stop()
-    chat.setMessages(withStoppedMark(chat.messages as UIMessage[]))
-    await abortChatStream({ sessionId: id, billId })
-  }
+	async function retry() {
+		const entry = sessionRef.current
+			? chatRegistry.get(sessionRef.current)
+			: undefined;
+		if (!entry) return;
+		if (sessionRef.current) locallyStopped.delete(sessionRef.current);
+		entry.finished = false;
+		bumpRegistry();
+		entry.chat.clearError();
+		await entry.chat.regenerate();
+	}
 
-  async function retry() {
-    chat.clearError?.()
-    await chat.regenerate()
-  }
+	function startNew() {
+		setSessionId("");
+		sessionRef.current = "";
+		bumpRegistry();
+	}
 
-  function startNew() {
-    setSessionId('')
-    sessionRef.current = ''
-    setOptimisticTitle('')
-    chat.setMessages([])
-  }
+	async function switchSession(id: string) {
+		if (id === sessionRef.current) return;
+		setSessionId(id);
+		sessionRef.current = id;
+		// 本地已有实例（直播或本次会话内已结束）时直接用，避免拉后端旧数据覆盖
+		if (chatRegistry.has(id)) {
+			bumpRegistry();
+			return;
+		}
+		setViewLoading(true);
+		try {
+			const res = await getChatSession(id, { billId });
+			const rows =
+				(
+					res.data as
+						| { messages?: { role: string; content: string }[] }
+						| undefined
+				)?.messages || [];
+			historyCache.set(id, toUiMessages(rows, id));
+			bumpRegistry();
+		} finally {
+			setViewLoading(false);
+		}
+	}
 
-  async function switchSession(id: string) {
-    if (id === sessionRef.current) return
-    setSessionId(id)
-    sessionRef.current = id
-    setOptimisticTitle('')
-    setViewLoading(true)
-    try {
-      const res = await getChatSession(id, { billId })
-      const rows = (res.data as { messages?: { role: string; content: string }[] } | undefined)?.messages || []
-      chat.setMessages(toUiMessages(rows, id))
-    } finally {
-      setViewLoading(false)
-    }
-  }
+	async function remove(id: string) {
+		const entry = chatRegistry.get(id) ?? detached.get(id);
+		if (entry) {
+			try {
+				entry.chat.stop();
+			} catch {
+				/* 已结束的流 stop 可能抛错，忽略 */
+			}
+		}
+		await abortChatStream({ sessionId: id, billId }).catch(() => undefined);
+		const res = await deleteChatSession(id, { billId });
+		if (res.retCode !== 0) {
+			toast.error(res.message || "删除失败");
+			return;
+		}
+		if (entry) {
+			entry.unsubscribe();
+			chatRegistry.delete(id);
+			detached.delete(id);
+		}
+		historyCache.delete(id);
+		optimisticTitles.delete(id);
+		locallyStopped.delete(id);
+		if (sessionRef.current === id) {
+			setSessionId("");
+			sessionRef.current = "";
+		}
+		bumpRegistry();
+		await refreshHistory();
+	}
 
-  async function remove(id: string) {
-    if (id === sessionRef.current) {
-      chat.stop()
-      await abortChatStream({ sessionId: id, billId })
-    }
-    const res = await deleteChatSession(id, { billId })
-    if (res.retCode !== 0) {
-      toast.error(res.message || '删除失败')
-      return
-    }
-    if (id === sessionRef.current) startNew()
-    await refreshHistory()
-  }
+	async function loadPrefs() {
+		const res = await getChatPreferences({ billId });
+		if (res.retCode === 0 && res.data?.preferences)
+			setPrefs(res.data.preferences);
+	}
 
-  async function loadPrefs() {
-    const res = await getChatPreferences({ billId })
-    if (res.retCode === 0 && res.data?.preferences) setPrefs(res.data.preferences)
-  }
+	async function savePrefs(next: ChatPreferences) {
+		const res = await putChatPreferences({ billId, ...next });
+		if (res.retCode !== 0) {
+			toast.error(res.message || "保存偏好失败");
+			return false;
+		}
+		const saved = (res.data as { preferences?: ChatPreferences } | undefined)
+			?.preferences;
+		setPrefs(saved || next);
+		toast.success("偏好已保存");
+		return true;
+	}
 
-  async function savePrefs(next: ChatPreferences) {
-    const res = await putChatPreferences({ billId, ...next })
-    if (res.retCode !== 0) {
-      toast.error(res.message || '保存偏好失败')
-      return false
-    }
-    const saved = (res.data as { preferences?: ChatPreferences } | undefined)?.preferences
-    setPrefs(saved || next)
-    toast.success('偏好已保存')
-    return true
-  }
+	async function clearPrefs() {
+		const res = await deleteChatPreferences({ billId });
+		if (res.retCode !== 0) {
+			toast.error(res.message || "清空偏好失败");
+			return;
+		}
+		setPrefs(DEFAULT_PREFS);
+		toast.success("已清空偏好");
+	}
 
-  async function clearPrefs() {
-    const res = await deleteChatPreferences({ billId })
-    if (res.retCode !== 0) {
-      toast.error(res.message || '清空偏好失败')
-      return
-    }
-    setPrefs(DEFAULT_PREFS)
-    toast.success('已清空偏好')
-  }
+	const activeEntry = sessionId ? chatRegistry.get(sessionId) : undefined;
+	const rawMessages = sessionId
+		? activeEntry
+			? activeEntry.chat.messages
+			: (historyCache.get(sessionId) ?? [])
+		: [];
+	const panelMessages =
+		sessionId && locallyStopped.has(sessionId)
+			? withStoppedMark(rawMessages)
+			: rawMessages;
+	const sessionTitle = sessionId
+		? optimisticTitles.get(sessionId) ||
+			groups.flatMap((g) => g.sessions).find((s) => s.id === sessionId)
+				?.title ||
+			chatRegistry.get(sessionId)?.title ||
+			"新对话"
+		: "新对话";
+	const streamingIds = [...chatRegistry.entries()]
+		.filter(
+			([, entry]) => !entry.finished && isStreamingStatus(entry.chat.status),
+		)
+		.map(([sid]) => sid);
 
-  return {
-    chat,
-    sessionId,
-    sessionTitle,
-    groups,
-    prefs,
-    STOPPED_MARK,
-    historyLoading,
-    viewLoading,
-    streamingIds,
-    refreshHistory,
-    send,
-    stop,
-    retry,
-    remove,
-    loadPrefs,
-    savePrefs,
-    clearPrefs,
-    startNew,
-    switchSession,
-  }
+	return {
+		chat: {
+			messages: panelMessages,
+			status: activeEntry?.chat.status ?? "ready",
+			error: activeEntry?.chat.error,
+		},
+		sessionId,
+		sessionTitle,
+		groups,
+		prefs,
+		STOPPED_MARK,
+		historyLoading,
+		viewLoading,
+		streamingIds,
+		refreshHistory,
+		send,
+		stop,
+		retry,
+		remove,
+		loadPrefs,
+		savePrefs,
+		clearPrefs,
+		startNew,
+		switchSession,
+	};
 }

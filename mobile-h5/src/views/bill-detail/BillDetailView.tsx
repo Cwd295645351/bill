@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import {
   Button,
   Dialog,
@@ -340,7 +341,12 @@ export default function BillDetailView() {
     <div className="page detail-page">
       <NavBar
         onBack={goBack}
-        right={<span onClick={goSearch} style={{ fontSize: 15, color: '#1f6f5b' }}>搜索</span>}
+        right={
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+            <span onClick={goSearch} style={{ fontSize: 15, color: '#1f6f5b', cursor: 'pointer' }}>搜索</span>
+            <AssistantNavAction billId={billId} />
+          </div>
+        }
       >
         {billName || '账单详情'}
       </NavBar>

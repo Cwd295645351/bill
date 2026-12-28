@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import { DatePicker, NavBar, Popup, Switch, Toast } from 'antd-mobile'
 import BookTabBar from '@/components/BookTabBar'
 import { useMobileOverviewQuery } from '@/queries/overview'
@@ -313,7 +314,7 @@ export default function OverviewView() {
 
   return (
     <div className="page overview-page">
-      <NavBar onBack={() => navigate(-1)}>收支概览</NavBar>
+      <NavBar onBack={() => navigate(-1)} right={<AssistantNavAction billId={billId} />}>收支概览</NavBar>
 
       <div className="period">
         <div className="dims">

@@ -14,11 +14,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ai-sdk/react": "^4.0.217",
     "@tanstack/react-query": "^5.108.9",
+    "ai": "^7.1.21",
     "antd-mobile": "^5.43.0",
     "dayjs": "^1.11.23",
     "echarts": "^6.1.0",
     "ky": "^2.3.0",
+    "markstream-react": "^2.0.42",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^8.5.5",

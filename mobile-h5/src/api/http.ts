@@ -75,7 +75,16 @@ async function tryRefresh(): Promise<boolean> {
   return false
 }
 
-function forceLogin(message?: string) {
+export function refreshAccessToken(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = tryRefresh().finally(() => {
+      refreshing = null
+    })
+  }
+  return refreshing
+}
+
+export function forceLogin(message?: string) {
   const session = useSessionStore.getState()
   session.clearSession()
   if (message) Toast.show({ content: message })

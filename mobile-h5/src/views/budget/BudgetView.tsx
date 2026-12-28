@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import { Button, Dialog, Empty, Input, List, NavBar, Picker, Popup, Toast } from 'antd-mobile'
 import BookTabBar from '@/components/BookTabBar'
 import BudgetPieChart from '@/components/charts/BudgetPieChart'
@@ -173,7 +174,7 @@ export default function BudgetView() {
 
   return (
     <div className="page budget-page">
-      <NavBar onBack={() => navigate(-1)}>预算</NavBar>
+      <NavBar onBack={() => navigate(-1)} right={<AssistantNavAction billId={billId} />}>预算</NavBar>
 
       {loadError ? (
         <div className="page-pad">

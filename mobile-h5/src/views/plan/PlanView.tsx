@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import { Button, Dialog, Empty, Input, List, NavBar, Popup, Toast } from 'antd-mobile'
 import BookTabBar from '@/components/BookTabBar'
 import { usePlanAddMutation, usePlanDeleteMutation, usePlanEditMutation, usePlanListQuery } from '@/queries/plan'
@@ -111,7 +112,7 @@ export default function PlanView() {
 
   return (
     <div className="page plan-page">
-      <NavBar onBack={goBack}>计划</NavBar>
+      <NavBar onBack={goBack} right={<AssistantNavAction billId={billId} />}>计划</NavBar>
 
       {loadError ? (
         <div className="page-pad">

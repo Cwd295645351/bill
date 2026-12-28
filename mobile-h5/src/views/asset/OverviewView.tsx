@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import { NavBar, Popup } from 'antd-mobile'
 import BookTabBar from '@/components/BookTabBar'
 import type { AssetGroup, AssetRow } from '@/api/asset'
@@ -151,7 +152,7 @@ export default function OverviewView() {
   return (
     <div className="asset-screen">
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f6f5f2' }}>
-        <NavBar onBack={() => navigate('/bills', { replace: true })}>家庭资产</NavBar>
+        <NavBar onBack={() => navigate('/bills', { replace: true })} right={<AssistantNavAction billId={billId} />}>家庭资产</NavBar>
       </div>
       <div className="a-members">
         <button type="button" className={!view.memberId ? 'on' : ''} onClick={() => pickMember('')}>

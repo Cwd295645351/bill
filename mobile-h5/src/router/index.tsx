@@ -23,6 +23,7 @@ const BillDetailView = lazy(() => import('@/views/bill-detail/BillDetailView'))
 const BudgetView = lazy(() => import('@/views/budget/BudgetView'))
 const PlanView = lazy(() => import('@/views/plan/PlanView'))
 const OverviewView = lazy(() => import('@/views/overview/OverviewView'))
+const AssistantView = lazy(() => import('@/views/assistant/AssistantView'))
 const AssetOverviewView = lazy(() => import('@/views/asset/OverviewView'))
 const AssetFourView = lazy(() => import('@/views/asset/FourView'))
 const AssetMonthView = lazy(() => import('@/views/asset/MonthView'))
@@ -105,6 +106,7 @@ export default function AppRouter() {
             <Route path="/bill/:id/budget" element={<BudgetView />} />
             <Route path="/bill/:id/plan" element={<PlanView />} />
             <Route path="/bill/:id/overview" element={<OverviewView />} />
+            <Route path="/bill/:id/assistant" element={<AssistantView />} />
             <Route path="/bill/:id/asset" element={<AssetOverviewView />} />
             <Route path="/bill/:id/asset/four" element={<AssetFourView />} />
             <Route path="/bill/:id/asset/month" element={<AssetMonthView />} />

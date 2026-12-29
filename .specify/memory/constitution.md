@@ -92,7 +92,7 @@ Follow-up TODOs: 切流完成后更新 website/README 与 deploy Nginx 注释中
 - `AI_API_KEY`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`、`SESSION_SECRET`、`AES_KEY`、`PG_USER`、`PG_PASSWORD` 只放 `server/.env` 或进程环境变量；`server/.env` 已被 Git 忽略。`REDIS_PASSWORD`、`ADMIN_USER_ID`、`CORS_ORIGINS`、`PUBLIC_ORIGIN` 同样只放环境变量。`server/config/db.ts` 只读取这些变量，可以提交。
 - 电脑网页与移动端 H5 与 API 同源，请求前缀写死 `/api/v1`，不使用 `VITE_BASEURL`、`.env.production` 或 `env.local.js`。开发期由 Vite 把 `/api` 代理到本机后端。小程序体验版/正式版地址写在 `miniapp/.env` 的 `MINIAPP_BASE_URL`，执行 `npm run sync-env` 生成 `env.local.ts`。`.env` 与 `env.local.ts` 均不提交。
 - 小程序 `project.config.json` 的正式 `appid` 可按发布环境修改，但不要把密钥或生产接口地址写入可提交源码。
-- 生产启动与 Nginx 配置遵循 `deploy/README.md`、`deploy/linux.md`、`deploy/windows.md`；小程序发布步骤见 `deploy/README.md`「微信小程序」。
+- 生产启动与 Nginx 配置遵循 `deploy/README.md`、`deploy/linux.md`；小程序发布步骤见 `deploy/README.md`「微信小程序」。
 - 代码标识符使用英文；注释、规格、手册使用简体中文。
 - 规格「功能需求」中的强制性用语使用「必须 / 不得 / 应当 / 可以」，**不得**使用 `MUST` / `MUST NOT` / `SHOULD` / `MAY` 等英文关键字（专有名词、接口路径、环境变量名除外）。
 - 规格「验收场景」使用「前提 / 当 / 则」，**不得**使用 `Given` / `When` / `Then`。

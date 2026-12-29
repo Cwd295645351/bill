@@ -5,18 +5,14 @@
 | 文档 | 说明 |
 |------|------|
 | [linux.md](linux.md) | Linux / 腾讯云 Ubuntu 完整部署 |
-| [windows.md](windows.md) | Windows 官方 nginx.exe 本机部署 |
 | [nginx-linux.conf](nginx-linux.conf) | Linux Nginx 模板 |
-| [nginx.conf](nginx.conf) | Windows Nginx 模板 |
 
 ## 电脑网页（`/pc/`）
 
 源码在仓库 `frontend/`（React + Ant Design）。构建产物部署到 `pc/` 目录，对外路径 `/pc/`。接口前缀写死 `/api/v1`，构建时不需要 `.env` 或 `.env.production`。会话键仍为 `userInfo`、`expiresAt`、`billId`、`tabValue`，切流后同一标签页未过期即可续登。
 
 1. 在 `frontend/` 执行 `pnpm install` 后 `pnpm build`
-2. 把 `frontend/dist/` 全部内容复制到：
-   - Windows：`nginx/html/bill/pc/`
-   - Linux：`/var/www/bill/pc/`
+2. 把 `frontend/dist/` 全部内容复制到 `/var/www/bill/pc/`
 3. 确认 Nginx 已包含 `location /pc/`
 4. `nginx -t` 后 reload；访问 `https://<host>/pc/` 应打开电脑网页
 
@@ -27,10 +23,8 @@
 源码在仓库 `mobile-h5/`（React + antd-mobile）。构建产物部署到与 PC 对称的 `mobile/` 目录，对外路径 `/mobile/`。
 
 1. 在 `mobile-h5/` 执行 `pnpm install` 后 `pnpm build`
-2. 把 `mobile-h5/dist/` 全部内容复制到：
-   - Windows：`nginx/html/bill/mobile/`
-   - Linux：`/var/www/bill/mobile/`
-3. 确认 `deploy/nginx.conf` / `deploy/nginx-linux.conf` 已包含 `location /mobile/`
+2. 把 `mobile-h5/dist/` 全部内容复制到 `/var/www/bill/mobile/`
+3. 确认 `deploy/nginx-linux.conf` 已包含 `location /mobile/`
 4. `nginx -t` 后 reload；访问 `https://<host>/mobile/` 应打开 H5
 
 切流失败时：不要改 Nginx 路径。用 git 恢复切流前的 `mobile-h5/` 后重新 `pnpm build` 并覆盖发布目录，或直接回滚已发布的 `mobile/` 静态资源；用户仍走 `/mobile/`。
@@ -52,7 +46,7 @@
 
 PC「更好问」使用 UI Message Stream。Nginx 须对该路径关闭 response buffering，且读写超时 ≥ **60s**（模板已设 90s）：
 
-- `deploy/nginx-linux.conf` / `deploy/nginx.conf` 中的 `location = /api/v1/ai/chat`（`proxy_buffering off`）
+- `deploy/nginx-linux.conf` 中的 `location = /api/v1/ai/chat`（`proxy_buffering off`）
 - 改完后 `nginx -t` 再 reload；否则客户端可能长时间无出字或整段缓冲后才返回
 
 ## 登录滑块校验（015）

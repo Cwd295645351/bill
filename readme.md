@@ -82,7 +82,6 @@ cd ~/bill/server && pnpm run prd
 
 4. 使用 Nginx 托管静态资源并反向代理 `/api`：
    - **Linux**：见 [deploy/linux.md](deploy/linux.md)，配置模板 [deploy/nginx-linux.conf](deploy/nginx-linux.conf)。
-   - **Windows**：见 [deploy/windows.md](deploy/windows.md)，配置复制到 `nginx/conf/bill.conf`，静态文件放到 `nginx/html/bill/`。
 
 访问地址：PC 为 `/pc/`，API 为 `/api/v1/...`。电脑网页接口前缀写死 `/api/v1`，与 Nginx 同源，无需 `.env.production` 或 `VITE_BASEURL`，也无需再经 Koa 提供静态页面。
 

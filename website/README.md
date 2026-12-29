@@ -50,7 +50,7 @@ pnpm build
 
 - 官网托管在站点**根路径** `/`
 - 现有业务系统保持：`/pc/`、`/mobile/`、`/api`
-- Nginx 需将根路径指向官网静态资源 `out/`，未知路径回落到 `404.html`，同时保留上述业务路径（见仓库 `deploy/nginx.conf`）
+- Nginx 需将根路径指向官网静态资源 `out/`，未知路径回落到 `404.html`，同时保留上述业务路径（见仓库 `deploy/nginx-linux.conf`）
 - 生产务必设置 `NEXT_PUBLIC_SITE_URL` 为真实 HTTPS 根地址
 
 ## 验收

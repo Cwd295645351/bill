@@ -500,5 +500,5 @@ CREATE DATABASE bill ENCODING 'UTF8';
 ## 移动端 H5 `/mobile/`
 
 - 构建：`cd mobile-h5 && pnpm build`
-- 发布目录：Windows `html/bill/mobile/`；Linux `/var/www/bill/mobile/`
+- 发布目录：`/var/www/bill/mobile/`
 - Nginx 模板已含 `location /mobile/`

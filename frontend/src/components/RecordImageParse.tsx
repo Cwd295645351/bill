@@ -1,6 +1,7 @@
 import { Button, Modal } from 'antd'
 import dayjs from 'dayjs'
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from '@/utils/toast'
 import { parseImageTransactions } from '@/api/transaction'
 import type { BatchDraftRow } from '@/components/RecordBatchParse'
@@ -13,17 +14,18 @@ type Props = {
 }
 
 export function RecordImageParse({ open, billId, onOpenChange, onParsed }: Props) {
+  const { t } = useTranslation(['record', 'common'])
   const [files, setFiles] = useState<File[]>([])
   const [loading, setLoading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   async function parse() {
     if (!billId) {
-      toast.warning('请选择账本')
+      toast.warning(t('record:batch.selectBillWarning'))
       return
     }
     if (!files.length) {
-      toast.warning('请选择 1～9 张图片')
+      toast.warning(t('record:imageParse.selectImagesWarning'))
       return
     }
     setLoading(true)
@@ -35,7 +37,7 @@ export function RecordImageParse({ open, billId, onOpenChange, onParsed }: Props
       })
       const items = (res.data as { items?: any[] } | undefined)?.items
       if (res.retCode !== 0 || !items?.length) {
-        toast.error(res.message || '账单截图解析失败')
+        toast.error(res.message || t('record:imageParse.failed'))
         return
       }
       const today = dayjs().startOf('day').valueOf()
@@ -62,7 +64,7 @@ export function RecordImageParse({ open, billId, onOpenChange, onParsed }: Props
   return (
     <Modal
       className="batch-parse-dialog"
-      title="账单截图解析"
+      title={t('record:imageParse.title')}
       open={open}
       onCancel={() => onOpenChange(false)}
       maskClosable={false}
@@ -71,7 +73,7 @@ export function RecordImageParse({ open, billId, onOpenChange, onParsed }: Props
       destroyOnHidden
     >
       <p className="image-parse-hint">
-        选择 1～9 张账单列表截图（jpeg/png/webp），一次识别；结果进入下方批量表核对，截图不会保存为附图。
+        {t('record:imageParse.hint')}
       </p>
       <input
         ref={inputRef}
@@ -85,9 +87,9 @@ export function RecordImageParse({ open, billId, onOpenChange, onParsed }: Props
         }}
       />
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'nowrap' }}>
-        <Button onClick={() => inputRef.current?.click()}>选图（{files.length}/9）</Button>
-        {files.length ? <Button onClick={() => setFiles([])}>清空</Button> : null}
-        <Button type="primary" loading={loading} onClick={() => void parse()}>解析</Button>
+        <Button onClick={() => inputRef.current?.click()}>{t('record:imageParse.chooseImages', { count: files.length })}</Button>
+        {files.length ? <Button onClick={() => setFiles([])}>{t('record:imageParse.clear')}</Button> : null}
+        <Button type="primary" loading={loading} onClick={() => void parse()}>{t('record:batch.parse')}</Button>
       </div>
       {files.length ? (
         <ul style={{ margin: '12px 0 0', paddingLeft: 18, fontSize: 12, color: '#5b6b66' }}>

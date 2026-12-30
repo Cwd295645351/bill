@@ -5,9 +5,11 @@ import { getAdminBillDetail, getAdminBills } from '@/api/admin'
 import { toast } from '@/utils/toast'
 import { fmtLocale } from './format'
 import { detailTableScroll } from './table-scroll'
-import { ACTION_LOG_LABEL, actionLabel } from './labels'
+import { useTranslation } from 'react-i18next'
+import { getActionLogLabel } from './labels'
 
 export function BillsPanel() {
+  const { t } = useTranslation(['admin', 'common'])
   const [keyword, setKeyword] = useState('')
   const [includeDeleted, setIncludeDeleted] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -29,7 +31,7 @@ export function BillsPanel() {
         pageSize,
       })
       if (res.retCode !== 0) {
-        toast.error(res.message || '加载账本失败')
+        toast.error(res.message || t('admin:bills.loadFailed'))
         return
       }
       const data = res.data as { list?: any[]; total?: number }
@@ -54,7 +56,7 @@ export function BillsPanel() {
     try {
       const res = await getAdminBillDetail(row.id)
       if (res.retCode !== 0) {
-        toast.error(res.message || '加载详情失败')
+        toast.error(res.message || t('admin:bills.loadDetailFailed'))
         return
       }
       setDetail(res.data)
@@ -67,8 +69,8 @@ export function BillsPanel() {
     <div className="admin-panel">
       <div className="admin-filter">
         <div className="admin-filter-main" style={{ width: 'min(430px, 70%)' }}>
-          <Input allowClear placeholder="搜索账本名称" value={keyword} onChange={(e) => setKeyword(e.target.value)} onPressEnter={search} />
-          <Button type="primary" onClick={search}>查询</Button>
+          <Input allowClear placeholder={t('admin:bills.searchPlaceholder')} value={keyword} onChange={(e) => setKeyword(e.target.value)} onPressEnter={search} />
+          <Button type="primary" onClick={search}>{t('common:actions.search')}</Button>
         </div>
         <Checkbox
           checked={includeDeleted}
@@ -78,13 +80,13 @@ export function BillsPanel() {
             void load(1, keyword, e.target.checked)
           }}
         >
-          包含已删除账本
+          {t('admin:bills.includeDeleted')}
         </Checkbox>
       </div>
       <div className="admin-table-card">
         <div className="admin-table-title">
-          <div><strong>账本列表</strong><span>共 {total} 个账本</span></div>
-          <span>点击行查看详情</span>
+          <div><strong>{t('admin:bills.listTitle')}</strong><span>{t('admin:bills.totalCount', { total })}</span></div>
+          <span>{t('admin:bills.clickRowHint')}</span>
         </div>
         <div className="admin-table-body">
           <Table
@@ -95,16 +97,16 @@ export function BillsPanel() {
             dataSource={list}
             onRow={(row) => ({ onClick: () => void openDetail(row), className: 'admin-click-row' })}
             columns={[
-              { title: '账本', dataIndex: 'name', ellipsis: true },
-              { title: '创建者', dataIndex: 'creatorName', ellipsis: true },
-              { title: '成员', dataIndex: 'memberCount', width: 72 },
-              { title: '流水', dataIndex: 'transactionCount', width: 72 },
-              { title: '创建时间', ellipsis: true, render: (_: unknown, row: any) => fmtLocale(row.createdAt) },
+              { title: t('admin:bills.colBill'), dataIndex: 'name', ellipsis: true },
+              { title: t('admin:bills.colCreator'), dataIndex: 'creatorName', ellipsis: true },
+              { title: t('admin:bills.colMembers'), dataIndex: 'memberCount', width: 100 },
+              { title: t('admin:bills.colTx'), dataIndex: 'transactionCount', width: 100 },
+              { title: t('admin:bills.colCreatedAt'), ellipsis: true, render: (_: unknown, row: any) => fmtLocale(row.createdAt) },
               {
-                title: '状态',
-                width: 88,
+                title: t('admin:bills.colStatus'),
+                width: 96,
                 render: (_: unknown, row: any) => (
-                  <span className={`admin-status${row.isDel ? ' deleted' : ''}`}><i />{row.isDel ? '已删除' : '正常'}</span>
+                  <span className={`admin-status${row.isDel ? ' deleted' : ''}`}><i />{row.isDel ? t('admin:deleted') : t('admin:normal')}</span>
                 ),
               },
             ]}
@@ -114,7 +116,7 @@ export function BillsPanel() {
           <Pagination current={page} pageSize={pageSize} total={total} showSizeChanger={false} onChange={(p) => { setPage(p); void load(p) }} />
         </div>
       </div>
-      <Drawer title="账本详情" open={drawer} onClose={() => setDrawer(false)} width={420}>
+      <Drawer title={t('admin:bills.drawerTitle')} open={drawer} onClose={() => setDrawer(false)} width={420}>
         <Spin spinning={detailLoading}>
           {detail ? (
             <>
@@ -122,15 +124,15 @@ export function BillsPanel() {
                 <div className="admin-notice-icon"><BookOutlined /></div>
                 <div>
                   <strong>{detail.name}</strong>
-                  <em>创建者：{detail.creatorName}</em>
+                  <em>{t('admin:bills.creatorPrefix', { name: detail.creatorName })}</em>
                 </div>
               </div>
               <div className="admin-detail-stats">
-                <div><span>成员数</span><strong>{detail.memberCount}</strong></div>
-                <div><span>流水笔数</span><strong>{detail.transactionCount}</strong></div>
+                <div><span>{t('admin:bills.memberCount')}</span><strong>{detail.memberCount}</strong></div>
+                <div><span>{t('admin:bills.txCount')}</span><strong>{detail.transactionCount}</strong></div>
               </div>
-              <div className="admin-created-time">创建于 {fmtLocale(detail.createdAt)}</div>
-              <div className="admin-section-title">成员时间线</div>
+              <div className="admin-created-time">{t('admin:bills.createdAtPrefix', { time: fmtLocale(detail.createdAt) })}</div>
+              <div className="admin-section-title">{t('admin:bills.sectionTimeline')}</div>
               <Table
                 className="admin-detail-table"
                 size="small"
@@ -140,8 +142,8 @@ export function BillsPanel() {
                 dataSource={detail.memberEvents || []}
                 scroll={detailTableScroll((detail.memberEvents || []).length)}
                 columns={[
-                  { title: '时间', ellipsis: true, render: (_: unknown, row: any) => fmtLocale(row.createdAt) },
-                  { title: '动作', render: (_: unknown, row: any) => actionLabel(ACTION_LOG_LABEL, row.action) },
+                  { title: t('admin:users.colTime'), ellipsis: true, render: (_: unknown, row: any) => fmtLocale(row.createdAt) },
+                  { title: t('admin:actionsPanel.colAction'), render: (_: unknown, row: any) => getActionLogLabel(row.action) },
                 ]}
               />
             </>

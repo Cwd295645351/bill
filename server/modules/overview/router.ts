@@ -1,4 +1,5 @@
 import { currentUserId } from '../../http/current-user'
+import { getRequestLocale } from '../../http/locale'
 import { type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
@@ -41,7 +42,7 @@ router.get('/balance', validate({ query: balanceQuerySchema }), async (ctx: Http
 router.post('/settlement', validate({ body: settlementBodySchema }), async (ctx: HttpContext) => {
   const { billId, beginDate, endDate, cumulativeIncome } = validated(ctx, { body: settlementBodySchema }).body
   const params: SettlementInput = { billId, beginDate, endDate, cumulativeIncome }
-  const [err, res] = await getSettlement(params, currentUserId(ctx))
+  const [err, res] = await getSettlement(params, currentUserId(ctx), getRequestLocale(ctx))
   if (res) ctx.body = new ResModel(res, '查询成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
@@ -68,7 +69,7 @@ router.get('/records', validate({ query: categoryRecordsQuerySchema }), async (c
 router.get('/mobile', validate({ query: mobileOverviewQuerySchema }), async (ctx: HttpContext) => {
   const { billId, beginDate, endDate, cumulativeIncome } = validated(ctx, { query: mobileOverviewQuerySchema }).query
   const params: MobileOverviewInput = { billId, beginDate, endDate, cumulativeIncome }
-  const [err, res] = await getMobileOverview(params, currentUserId(ctx))
+  const [err, res] = await getMobileOverview(params, currentUserId(ctx), getRequestLocale(ctx))
   if (res) ctx.body = new ResModel(res, '查询成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
@@ -86,9 +87,10 @@ router.get('/fiveYearCost', validate({ query: fiveYearCostQuerySchema }), async 
 router.get('/annual-report', validate({ query: annualReportQuerySchema }), async (ctx: HttpContext) => {
   const { billId, year, timezone } = validated(ctx, { query: annualReportQuerySchema }).query
   const params: AnnualReportInput = { billId, year, timezone }
-  const [err, res] = await getAnnualReport(params, currentUserId(ctx))
+  const [err, res] = await getAnnualReport(params, currentUserId(ctx), getRequestLocale(ctx))
   if (res) ctx.body = new ResModel(res, '查询成功')
   else ctx.body = new ResModel(null, err, 'error')
 })
 
 export default router
+

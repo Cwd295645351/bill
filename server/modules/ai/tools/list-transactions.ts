@@ -7,11 +7,13 @@ import { getList, sumListMoney } from '../../transaction/query-service'
 import { resolveRelativeRange, DEFAULT_TZ } from '../relative-range'
 import { loadVisibleCatalog, matchBelongName, matchByName } from './match-catalog'
 import { listKindToType, type ListKind } from './list-sum'
+import type { Locale } from '../../../http/locale'
 
 export type ToolBillContext = {
   billId: string
   userId: string
   timeZone: string
+  locale?: Locale
 }
 
 /** 时间戳 → 账本时区的 YYYY-MM-DD；直接把毫秒数交给模型会诱发换算错误 */
@@ -34,10 +36,11 @@ const DEFAULT_PAGE = 30
 const MAX_PAGE = 50
 
 /** 截断工具观察，避免过长正文；合计不在此用列出条加总 */
-const scrubItems = (data: unknown, timeZone: string, maxItems: number) => {
+const scrubItems = (data: unknown, timeZone: string, maxItems: number, locale: Locale = 'zh-CN') => {
   if (!data || typeof data !== 'object') return []
   const row = data as { datas?: unknown[] }
   const datas = Array.isArray(row.datas) ? row.datas.slice(0, maxItems) : []
+  const isEn = locale === 'en-US'
   return datas.map((item) => {
     const r = item as Record<string, unknown>
     return {
@@ -46,9 +49,9 @@ const scrubItems = (data: unknown, timeZone: string, maxItems: number) => {
       money: r.money,
       date: formatDay(r.date, timeZone),
       remark: r.remark,
-      costTypeName: r.costTypeName,
-      incomesTypeName: r.incomesTypeName,
-      belongUserName: r.belongUserName
+      costTypeName: isEn ? (r.costTypeNameEn || r.costTypeName) : r.costTypeName,
+      incomesTypeName: isEn ? (r.incomesTypeNameEn || r.incomesTypeName) : r.incomesTypeName,
+      belongUserName: isEn && r.belongUserName === '全部' ? 'All' : r.belongUserName
     }
   })
 }
@@ -129,7 +132,7 @@ export const createListTransactionsTool = (ctx: ToolBillContext) =>
       if (sumErr) return { ok: false, error: sumErr, rangeLabel: range?.label ?? null }
 
       const total = Number((res as { total?: number })?.total ?? 0)
-      const items = scrubItems(res, ctx.timeZone || DEFAULT_TZ, pageSize)
+      const items = scrubItems(res, ctx.timeZone || DEFAULT_TZ, pageSize, ctx.locale || 'zh-CN')
       return {
         ok: true,
         rangeLabel: range?.label ?? null,
@@ -148,3 +151,4 @@ export const createListTransactionsTool = (ctx: ToolBillContext) =>
       }
     }
   })
+

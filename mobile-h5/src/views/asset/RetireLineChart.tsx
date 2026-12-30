@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef } from 'react'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
@@ -24,6 +25,7 @@ export default function RetireLineChart({
   targetMonth?: string | null
   hidden?: boolean
 }) {
+  const { t } = useTranslation('asset')
   const el = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
 
@@ -42,7 +44,7 @@ export default function RetireLineChart({
     })
     chart.setOption(
       {
-        legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 11, color: '#666' }, data: ['账户资产', '目标进度'] },
+        legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 11, color: '#666' }, data: [t('retire.legendAccount'), t('retire.legendTarget')] },
         grid: { left: 4, right: 12, top: 28, bottom: 4, containLabel: true },
         tooltip: {
           trigger: 'axis',
@@ -76,7 +78,7 @@ export default function RetireLineChart({
         },
         series: [
           {
-            name: '账户资产',
+            name: t('retire.legendAccount'),
             type: 'line',
             showSymbol: false,
             connectNulls: false,
@@ -85,7 +87,7 @@ export default function RetireLineChart({
             data: series.map((item) => item.value),
           },
           {
-            name: '目标进度',
+            name: t('retire.legendTarget'),
             type: 'line',
             showSymbol: false,
             color: '#c4893a',

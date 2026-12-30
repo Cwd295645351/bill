@@ -1,27 +1,47 @@
-/** 资产类型。存储值保持英文，页面只显示中文 */
-export const ASSET_TYPES = [
-  { value: 'living', label: '流动资金' },
-  { value: 'steady', label: '固定资产' },
-  { value: 'longterm', label: '投资理财' },
-  { value: 'receivable', label: '应收款' },
-  { value: 'debt', label: '负债' },
-]
+import i18n, { getLocale, numberLocaleOf } from '@/i18n'
 
-/** 四笔钱。和资产类型是两套分类 */
-export const FOUR_TYPES = [
-  { value: 'living', label: '活钱' },
-  { value: 'steady', label: '稳健' },
-  { value: 'longterm', label: '长期' },
-  { value: 'insurance', label: '保险' },
-]
+/** 资产类型。存储值保持英文，展示按当前语言 */
+export const ASSET_TYPE_VALUES = ['living', 'steady', 'longterm', 'receivable', 'debt'] as const
 
-export const CURRENCIES = [
-  { value: 'CNY', label: '人民币' },
-  { value: 'HKD', label: '港币' },
-  { value: 'USD', label: '美元' },
-]
+const CN_TYPE_TO_KEY: Record<string, string> = {
+  流动资金: 'living',
+  固定资产: 'steady',
+  投资理财: 'longterm',
+  应收款: 'receivable',
+  负债: 'debt',
+  净资产: 'net',
+  总资产: 'total',
+  总净资产: 'totalNet',
+  总负债: 'totalDebt',
+  liquid: 'living',
+  invest: 'longterm',
+  fixed: 'steady',
+  liability: 'debt',
+}
 
-export const CHANNEL_TYPES = [
+export const assetTypeLabel = (value?: string) => {
+  if (!value) return ''
+  const key = CN_TYPE_TO_KEY[value] || value
+  const translated = i18n.t(`asset:types.${key}`, { defaultValue: '' })
+  return translated || value
+}
+
+export const typeLabel = (value: string) => assetTypeLabel(value)
+
+export const getAssetTypes = () =>
+  ASSET_TYPE_VALUES.map((value) => ({ value, label: i18n.t(`asset:types.${value}`) }))
+
+export const FOUR_MONEY_VALUES = ['living', 'steady', 'longterm', 'insurance'] as const
+
+export const getFourMoneyTypes = () =>
+  FOUR_MONEY_VALUES.map((value) => ({ value, label: i18n.t(`asset:four.${value}`) }))
+
+export const CURRENCY_VALUES = ['CNY', 'HKD', 'USD'] as const
+
+export const getCurrencies = () =>
+  CURRENCY_VALUES.map((value) => ({ value, label: i18n.t(`asset:currencies.${value}`) }))
+
+export const CHANNEL_VALUES = [
   '微信',
   '支付宝',
   '平安银行',
@@ -39,15 +59,36 @@ export const CHANNEL_TYPES = [
   '固定资产',
   '公积金',
   '未知',
-].map((value) => ({ value, label: value }))
+] as const
 
-export const TURNAROUND_TYPES = ['T+0', 'T+1', '长期', '不可提现'].map((value) => ({ value, label: value }))
+export const getChannelTypes = () =>
+  CHANNEL_VALUES.map((value) => ({
+    value,
+    label: i18n.t(`asset:channels.${value}`, { defaultValue: value }),
+  }))
 
-export const currencyLabel = (value?: string) => CURRENCIES.find((item) => item.value === value)?.label || '人民币'
-export const typeLabel = (value: string) => ASSET_TYPES.find((item) => item.value === value)?.label || value
-export const fourLabel = (value: string) => FOUR_TYPES.find((item) => item.value === value)?.label || value
-export const turnaroundLabel = (value?: string) => TURNAROUND_TYPES.find((item) => item.value === value)?.label || 'T+0'
-export const channelLabel = (value?: string) => CHANNEL_TYPES.find((item) => item.value === value)?.label || '未知'
+export const TURNAROUND_VALUES = ['T+0', 'T+1', '长期', '不可提现'] as const
+
+export const getTurnaroundTypes = () =>
+  TURNAROUND_VALUES.map((value) => ({
+    value,
+    label: i18n.t(`asset:turnaround.${value}`, { defaultValue: value }),
+  }))
+
+export const CHANNEL_TYPES = CHANNEL_VALUES.map((value) => ({ value, label: value }))
+export const TURNAROUND_TYPES = TURNAROUND_VALUES.map((value) => ({ value, label: value }))
+
+export const currencyLabel = (value?: string) =>
+  i18n.t(`asset:currencies.${value || 'CNY'}`, { defaultValue: value || i18n.t('asset:currencies.CNY') })
+
+export const fourLabel = (value?: string) =>
+  value ? i18n.t(`asset:four.${value}`, { defaultValue: value }) : ''
+
+export const channelLabel = (value?: string) =>
+  value ? i18n.t(`asset:channels.${value}`, { defaultValue: value }) : i18n.t('asset:channels.未知')
+
+export const turnaroundLabel = (value?: string) =>
+  value ? i18n.t(`asset:turnaround.${value}`, { defaultValue: value }) : 'T+0'
 
 /** 金额先收到分，避免浮点相加后出现一长串小数 */
 export const roundMoney = (value: number | null | undefined) => {
@@ -55,31 +96,45 @@ export const roundMoney = (value: number | null | undefined) => {
   return Math.round(Number(value) * 100) / 100
 }
 
-/** 金额显示为人民币样式，固定两位小数 */
+export const fen = (value: unknown) => Math.round((Number(value) || 0) * 100) / 100
+export const halfFen = (value: unknown) => Math.abs(Number(value) || 0) < 0.005
+
 export const formatMoney = (value: number | null | undefined) => {
   const amount = roundMoney(value)
   if (amount == null) return '—'
-  return amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return amount.toLocaleString(numberLocaleOf(getLocale()), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-/** 缩短金额。绝对值不大于 100 时显示原金额；超过 100 时用「万」。两种都保留两位小数 */
 export const shortAmount = (value: number | null | undefined) => {
   const amount = roundMoney(value)
   if (amount == null) return '—'
   const abs = Math.abs(amount)
+  if (getLocale() === 'en-US') {
+    if (abs >= 1_000_000) return `${amount < 0 ? '-' : ''}${(abs / 1_000_000).toFixed(2)}M`
+    if (abs >= 10_000) return `${amount < 0 ? '-' : ''}${(abs / 1_000).toFixed(1)}k`
+    return formatMoney(amount)
+  }
   if (abs <= 100) return formatMoney(amount)
   const wan = Math.round((abs / 10000) * 100) / 100
   return `${amount < 0 ? '-' : ''}${wan.toFixed(2)}万`
 }
 
-/** 外币在人民币旁边标出原币。人民币不显示 */
 export const rawNote = (currency?: string, rawAmount?: number | null) => {
   if (!currency || currency === 'CNY' || rawAmount == null) return ''
-  const name = currency === 'HKD' ? '港币' : currency === 'USD' ? '美元' : currency
-  return `${name} ${formatMoney(rawAmount)}`
+  return `${currencyLabel(currency)} ${formatMoney(rawAmount)}`
 }
 
-/** 变化额：上涨绿色，下降红色 */
+export const originText = (amount: number | null | undefined, currency?: string) => {
+  if (!currency || currency === 'CNY') return '—'
+  return `${currencyLabel(currency)} ${formatMoney(amount)}`
+}
+
+export const percentText = (value: unknown) => {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return '0.0%'
+  return `${(num * 100).toFixed(1)}%`
+}
+
 export const changeClass = (value: number | null | undefined) => {
   if (value == null || value === 0) return 'flat'
   return value > 0 ? 'up' : 'down'
@@ -91,10 +146,9 @@ export const changeText = (value: number | null | undefined) => {
   return sign + formatMoney(value)
 }
 
-/** 柱顶的变化。不到半分钱视为没有变化，其余固定两位小数 */
 export const compactDelta = (value: number | null | undefined) => {
   if (value == null) return '—'
-  if (Math.abs(value) < 0.005) return '没有变化'
-  const text = Math.abs(value).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (Math.abs(value) < 0.005) return i18n.t('asset:noChange')
+  const text = Math.abs(value).toLocaleString(numberLocaleOf(getLocale()), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return `${value > 0 ? '+' : '-'}${text}`
 }

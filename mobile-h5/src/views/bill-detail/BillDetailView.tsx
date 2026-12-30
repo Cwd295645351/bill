@@ -1,3 +1,5 @@
+import { displayBelongName, getCurrentLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
@@ -39,6 +41,7 @@ const PAGE_SIZE = 20
 type Member = { id: string; name: string }
 
 export default function BillDetailView() {
+  const { t } = useTranslation('record')
   const { id } = useParams()
   const billId = String(id || '')
   const navigate = useNavigate()
@@ -60,11 +63,11 @@ export default function BillDetailView() {
 
   const billName = bill?.name || ''
   const loadError = !billId
-    ? '缺少账本'
+    ? t('detail.missingBill')
     : billQuery.isError
       ? billQuery.error instanceof Error
         ? billQuery.error.message
-        : '无权查看或账本不存在'
+        : t('detail.forbidden')
       : ''
 
   const [type, setType] = useState(1)
@@ -157,7 +160,7 @@ export default function BillDetailView() {
           recordsRef.current = []
           setRecords([])
         }
-        throw new Error(res.message || '加载失败')
+        throw new Error(res.message || t('detail.loadFailed'))
       }
       const incoming = (res.data.datas || []) as RecordItem[]
       const next = reset ? incoming : recordsRef.current.concat(incoming)
@@ -221,7 +224,7 @@ export default function BillDetailView() {
   function onEdit(item: RecordItem) {
     if (photos.isOpen) return
     if (!item.canManage) {
-      Toast.show({ content: '只能编辑自己记的账单' })
+      Toast.show({ content: t('detail.onlyEditOwn') })
       return
     }
     sessionStorage.setItem('editingRecord', JSON.stringify(item))
@@ -236,30 +239,30 @@ export default function BillDetailView() {
 
   async function onDelete(record: RecordItem) {
     if (!record.canManage) {
-      Toast.show({ content: '只能删除自己记的账单' })
+      Toast.show({ content: t('detail.onlyDeleteOwn') })
       return
     }
     const ok = await Dialog.confirm({
-      title: '确定删除吗？',
-      content: '删除后无法恢复',
-      confirmText: '确认',
-      cancelText: '取消',
+      title: t('detail.deleteTitle'),
+      content: t('detail.deleteContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
       className: 'detail-danger-dialog',
     }).catch(() => false)
     if (!ok) return
     const ret = await deleteMut.mutateAsync(record.id)
     if (ret.retCode === 0) {
-      Toast.show({ content: '已删除' })
+      Toast.show({ content: t('detail.deleted') })
       void loadList(true)
     } else {
-      Toast.show({ content: ret.message || '删除失败' })
+      Toast.show({ content: ret.message || t('detail.deleteFailed') })
     }
   }
 
   function memberTitle(m: Member) {
-    let label = m.name || '未命名'
-    if (m.id === creatorId) label += '（创建者）'
-    else if (m.id === userId) label += '（我）'
+    let label = m.name || t('common:unnamed')
+    if (m.id === creatorId) label += t('detail.creatorSuffix')
+    else if (m.id === userId) label += t('detail.meSuffix')
     return label
   }
 
@@ -270,18 +273,18 @@ export default function BillDetailView() {
 
   async function removeMember(m: Member) {
     if (m.id === userId) {
-      Toast.show({ content: '不能移除自己' })
+      Toast.show({ content: t('detail.cannotRemoveSelf') })
       return
     }
     if (m.id === creatorId) {
-      Toast.show({ content: '不能移除账本创建者' })
+      Toast.show({ content: t('detail.cannotRemoveCreator') })
       return
     }
     const ok = await Dialog.confirm({
-      title: '移除成员',
-      content: `确定将「${m.name || '该成员'}」移出账本吗？`,
-      confirmText: '确认',
-      cancelText: '取消',
+      title: t('detail.removeMemberTitle'),
+      content: t('detail.removeMemberContent', { name: m.name || t('detail.thisMember') }),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
       className: 'detail-danger-dialog',
     }).catch(() => false)
     if (!ok) return
@@ -289,11 +292,11 @@ export default function BillDetailView() {
     try {
       const ret = await quitMut.mutateAsync({ billId, userId: m.id })
       if (ret.retCode === 0) {
-        Toast.show({ content: '已移除成员' })
+        Toast.show({ content: t('detail.memberRemoved') })
         setMembers((prev) => prev.filter((x) => x.id !== m.id))
         setUsers((prev) => prev.filter((x) => x.id !== m.id))
       } else {
-        Toast.show({ content: ret.message || '移除失败' })
+        Toast.show({ content: ret.message || t('detail.removeFailed') })
       }
     } finally {
       setRemovingId('')
@@ -303,7 +306,7 @@ export default function BillDetailView() {
   async function onInvite() {
     const res = await inviteMut.mutateAsync(billId)
     if (res.retCode !== 0 || !res.data) {
-      Toast.show({ content: res.message || '只有创建者可以邀请' })
+      Toast.show({ content: res.message || t('detail.onlyCreatorInvite') })
       return
     }
     setInviteCode(String(res.data))
@@ -326,9 +329,9 @@ export default function BillDetailView() {
         document.execCommand('copy')
         document.body.removeChild(ta)
       }
-      Toast.show({ content: '邀请码已复制' })
+      Toast.show({ content: t('detail.inviteCopied') })
     } catch {
-      Toast.show({ content: '复制失败，请手动复制' })
+      Toast.show({ content: t('detail.copyFailed') })
     }
   }
 
@@ -343,12 +346,12 @@ export default function BillDetailView() {
         onBack={goBack}
         right={
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-            <span onClick={goSearch} style={{ fontSize: 15, color: '#1f6f5b', cursor: 'pointer' }}>搜索</span>
+            <span onClick={goSearch} style={{ fontSize: 15, color: '#1f6f5b', cursor: 'pointer' }}>{t('common:search')}</span>
             <AssistantNavAction billId={billId} />
           </div>
         }
       >
-        {billName || '账单详情'}
+        {billName || t('detail.titleFallback')}
       </NavBar>
 
       {loadError ? (
@@ -356,7 +359,7 @@ export default function BillDetailView() {
           <Empty description={loadError} />
           <div className="detail-empty-action">
             <Button size="small" color="primary" onClick={() => void init()}>
-              重试
+              {t('common:retry')}
             </Button>
           </div>
         </div>
@@ -366,37 +369,37 @@ export default function BillDetailView() {
             <div className="detail-summary-actions">
               {isCreator ? (
                 <button type="button" className="detail-invite" onClick={openMembers}>
-                  成员
+                  {t('detail.members')}
                 </button>
               ) : null}
               {isCreator ? (
                 <button type="button" className="detail-invite" onClick={() => void onInvite()}>
-                  邀请成员
+                  {t('detail.inviteMembers')}
                 </button>
               ) : null}
             </div>
             <div className="detail-item">
-              <div className="detail-label">年度支出</div>
+              <div className="detail-label">{t('detail.annualExpense')}</div>
               <div className="detail-num">{yearCost}</div>
             </div>
             <div className="detail-item">
-              <div className="detail-label">当月支出</div>
+              <div className="detail-label">{t('detail.monthExpense')}</div>
               <div className="detail-num">{monthCost}</div>
             </div>
             <div className="detail-item">
-              <div className="detail-label">剩余预算</div>
+              <div className="detail-label">{t('detail.remainingBudget')}</div>
               <div className="detail-num">{restBudget}</div>
             </div>
             <div className="detail-item">
-              <div className="detail-label">总投资</div>
+              <div className="detail-label">{t('detail.totalInvest')}</div>
               <div className="detail-num">{investCost}</div>
             </div>
             <div className="detail-item">
-              <div className="detail-label">总消费</div>
+              <div className="detail-label">{t('detail.totalConsumption')}</div>
               <div className="detail-num">{consumptionCost}</div>
             </div>
             <div className="detail-item">
-              <div className="detail-label">总收入</div>
+              <div className="detail-label">{t('detail.totalIncome')}</div>
               <div className="detail-num income">{totalIncomes}</div>
             </div>
           </div>
@@ -406,8 +409,8 @@ export default function BillDetailView() {
             onChange={onTypeChange}
             style={{ '--active-line-color': '#1f6f5b', '--active-title-color': '#1f6f5b' }}
           >
-            <Tabs.Tab title="支出" key="1" />
-            <Tabs.Tab title="收入" key="2" />
+            <Tabs.Tab title={t('expense')} key="1" />
+            <Tabs.Tab title={t('income')} key="2" />
           </Tabs>
 
           <PullToRefresh onRefresh={onRefresh}>
@@ -419,7 +422,7 @@ export default function BillDetailView() {
               ) : (
                 <>
                   {!groups.length && !listLoading && searched ? (
-                    <Empty description="暂无记录" />
+                    <Empty description={t('noRecords')} />
                   ) : null}
                   {groups.map((group) => (
                     <div key={group.date}>
@@ -428,9 +431,9 @@ export default function BillDetailView() {
                           {group.date} {group.week}
                         </span>
                         {type === 2 ? (
-                          <span className="detail-sum">收 ¥{group.incomes}</span>
+                          <span className="detail-sum">{t('incomeShort')} ¥{group.incomes}</span>
                         ) : (
-                          <span className="detail-sum">支 ¥{group.cost}</span>
+                          <span className="detail-sum">{t('expenseShort')} ¥{group.cost}</span>
                         )}
                       </div>
                       {group.arr.map((record) => (
@@ -441,7 +444,7 @@ export default function BillDetailView() {
                                 ? [
                                     {
                                       key: 'delete',
-                                      text: '删除',
+                                      text: t('common:delete'),
                                       color: 'danger',
                                       onClick: () => void onDelete(record),
                                     },
@@ -465,8 +468,8 @@ export default function BillDetailView() {
                                 <div className="detail-title">
                                   <span className="detail-cat-name">{record.category}</span>
                                   <span className="detail-sep">·</span>
-                                  <span className="detail-belong">{record.belongUserName || '全部'}</span>
-                                  {record.mine ? <span className="detail-mine-tag">我</span> : null}
+                                  <span className="detail-belong">{!record.belongUserIds?.length ? t('common:all') : displayBelongName(record.belongUserName, getCurrentLocale())}</span>
+                                  {record.mine ? <span className="detail-mine-tag">{t('meTag')}</span> : null}
                                 </div>
                                 {record.remark ? <div className="detail-remark">{record.remark}</div> : null}
                                 {record.images && record.images.length ? (
@@ -477,7 +480,7 @@ export default function BillDetailView() {
                                     onTouchStart={isolatePhotoTap}
                                     onClick={(e) => onPreviewImages(record, e)}
                                   >
-                                    查看照片 {record.images.length}
+                                    {t('viewPhotos', { count: record.images.length })}
                                   </button>
                                 ) : null}
                               </div>
@@ -502,7 +505,7 @@ export default function BillDetailView() {
             </div>
           </PullToRefresh>
 
-          <button type="button" className="detail-fab" aria-label="记一笔" onClick={goCreate}>
+          <button type="button" className="detail-fab" aria-label={t('detail.addRecordAria')} onClick={goCreate}>
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
               <path d="M12 5v14M5 12h14" />
             </svg>
@@ -512,21 +515,21 @@ export default function BillDetailView() {
 
       <Dialog
         visible={inviteVisible}
-        title="邀请成员"
+        title={t('detail.inviteMembers')}
         closeOnAction
         onClose={() => setInviteVisible(false)}
         content={
           <div className="detail-invite-body">
-            <p className="detail-invite-tip">将邀请码发给家人，对方在「加入账本」中输入即可</p>
+            <p className="detail-invite-tip">{t('detail.inviteTip')}</p>
             <p className="detail-invite-code">{inviteCode}</p>
           </div>
         }
         actions={[
           [
-            { key: 'cancel', text: '关闭' },
+            { key: 'cancel', text: t('common:close') },
             {
               key: 'confirm',
-              text: '复制邀请码',
+              text: t('detail.copyInviteCode'),
               bold: true,
               style: { color: '#1f6f5b' },
             },
@@ -544,13 +547,13 @@ export default function BillDetailView() {
         bodyStyle={{ minHeight: '40%', borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
         <div className="detail-members-sheet">
-          <div className="detail-members-title">成员管理</div>
+          <div className="detail-members-title">{t('detail.memberManage')}</div>
           {membersLoading ? (
             <div className="detail-members-loading">
               <SpinLoading color="primary" />
             </div>
           ) : !members.length ? (
-            <Empty description="暂无成员" />
+            <Empty description={t('detail.noMembers')} />
           ) : (
             <List>
               {members.map((m) => (
@@ -565,7 +568,7 @@ export default function BillDetailView() {
                         loading={removingId === m.id}
                         onClick={() => void removeMember(m)}
                       >
-                        移除
+                        {t('detail.remove')}
                       </Button>
                     ) : null
                   }

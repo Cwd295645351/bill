@@ -1,3 +1,4 @@
+import i18n, { getLocale, numberLocaleOf } from '@/i18n'
 function pad2(n: number) {
   return String(n).padStart(2, '0')
 }
@@ -11,7 +12,7 @@ function toDate(v: string | number | null | undefined) {
 /** 用户/账本详情：本机本地化时间 */
 export function fmtLocale(v: string | number | null | undefined) {
   const d = toDate(v)
-  return d ? d.toLocaleString() : v ? String(v) : '未知'
+  return d ? d.toLocaleString(numberLocaleOf(getLocale())) : v ? String(v) : i18n.t('admin:unknown')
 }
 
 /** 审计/安全：紧凑固定格式，避免撑爆列宽 */

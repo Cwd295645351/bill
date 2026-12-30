@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addTransaction,
@@ -26,7 +27,7 @@ export function useRecordListQuery(params: Record<string, any> | null) {
     enabled: !!billId && !!params,
     queryFn: async () => {
       const res = await getRecordList(params as Record<string, any>)
-      if (res.retCode !== 0) throw new Error(res.message || '加载流水失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadTransactions'))
       return res.data || { total: 0, datas: [] }
     },
   })

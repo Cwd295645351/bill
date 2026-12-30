@@ -20,6 +20,8 @@ export interface CreatedCostType {
   id: string
   /** 类型名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn: string | null
 }
 
 /** 编辑支出类型，并同步流水上的类型名称。 */
@@ -76,6 +78,8 @@ export interface CreatedIncomeType {
   id: string
   /** 类型名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn: string | null
 }
 
 /** 编辑收入类型，并同步流水上的类型名称。 */
@@ -262,6 +266,8 @@ export type CostTypeListItem = {
   id: string | undefined
   /** 类型名称 */
   name: string | undefined
+  /** 英文默认名称 */
+  nameEn: string | null
   /** 是否已删除留档 */
   isDel: boolean | undefined
   /** 是否对记账隐藏 */
@@ -274,6 +280,8 @@ export type IncomeTypeListItem = {
   id: string | undefined
   /** 类型名称 */
   name: string | undefined
+  /** 英文默认名称 */
+  nameEn: string | null
   /** 是否已删除留档 */
   isDel: boolean | undefined
   /** 是否对记账隐藏 */
@@ -286,6 +294,8 @@ export type PayMethodListItem = {
   id: string | undefined
   /** 支付方式名称 */
   name: string | undefined
+  /** 英文默认名称 */
+  nameEn: string | null
   /** 是否已删除留档 */
   isDel: boolean | undefined
 }
@@ -299,3 +309,4 @@ export interface TypeListsResult {
   /** 支付方式 */
   payMethods: PayMethodListItem[]
 }
+

@@ -1,3 +1,6 @@
+import { displayBelongName, displayCatalogName } from '@/i18n/preset-catalog'
+import { useLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { createFileRoute, useSearch } from '@tanstack/react-router'
 import dayjs from 'dayjs'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -46,10 +49,12 @@ const CONDITIONS = [
 const BELONG_PALETTE = ['#f8f1e6', '#e7f3ef', '#e8f5ee', '#f8eeec', '#f6f1ea', '#eef2f0', '#f3f7f5', '#f6f0ea']
 const MULTI_BELONG_BG = '#e7e5e0'
 
-type DayGroup = { date: string; week: string; details: any[]; types: { name: string; money: number }[] }
+type DayGroup = { date: string; week: string; details: any[]; types: { name: string; nameEn?: string | null; money: number }[] }
 type MonthGroup = { month: string; label: string; count: number; money: number; days: DayGroup[] }
 
 function RecordPage() {
+  const { t } = useTranslation(['record', 'common'])
+  const locale = useLocale()
   const { billId } = Route.useParams()
   const search = useSearch({ from: '/layout/bill/$billId/record' })
   const billQ = useBillDetail(billId)
@@ -57,8 +62,8 @@ function RecordPage() {
   const delMut = useDeleteTransaction(billId)
   const me = getUserInfo()
   const members = (bill?.users || bill?.members || []) as { id: string; name?: string; nickName?: string }[]
-  const costTypes = (bill?.costTypes || []) as { id: string; name: string; hidden?: boolean }[]
-  const incomeTypes = (bill?.incomesTypes || bill?.incomeTypes || []) as { id: string; name: string; hidden?: boolean }[]
+  const costTypes = (bill?.costTypes || []) as { id: string; name: string; nameEn?: string | null; hidden?: boolean }[]
+  const incomeTypes = (bill?.incomesTypes || bill?.incomeTypes || []) as { id: string; name: string; nameEn?: string | null; hidden?: boolean }[]
 
   const [type, setType] = useState<1 | 2>(search.type === 2 ? 2 : 1)
   const [beginDate, setBeginDate] = useState(search.beginDate || '')
@@ -159,9 +164,14 @@ function RecordPage() {
         const day = grouped.get(date)!
         day.details.push(row)
         const name = row.costTypeName || row.incomesTypeName || ''
+        const nameEn = row.costTypeNameEn ?? row.incomesTypeNameEn ?? null
         const found = day.types.find((t) => t.name === name)
-        if (found) found.money += Number(row.money) || 0
-        else day.types.push({ name, money: Number(row.money) || 0 })
+        if (found) {
+          found.money += Number(row.money) || 0
+          if (!found.nameEn && nameEn) found.nameEn = nameEn
+        } else {
+          day.types.push({ name, nameEn, money: Number(row.money) || 0 })
+        }
       }
       return Array.from(grouped.values())
     })
@@ -184,7 +194,7 @@ function RecordPage() {
       const res = await getRecordList(buildParams(mode, extra))
       if (token !== listTokenRef.current) return
       if (res.retCode !== 0) {
-        toast.error(res.message ? `查询交易明细失败，${res.message}` : '查询失败')
+        toast.error(res.message ? t('record:queryFailedWithMsg', { message: res.message }) : t('record:queryFailed'))
         return
       }
       const data = res.data as any
@@ -235,9 +245,9 @@ function RecordPage() {
       if (scrollToDate(target)) return
       const nearest = days.find((day) => day.date <= target) || days[days.length - 1]
       if (nearest && scrollToDate(nearest.date)) {
-        toast.info('该日期暂无明细，已定位到最近记录')
+        toast.info(t('record:noRecordOnDateNearest'))
       } else if (!days.length) {
-        toast.info('该日期暂无明细')
+        toast.info(t('record:noRecordOnDate'))
       }
     })
     return () => cancelAnimationFrame(frame)
@@ -245,7 +255,7 @@ function RecordPage() {
 
   async function locateToDate() {
     if (!locateDate) {
-      toast.warning('请选择日期')
+      toast.warning(t('record:selectDateWarning'))
       return
     }
     const month = dayjs(locateDate).format('YYYY-MM')
@@ -279,7 +289,7 @@ function RecordPage() {
         const monthDays = byMonth.get(month) || []
         return {
           month,
-          label: month ? `${month.slice(0, 4)}年${Number(month.slice(5))}月` : month,
+          label: month ? t('record:monthLabel', { year: month.slice(0, 4), month: String(Number(month.slice(5))).padStart(2, '0') }) : month,
           count: sum?.count ?? monthDays.reduce((n, d) => n + d.details.length, 0),
           money: sum?.money ?? monthDays.reduce((n, d) => n + d.details.reduce((s, r) => s + Number(r.money || 0), 0), 0),
           days: monthDays,
@@ -306,13 +316,13 @@ function RecordPage() {
   async function onExport() {
     const res = await exportData(buildParams('latest'))
     if (res.retCode !== 0 || !(res.data as any)?.blob) {
-      toast.error(res.message || '导出失败')
+      toast.error(res.message || t('record:exportFailed'))
       return
     }
     const url = URL.createObjectURL((res.data as any).blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `记账信息${dayjs().format('YYYYMMDDHHmmss')}.xlsx`
+    a.download = `${t('record:exportFilePrefix')}${dayjs().format('YYYYMMDDHHmmss')}.xlsx`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -321,16 +331,16 @@ function RecordPage() {
     <div className={`pc-record${type === 2 ? ' is-income' : ''}`}>
       <div className="timeline-container">
         <div className="locate-bar">
-          <span className="locate-label">定位日期</span>
+          <span className="locate-label">{t('record:locateDate')}</span>
           <DatePicker
             value={locateDate ? dayjs(locateDate) : null}
             onChange={(_, s) => setLocateDate(pickerString(s))}
-            placeholder="请选择日期"
+            placeholder={t('record:selectDate')}
             allowClear
             getPopupContainer={() => document.body}
           />
           <Button type="primary" size="small" onClick={() => void locateToDate()}>
-            定位
+            {t('record:locate')}
           </Button>
         </div>
         <div
@@ -355,7 +365,7 @@ function RecordPage() {
               >
                 <span className="month-label">{month.label}</span>
                 <span className="month-summary">
-                  {month.count} 笔 · {Number(month.money).toFixed(2)}
+                  {t('record:monthStats', { count: month.count, money: Number(month.money).toFixed(2) })}
                 </span>
               </div>
               {collapsed.has(month.month)
@@ -367,19 +377,21 @@ function RecordPage() {
                         <div className="circle" />
                       </div>
                       <div className="date">
-                        {day.date} {day.week}
+                        {day.date} {weekLabel(day.date)}
                       </div>
                       <div className="types">
-                        {day.types.map((t) => (
-                          <div key={t.name} className="type-item">
-                            {t.name}: <span>{t.money.toFixed(2)}</span>
+                        {day.types.map((item) => (
+                          <div key={item.name} className="type-item">
+                            {displayCatalogName(item, locale)}: <span>{item.money.toFixed(2)}</span>
                           </div>
                         ))}
                       </div>
                       <div className="detail">
                         {day.details.map((detail) => {
-                          const name = type === 1 ? detail.costTypeName : detail.incomesTypeName
-                          const icon = resolveCategoryIcon(name)
+                          const rawName = type === 1 ? detail.costTypeName : detail.incomesTypeName
+                          const rawNameEn = type === 1 ? detail.costTypeNameEn : detail.incomesTypeNameEn
+                          const shownName = displayCatalogName({ name: rawName, nameEn: rawNameEn }, locale)
+                          const icon = resolveCategoryIcon(rawName, shownName)
                           return (
                             <div
                               key={detail.id}
@@ -392,10 +404,10 @@ function RecordPage() {
                                     {icon.iconClass ? <i className={`iconfont ${icon.iconClass}`} /> : icon.short}
                                   </div>
                                   <div className="top-text">
-                                    <span className="cat-name">{name}</span>
+                                    <span className="cat-name">{shownName}</span>
                                     <span className="sep">·</span>
-                                    <span className="belong-user">{detail.belongUserName}</span>
-                                    {type === 1 && detail.payMethodName ? <span className="pay-tip">{detail.payMethodName}</span> : null}
+                                    <span className="belong-user">{displayBelongName(detail.belongUserName, locale)}</span>
+                                    {type === 1 && detail.payMethodName ? <span className="pay-tip">{displayCatalogName({ name: detail.payMethodName, nameEn: detail.payMethodNameEn }, locale)}</span> : null}
                                   </div>
                                 </div>
                                 <div className="money">{detail.money}</div>
@@ -405,35 +417,35 @@ function RecordPage() {
                                   <span>{detail.remark}</span>
                                   {detail.images?.length ? (
                                     <button type="button" className="photo-link" onClick={() => setPhotoRow(detail)}>
-                                      查看照片 {detail.images.length}
+                                      {t('record:viewPhotos', { count: detail.images.length })}
                                     </button>
                                   ) : null}
                                 </div>
                                 {canManage(detail) ? (
                                   <div className="operate">
                                     <button type="button" onClick={() => setEditRow(detail)}>
-                                      编辑
+                                      {t('common:actions.edit')}
                                     </button>
                                     <button
                                       type="button"
                                       className="text-[var(--ledger-expense)]"
                                       onClick={() => {
                                         Modal.confirm({
-                                          title: '您确定要删除吗？',
-                                          content: '删除后数据将无法恢复',
-                                          okText: '确定',
-                                          cancelText: '取消',
+                                          title: t('record:deleteConfirmTitle'),
+                                          content: t('record:deleteConfirmContent'),
+                                          okText: t('common:actions.confirm'),
+                                          cancelText: t('common:actions.cancel'),
                                           onOk: async () => {
                                             const res = await delMut.mutateAsync({ id: detail.id })
                                             if (res.retCode === 0) {
-                                              toast.success('删除交易明细成功')
+                                              toast.success(t('record:deleteSuccess'))
                                               void load('latest')
-                                            } else toast.error(res.message ? `删除交易明细失败，${res.message}` : '删除失败')
+                                            } else toast.error(res.message ? t('record:deleteFailedWithMsg', { message: res.message }) : t('record:deleteFailed'))
                                           },
                                         })
                                       }}
                                     >
-                                      删除
+                                      {t('common:actions.delete')}
                                     </button>
                                   </div>
                                 ) : null}
@@ -446,17 +458,17 @@ function RecordPage() {
                   ))}
             </div>
           ))}
-          {loading ? <div className="tips-label">正在加载数据...</div> : null}
-          {fetched && !loading && !hasOlder ? <div className="tips-label">没有更多了</div> : null}
+          {loading ? <div className="tips-label">{t('record:loadingMore')}</div> : null}
+          {fetched && !loading && !hasOlder ? <div className="tips-label">{t('record:noMore')}</div> : null}
         </div>
       </div>
       <aside className="header">
         <div className="type-box">
           <button type="button" className={type === 1 ? 'active' : ''} onClick={() => setType(1)}>
-            支出
+            {t('record:expense')}
           </button>
           <button type="button" className={type === 2 ? 'active' : ''} onClick={() => setType(2)}>
-            收入
+            {t('record:income')}
           </button>
         </div>
         {showAdd ? (
@@ -475,35 +487,35 @@ function RecordPage() {
           />
         ) : (
           <Form className="record-query" layout="vertical" colon={false}>
-            <Form.Item label="开始日期">
+            <Form.Item label={t('record:filters.beginDate')}>
               <DatePicker
                 className="w-full"
                 value={beginDate ? dayjs(beginDate) : null}
                 onChange={(_, s) => setBeginDate(pickerString(s))}
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 allowClear
                 disabledDate={(d) => (endDate ? d.isAfter(dayjs(endDate), 'day') : false)}
                 getPopupContainer={() => document.body}
               />
             </Form.Item>
-            <Form.Item label="结束日期">
+            <Form.Item label={t('record:filters.endDate')}>
               <DatePicker
                 className="w-full"
                 value={endDate ? dayjs(endDate) : null}
                 onChange={(_, s) => setEndDate(pickerString(s))}
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 allowClear
                 disabledDate={(d) => (beginDate ? d.isBefore(dayjs(beginDate), 'day') : false)}
                 getPopupContainer={() => document.body}
               />
             </Form.Item>
-            <Form.Item label="记账人">
+            <Form.Item label={t('record:filters.recorder')}>
               <Select
                 className="w-full"
                 allowClear
                 showSearch
                 optionFilterProp="label"
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 value={userId || undefined}
                 onChange={(v) => setUserId(v || '')}
                 options={members.map((m) => ({ value: m.id, label: m.nickName || m.name }))}
@@ -511,51 +523,51 @@ function RecordPage() {
               />
             </Form.Item>
             {type === 1 ? (
-              <Form.Item label="支出类型">
+              <Form.Item label={t('record:filters.costType')}>
                 <Select
                   className="w-full"
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  placeholder="请选择"
+                  placeholder={t('common:status.selectPlaceholder')}
                   value={costTypeId || undefined}
                   onChange={(v) => setCostTypeId(v || '')}
-                  options={costTypes.filter((t) => !t.hidden).map((t) => ({ value: t.id, label: t.name }))}
+                  options={costTypes.filter((ct) => !ct.hidden).map((ct) => ({ value: ct.id, label: displayCatalogName(ct, locale) }))}
                   getPopupContainer={() => document.body}
                 />
               </Form.Item>
             ) : (
-              <Form.Item label="收入类型">
+              <Form.Item label={t('record:filters.incomeType')}>
                 <Select
                   className="w-full"
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  placeholder="请选择"
+                  placeholder={t('common:status.selectPlaceholder')}
                   value={incomesTypeId || undefined}
                   onChange={(v) => setIncomesTypeId(v || '')}
-                  options={incomeTypes.filter((t) => !t.hidden).map((t) => ({ value: t.id, label: t.name }))}
+                  options={incomeTypes.filter((it) => !it.hidden).map((it) => ({ value: it.id, label: displayCatalogName(it, locale) }))}
                   getPopupContainer={() => document.body}
                 />
               </Form.Item>
             )}
-            <Form.Item label="归属人">
+            <Form.Item label={t('record:filters.belongUser')}>
               <Select
                 className="w-full"
                 showSearch
                 optionFilterProp="label"
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 value={belongUserId || 'ALL'}
                 onChange={(v) => setBelongUserId(v === 'ALL' ? '' : v)}
-                options={[{ value: 'ALL', label: '全部' }, ...members.map((m) => ({ value: m.id, label: m.nickName || m.name }))]}
+                options={[{ value: 'ALL', label: t('record:filters.all') }, ...members.map((m) => ({ value: m.id, label: m.nickName || m.name }))]}
                 getPopupContainer={() => document.body}
               />
             </Form.Item>
-            <Form.Item label="内容">
-              <Input value={remark} placeholder="请输入" allowClear onChange={(e) => setRemark(e.target.value)} />
+            <Form.Item label={t('record:filters.remark')}>
+              <Input value={remark} placeholder={t('record:filters.remarkPlaceholder')} allowClear onChange={(e) => setRemark(e.target.value)} />
             </Form.Item>
             {type === 1 ? (
-              <Form.Item label="金额范围">
+              <Form.Item label={t('record:filters.amountRange')}>
                 <div className="range-row">
                   <Select
                     value={condition}
@@ -579,27 +591,27 @@ function RecordPage() {
             ) : null}
             <Form.Item className="form-actions">
               <div className="side-actions">
-                <Button onClick={() => void load('latest')}>查询</Button>
-                <Button onClick={() => void onExport()}>导出</Button>
-                <Button onClick={() => setShowAdd(true)}>新增</Button>
+                <Button onClick={() => void load('latest')}>{t('record:filters.query')}</Button>
+                <Button onClick={() => void onExport()}>{t('record:filters.export')}</Button>
+                <Button onClick={() => setShowAdd(true)}>{t('record:filters.add')}</Button>
               </div>
             </Form.Item>
             <Form.Item className="form-actions">
               <div className="side-actions">
-                <Button onClick={() => { setBatchSeed(undefined); setBatchOpen(true) }}>批量解析</Button>
-                <Button onClick={() => setImageOpen(true)}>账单截图解析</Button>
+                <Button onClick={() => { setBatchSeed(undefined); setBatchOpen(true) }}>{t('record:filters.batchParse')}</Button>
+                <Button onClick={() => setImageOpen(true)}>{t('record:filters.imageParse')}</Button>
               </div>
             </Form.Item>
           </Form>
         )}
       </aside>
       <Modal
-        title="编辑明细"
+        title={t('record:editModalTitle')}
         className="edit-transaction-dialog"
         open={Boolean(editRow)}
         onCancel={() => setEditRow(null)}
         footer={null}
-        width={430}
+        width={locale === 'en-US' ? 520 : 430}
         destroyOnHidden
       >
         {editRow ? (

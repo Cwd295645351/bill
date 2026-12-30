@@ -1,3 +1,4 @@
+import type { Locale } from '../../http/locale'
 import type {
   CategoryRecordsInput,
   CategoryRecordsResult,
@@ -75,7 +76,8 @@ const payerNameOf = (userId: string | null | undefined, memberNames: Map<string,
  */
 export const getMobileOverview = async (
   query: MobileOverviewInput,
-  userId: string | null | undefined
+  userId: string | null | undefined,
+  locale: Locale = 'zh-CN'
 ): Promise<[string | null, null] | [null, MobileOverviewResult]> => {
   const billId = String(query.billId || '')
   const [rangeErr, range] = parseRange(String(query.beginDate || ''), String(query.endDate || ''))
@@ -86,7 +88,8 @@ export const getMobileOverview = async (
   if (!balance || typeof balance === 'string') return [balanceErr, null]
   const [settleErr, settlement] = await getSettlement(
     { billId, beginDate: range.begin, endDate: range.end, cumulativeIncome },
-    userId
+    userId,
+    locale
   )
   if (!settlement || typeof settlement === 'string') return [settleErr, null]
   const rangesDiffer =
@@ -139,13 +142,14 @@ export const getMobileOverview = async (
   }
 
   const toCategory = (
-    slices: { costTypeId: string; name: string; money: number }[],
+    slices: { costTypeId: string; name: string; nameEn?: string | null; money: number }[],
     counts: Map<string, number>
   ) =>
     attachPercent(
       (slices || []).map((slice) => ({
         costTypeId: String(slice.costTypeId || ''),
         name: String(slice.name || '未分类'),
+        nameEn: slice.nameEn ?? null,
         money: Number(slice.money) || 0,
         count: counts.get(String(slice.costTypeId || '')) || 0
       }))
@@ -307,3 +311,4 @@ export const getCategoryRecords = async (
   }
   return [null, result]
 }
+

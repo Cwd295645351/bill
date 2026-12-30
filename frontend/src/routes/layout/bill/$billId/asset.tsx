@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AssetFour } from '@/components/asset/AssetFour'
 import { AssetMemberDialog } from '@/components/asset/AssetMemberDialog'
 import { AssetMonth } from '@/components/asset/AssetMonth'
@@ -20,14 +21,7 @@ export const Route = createFileRoute('/layout/bill/$billId/asset')({
   component: AssetRoute,
 })
 
-const TABS = [
-  { id: 'overview', label: '总览' },
-  { id: 'four', label: '四笔钱' },
-  { id: 'sankey', label: '资产组成' },
-  { id: 'month', label: '月历' },
-  { id: 'trend', label: '资产趋势' },
-  { id: 'retire', label: '养老计划' },
-]
+const TAB_IDS = ['overview', 'four', 'sankey', 'month', 'trend', 'retire'] as const
 
 function AssetRoute() {
   const { billId } = Route.useParams()
@@ -40,6 +34,8 @@ function AssetRoute() {
 const NO_MEMBERS: AssetMember[] = []
 
 function AssetPage({ billId, initialTab }: { billId: string; initialTab: string }) {
+  const { t } = useTranslation('asset')
+  const TABS = TAB_IDS.map((id) => ({ id, label: t('tabs.' + id) }))
   const membersQuery = useAssetMembers(billId)
   const members = membersQuery.data || NO_MEMBERS
   const [tab, setTab] = useState(initialTab)
@@ -58,7 +54,7 @@ function AssetPage({ billId, initialTab }: { billId: string; initialTab: string 
       <div className="subbar">
         <div className="members">
           <button type="button" className={`asset-btn${memberId ? '' : ' active'}`} onClick={() => setMemberId('')}>
-            全部
+          {t('allMembers')}
           </button>
           {members.map((member) => (
             <button

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import { billBudgetDetails, billBudgets, db, transactions, type DbTransaction } from '../../database/index'
-import { loadTypeLists } from '../catalog'
+import { loadCatalogNameEnMap, loadTypeLists, resolveCatalogNameEn, type CatalogNameEntry } from '../catalog'
 import { lockBill, readBillRole } from '../access'
 import { unreimbursedExpenseFilter } from './spend'
 import dayjs from 'dayjs'
@@ -28,7 +28,8 @@ const clientOf = (tx?: DbTransaction | null) => (tx ?? db) as typeof db
 /** 把年度行和明细拼成对外返回的结构 */
 const toYearRow = (
   budget: { id: string; date: number; totalBudget: number; currCost: number },
-  details: Array<{ id: string; costTypeId: string; costTypeName: string; budget: number; cost: number }>
+  details: Array<{ id: string; costTypeId: string; costTypeName: string; budget: number; cost: number }>,
+  costNameEnMap?: Map<string, CatalogNameEntry>
 ): BudgetListResult => ({
   id: budget.id,
   date: budget.date,
@@ -38,6 +39,7 @@ const toYearRow = (
     id: item.id,
     costTypeId: item.costTypeId,
     costTypeName: item.costTypeName,
+    costTypeNameEn: costNameEnMap ? resolveCatalogNameEn(costNameEnMap, item.costTypeId, item.costTypeName) : null,
     budget: Number(item.budget),
     cost: Number(item.cost)
   }))
@@ -48,12 +50,15 @@ export async function loadBudgets(billId: string | null | undefined, tx?: DbTran
   const client = clientOf(tx)
   const budgets = await client.select().from(billBudgets).where(eq(billBudgets.billId, billId || ''))
   const budgetIds = budgets.map((item) => item.id)
-  const budgetDetails = budgetIds.length
-    ? await client.select().from(billBudgetDetails).where(inArray(billBudgetDetails.budgetId, budgetIds))
-    : []
+  const [budgetDetails, nameEnMap] = await Promise.all([
+    budgetIds.length
+      ? client.select().from(billBudgetDetails).where(inArray(billBudgetDetails.budgetId, budgetIds))
+      : Promise.resolve([]),
+    loadCatalogNameEnMap(billId, tx)
+  ])
   return budgets.map((budget) => {
     const details = budgetDetails.filter((item) => item.budgetId === budget.id)
-    return toYearRow(budget, details)
+    return toYearRow(budget, details, nameEnMap.cost)
   })
 }
 
@@ -70,8 +75,11 @@ export const loadYearBudget = async (
     .where(and(eq(billBudgets.billId, billId || ''), eq(billBudgets.date, year)))
     .limit(1)
   if (!budget) return null
-  const details = await client.select().from(billBudgetDetails).where(eq(billBudgetDetails.budgetId, budget.id))
-  return toYearRow(budget, details)
+  const [details, nameEnMap] = await Promise.all([
+    client.select().from(billBudgetDetails).where(eq(billBudgetDetails.budgetId, budget.id)),
+    loadCatalogNameEnMap(billId, tx)
+  ])
+  return toYearRow(budget, details, nameEnMap.cost)
 }
 
 /** 统计某年未报销支出。传入支出类型时只统计该分类 */
@@ -344,3 +352,4 @@ export const deleteBudget = async (data: DeleteBudgetInput) => {
     return ['删除失败', null]
   }
 }
+

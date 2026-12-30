@@ -1,6 +1,9 @@
 import { Modal, Button, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocale } from '@/i18n'
+import { displayCatalogName } from '@/i18n/preset-catalog'
 import * as billtype from '@/api/billtype'
 import { editBill, getBillDetail, quitBill } from '@/api/bill'
 import { queryClient } from '@/queries/client'
@@ -8,7 +11,7 @@ import { getUserInfo } from '@/session'
 import { toast } from '@/utils/toast'
 import '@/styles/pc-pages.css'
 
-type TypeItem = { id: string; name: string; hidden?: boolean; isDel?: boolean }
+type TypeItem = { id: string; name: string; nameEn?: string | null; hidden?: boolean; isDel?: boolean }
 type RuleItem = {
   id: string
   name: string
@@ -43,6 +46,8 @@ function isSystemType(id: string, kind: 'cost' | 'income') {
 }
 
 export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
+  const { t } = useTranslation(['bill', 'common'])
+  const locale = useLocale()
   const me = getUserInfo()?.userId
   const [name, setName] = useState('')
   const [creator, setCreator] = useState('')
@@ -74,7 +79,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
     if (!billId) return
     const res = await getBillDetail(billId)
     if (res.retCode !== 0 || !res.data) {
-      toast.error(res.message || '加载失败')
+      toast.error(res.message || t('common:status.loadFailed'))
       return
     }
     const data = res.data as Record<string, any>
@@ -97,43 +102,43 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
   async function saveName() {
     const next = name.trim()
     if (!next) {
-      setNameError('请输入账本名称')
+      setNameError(t('bill:info.nameRequired'))
       return
     }
     if (!/^[\u4e00-\u9fa5A-Za-z0-9_]{3,10}$/.test(next)) {
-      setNameError('账本只能包含中文、英文、数字以及下划线，长度在3-10之间')
+      setNameError(t('bill:info.nameRule'))
       return
     }
     setNameError('')
     setNameSaving(true)
     const res = await editBill({ id: billId, name: next })
     setNameSaving(false)
-    if (res.retCode !== 0) toast.error(res.message ? `修改账本名称失败，${res.message}` : '改名失败')
+    if (res.retCode !== 0) toast.error(res.message ? t('bill:info.renameFailedWithMsg', { message: res.message }) : t('bill:info.renameFailed'))
     else {
-      toast.success('账本名称已更新')
+      toast.success(t('bill:info.renameSuccess'))
       void queryClient.invalidateQueries({ queryKey: ['bills'] })
     }
   }
 
   async function removeMember(member: Member) {
     if (member.id === me) {
-      toast.error('不能移除自己')
+      toast.error(t('bill:info.cannotRemoveSelf'))
       return
     }
     if (member.id === creator) {
-      toast.error('不能移除账本创建者')
+      toast.error(t('bill:info.cannotRemoveCreator'))
       return
     }
     Modal.confirm({
-      title: '移除成员',
-      content: `确定将「${member.nickName || member.name}」移出账本吗？`,
-      okText: '确定',
-      cancelText: '取消',
+      title: t('bill:info.removeMemberTitle'),
+      content: t('bill:info.removeMemberContent', { name: member.nickName || member.name }),
+      okText: t('common:actions.confirm'),
+      cancelText: t('common:actions.cancel'),
       onOk: async () => {
         const res = await quitBill({ id: billId, userId: member.id })
-        if (res.retCode !== 0) toast.error(res.message || '移除失败')
+        if (res.retCode !== 0) toast.error(res.message || t('bill:info.removeMemberFailed'))
         else {
-          toast.success('已移除成员')
+          toast.success(t('bill:info.removeMemberSuccess'))
           void load()
           void queryClient.invalidateQueries({ queryKey: ['bills'] })
         }
@@ -147,10 +152,10 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
     const api = kind === 'cost' ? billtype.createCostType : billtype.createIncomeType
     const res = await api({ billId, name: n })
     if (res.retCode !== 0) {
-      toast.error(res.message || '添加失败')
+      toast.error(res.message || t('common:status.addFailed'))
       return
     }
-    toast.success('添加成功')
+    toast.success(t('common:status.addSuccess'))
     if (kind === 'cost') setNewCost('')
     else setNewIncome('')
     void load()
@@ -159,7 +164,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
   async function confirmEdit(item: TypeItem, kind: 'cost' | 'income') {
     const next = editingName.trim()
     if (!next) {
-      toast.warning('名称不能为空')
+      toast.warning(t('bill:info.emptyNameWarning'))
       return
     }
     const api = kind === 'cost' ? billtype.editCostType : billtype.editIncomeType
@@ -168,7 +173,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
     else {
       setEditingId('')
       setEditingName('')
-      toast.success('编辑成功')
+      toast.success(t('common:status.editSuccess'))
       void load()
     }
   }
@@ -184,16 +189,16 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
 
   function removeType(item: TypeItem, kind: 'cost' | 'income') {
     Modal.confirm({
-      title: '确认删除',
-      content: `确定删除类型「${item.name}」？删除后历史交易记录不受影响。`,
-      okText: '确定',
-      cancelText: '取消',
+      title: t('common:status.confirmDelete'),
+      content: t('bill:info.deleteTypeContent', { name: displayCatalogName(item, locale) }),
+      okText: t('common:actions.confirm'),
+      cancelText: t('common:actions.cancel'),
       onOk: async () => {
         const api = kind === 'cost' ? billtype.deleteCostType : billtype.deleteIncomeType
         const res = await api({ id: item.id, billId })
         if (res.retCode !== 0) toast.error(res.message)
         else {
-          toast.success('删除成功')
+          toast.success(t('common:status.deleteSuccess'))
           void load()
         }
       },
@@ -202,29 +207,30 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
 
   function formatRuleMeta(item: RuleItem) {
     if (item.ruleType === 'quantity') {
-      const unit = item.unitName || '单位'
-      return `数量×单价 · ${Number(item.unitPrice || 0).toFixed(2)} 元/${unit}`
+      const unit = item.unitName || t('common:currency.unit')
+      return t('bill:info.ruleQuantitySummary', { price: Number(item.unitPrice || 0).toFixed(2), unit })
     }
-    const typeName = costTypes.find((t) => t.id === item.costTypeId)?.name || item.costTypeId || '未选择'
-    return `支出类型 · ${typeName}`
+    const foundType = costTypes.find((ct) => ct.id === item.costTypeId)
+    const typeName = foundType ? displayCatalogName(foundType, locale) : item.costTypeId || t('bill:info.unselected')
+    return t('bill:info.ruleCostTypeSummary', { typeName })
   }
 
   async function saveRule() {
     if (!ruleForm.name.trim()) {
-      toast.warning('请输入规则名称')
+      toast.warning(t('bill:info.ruleNameRequired'))
       return
     }
     if (ruleForm.ruleType === 'quantity') {
       if (!ruleForm.unitName.trim()) {
-        toast.warning('请输入单位名称')
+        toast.warning(t('bill:info.unitNameRequired'))
         return
       }
       if (!ruleForm.unitPrice || ruleForm.unitPrice <= 0) {
-        toast.warning('单价必须为正数')
+        toast.warning(t('bill:info.unitPricePositive'))
         return
       }
     } else if (!ruleForm.costTypeId) {
-      toast.warning('请选择支出类型')
+      toast.warning(t('bill:info.costTypeRequired'))
       return
     }
     setRuleSaving(true)
@@ -243,7 +249,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
     if (res.retCode !== 0) toast.error(res.message)
     else {
       setRuleOpen(false)
-      toast.success(ruleForm.id ? '编辑成功' : '添加成功')
+      toast.success(ruleForm.id ? t('common:status.editSuccess') : t('common:status.addSuccess'))
       void load()
     }
   }
@@ -270,11 +276,11 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
   async function saveYearly() {
     if (!yearlyRule) return
     if (!yearlyForm.year) {
-      toast.warning('请输入年份')
+      toast.warning(t('bill:info.yearRequired'))
       return
     }
     if (yearlyForm.quantity < 0) {
-      toast.warning('数量不能为负')
+      toast.warning(t('bill:info.quantityNonNegative'))
       return
     }
     setYearlySaving(true)
@@ -288,7 +294,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
     setYearlySaving(false)
     if (res.retCode !== 0) toast.error(res.message)
     else {
-      toast.success('保存成功')
+      toast.success(t('common:status.saveSuccess'))
       await loadYearly(yearlyRule)
     }
   }
@@ -307,26 +313,26 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
                   onChange={(e) => setEditingName(e.target.value)}
                   onPressEnter={() => void confirmEdit(item, kind)}
                 />
-                <Button type="primary" size="small" onClick={() => void confirmEdit(item, kind)}>确定</Button>
-                <Button size="small" onClick={() => { setEditingId(''); setEditingName('') }}>取消</Button>
+                <Button type="primary" size="small" onClick={() => void confirmEdit(item, kind)}>{t('common:actions.confirm')}</Button>
+                <Button size="small" onClick={() => { setEditingId(''); setEditingName('') }}>{t('common:actions.cancel')}</Button>
               </>
             ) : (
               <>
                 <Switch
                   size="small"
                   checked={!item.hidden}
-                  checkedChildren="显示"
-                  unCheckedChildren="隐藏"
+                  checkedChildren={t('common:actions.show')}
+                  unCheckedChildren={t('common:actions.hide')}
                   loading={togglingId === item.id}
                   onChange={() => void toggleType(item, kind)}
                 />
-                <span className="type-name">{item.name}</span>
+                <span className="type-name">{displayCatalogName(item, locale)}</span>
                 <div className="type-actions">
-                  <Button type="link" size="small" onClick={() => { setEditingId(item.id); setEditingName(item.name) }}>编辑</Button>
+                  <Button type="link" size="small" onClick={() => { setEditingId(item.id); setEditingName(item.name) }}>{t('common:actions.edit')}</Button>
                   {isSystemType(item.id, kind) ? (
-                    <Tag>系统类型</Tag>
+                    <Tag>{t('bill:info.systemType')}</Tag>
                   ) : (
-                    <Button type="link" size="small" danger onClick={() => removeType(item, kind)}>删除</Button>
+                    <Button type="link" size="small" danger onClick={() => removeType(item, kind)}>{t('common:actions.delete')}</Button>
                   )}
                 </div>
               </>
@@ -337,13 +343,13 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
           <Input
             size="small"
             className="edit-input"
-            placeholder={kind === 'cost' ? '输入新支出类型名称' : '输入新收入类型名称'}
+            placeholder={kind === 'cost' ? t('bill:info.newCostPlaceholder') : t('bill:info.newIncomePlaceholder')}
             value={kind === 'cost' ? newCost : newIncome}
             onChange={(e) => (kind === 'cost' ? setNewCost(e.target.value) : setNewIncome(e.target.value))}
             onPressEnter={() => void addType(kind)}
           />
           <Button type="primary" size="small" disabled={!(kind === 'cost' ? newCost : newIncome).trim()} onClick={() => void addType(kind)}>
-            添加
+            {t('common:actions.add')}
           </Button>
         </div>
       </div>
@@ -353,7 +359,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
   return (
     <>
       <Modal
-        title="账本信息"
+        title={t('bill:info.title')}
         open={open}
         onCancel={() => onOpenChange(false)}
         footer={null}
@@ -363,38 +369,38 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
         {isCreator ? (
           <>
             <div className="bill-name-row">
-              <span className="bill-name-label">账本名称</span>
+              <span className="bill-name-label">{t('bill:info.billName')}</span>
               <Form.Item className="bill-name-field" validateStatus={nameError ? 'error' : ''} help={nameError || undefined}>
                 <Input value={name} maxLength={10} onChange={(e) => { setName(e.target.value); if (nameError) setNameError('') }} />
               </Form.Item>
-              <Button type="primary" size="small" loading={nameSaving} onClick={() => void saveName()}>保存</Button>
+              <Button type="primary" size="small" loading={nameSaving} onClick={() => void saveName()}>{t('common:actions.save')}</Button>
             </div>
             <Tabs activeKey={tab} onChange={setTab} items={[
               {
                 key: 'members',
-                label: '成员',
+                label: t('bill:info.tabMembers'),
                 children: members.length ? (
                   <div className="type-list">
                     {members.map((m) => (
                       <div key={m.id} className="type-item">
                         <span className="type-name">
                           {m.nickName || m.name}
-                          {m.id === creator ? <span className="rule-meta">创建者</span> : null}
-                          {m.id !== creator && m.id === me ? <span className="rule-meta">我</span> : null}
+                          {m.id === creator ? <span className="rule-meta">{t('bill:info.creator')}</span> : null}
+                          {m.id !== creator && m.id === me ? <span className="rule-meta">{t('bill:info.me')}</span> : null}
                         </span>
                         {m.id !== creator && m.id !== me ? (
-                          <Button type="link" size="small" danger onClick={() => removeMember(m)}>移除</Button>
+                          <Button type="link" size="small" danger onClick={() => removeMember(m)}>{t('bill:info.remove')}</Button>
                         ) : null}
                       </div>
                     ))}
                   </div>
-                ) : <div className="member-empty">暂无成员</div>,
+                ) : <div className="member-empty">{t('bill:info.noMembers')}</div>,
               },
-              { key: 'costType', label: '支出类型', children: renderTypeList('cost', costTypes) },
-              { key: 'incomeType', label: '收入类型', children: renderTypeList('income', incomeTypes) },
+              { key: 'costType', label: t('bill:info.tabCostType'), children: renderTypeList('cost', costTypes) },
+              { key: 'incomeType', label: t('bill:info.tabIncomeType'), children: renderTypeList('income', incomeTypes) },
               {
                 key: 'overviewRule',
-                label: '概览规则',
+                label: t('bill:info.tabRules'),
                 children: (
                   <div className="type-list">
                     {rules.map((r) => (
@@ -402,8 +408,8 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
                         <Switch
                           size="small"
                           checked={r.enabled !== false}
-                          checkedChildren="启用"
-                          unCheckedChildren="停用"
+                          checkedChildren={t('common:actions.enable')}
+                          unCheckedChildren={t('common:actions.disable')}
                           loading={togglingId === r.id}
                           onChange={async () => {
                             setTogglingId(r.id)
@@ -419,7 +425,7 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
                         </span>
                         <div className="type-actions">
                           {r.ruleType === 'quantity' ? (
-                            <Button type="link" size="small" onClick={() => void openYearly(r)}>年度配置</Button>
+                            <Button type="link" size="small" onClick={() => void openYearly(r)}>{t('bill:info.yearlyConfig')}</Button>
                           ) : null}
                           <Button type="link" size="small" onClick={() => { setRuleForm({
                             id: r.id,
@@ -428,35 +434,35 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
                             unitName: r.unitName || '',
                             unitPrice: Number(r.unitPrice || 0) || 200,
                             costTypeId: r.costTypeId || '',
-                          }); setRuleOpen(true) }}>编辑</Button>
+                          }); setRuleOpen(true) }}>{t('common:actions.edit')}</Button>
                           <Button
                             type="link"
                             size="small"
                             danger
                             onClick={() => {
                               Modal.confirm({
-                                title: '确认删除',
-                                content: `确定删除规则「${r.name}」？删除后概览将不再应用该扣减。`,
-                                okText: '确定',
-                                cancelText: '取消',
+                                title: t('common:status.confirmDelete'),
+                                content: t('bill:info.deleteRuleContent', { name: r.name }),
+                                okText: t('common:actions.confirm'),
+                                cancelText: t('common:actions.cancel'),
                                 onOk: async () => {
                                   const res = await billtype.deleteOverviewRule({ id: r.id, billId })
                                   if (res.retCode !== 0) toast.error(res.message)
                                   else {
-                                    toast.success('删除成功')
+                                    toast.success(t('common:status.deleteSuccess'))
                                     void load()
                                   }
                                 },
                               })
                             }}
                           >
-                            删除
+                            {t('common:actions.delete')}
                           </Button>
                         </div>
                       </div>
                     ))}
                     <div className="type-item add-row">
-                      <Button type="primary" size="small" onClick={() => { setRuleForm(emptyRule()); setRuleOpen(true) }}>添加规则</Button>
+                      <Button type="primary" size="small" onClick={() => { setRuleForm(emptyRule()); setRuleOpen(true) }}>{t('bill:info.addRule')}</Button>
                     </div>
                   </div>
                 ),
@@ -465,50 +471,50 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
             />
           </>
         ) : (
-          <p>加入者看不到账本信息入口。</p>
+          <p>{t('bill:info.joinerNoAccess')}</p>
         )}
       </Modal>
 
       <Modal
-        title={ruleForm.id ? '编辑概览规则' : '新增概览规则'}
+        title={ruleForm.id ? t('bill:info.editRuleTitle') : t('bill:info.addRuleTitle')}
         open={ruleOpen}
         onCancel={() => setRuleOpen(false)}
         onOk={() => void saveRule()}
         confirmLoading={ruleSaving}
-        okText="确定"
-        cancelText="取消"
+        okText={t('common:actions.confirm')}
+        cancelText={t('common:actions.cancel')}
         width={460}
         destroyOnHidden
       >
         <div className="rule-form">
-          <label>规则名称
-            <Input value={ruleForm.name} placeholder="如：香港天数、社保" onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })} />
+          <label>{t('bill:info.ruleName')}
+            <Input value={ruleForm.name} placeholder={t('bill:info.ruleNamePlaceholder')} onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })} />
           </label>
-          <label>规则类型
+          <label>{t('bill:info.ruleType')}
             <Select
               value={ruleForm.ruleType}
               style={{ width: '100%' }}
               onChange={(v) => setRuleForm({ ...ruleForm, ruleType: v })}
               options={[
-                { value: 'quantity', label: '数量 × 单价扣减' },
-                { value: 'cost_type', label: '指定支出类型扣减' },
+                { value: 'quantity', label: t('bill:info.ruleTypeQuantity') },
+                { value: 'cost_type', label: t('bill:info.ruleTypeCostType') },
               ]}
             />
           </label>
           {ruleForm.ruleType === 'quantity' ? (
             <>
-              <label>单位名称
-                <Input value={ruleForm.unitName} placeholder="如：天" onChange={(e) => setRuleForm({ ...ruleForm, unitName: e.target.value })} />
+              <label>{t('bill:info.unitName')}
+                <Input value={ruleForm.unitName} placeholder={t('bill:info.unitNamePlaceholder')} onChange={(e) => setRuleForm({ ...ruleForm, unitName: e.target.value })} />
               </label>
-              <label>单价
+              <label>{t('bill:info.unitPrice')}
                 <InputNumber min={0.01} precision={2} style={{ width: '100%' }} value={ruleForm.unitPrice} onChange={(v) => setRuleForm({ ...ruleForm, unitPrice: Number(v || 0) })} />
               </label>
             </>
           ) : (
-            <label>支出类型
+            <label>{t('bill:info.costType')}
               <Select
                 value={ruleForm.costTypeId || undefined}
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 style={{ width: '100%' }}
                 onChange={(v) => setRuleForm({ ...ruleForm, costTypeId: v })}
                 options={costTypes.filter((t) => !t.hidden).map((t) => ({ value: t.id, label: t.name }))}
@@ -519,34 +525,34 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
       </Modal>
 
       <Modal
-        title={`${yearlyRule?.name || ''} - 年度天数与归属人配置`}
+        title={t('bill:info.yearlyModalTitle', { name: yearlyRule?.name || '' })}
         open={yearlyOpen}
         onCancel={() => setYearlyOpen(false)}
-        footer={<Button onClick={() => setYearlyOpen(false)}>关闭</Button>}
+        footer={<Button onClick={() => setYearlyOpen(false)}>{t('common:actions.close')}</Button>}
         width={680}
         destroyOnHidden
       >
         <div className="yearly-config-tip">
-          配置各年份的实际数量（如香港天数）与扣减归属人。年度收支对账与概览分账将按年份自动读取对应数据。
+          {t('bill:info.yearlyIntro')}
         </div>
         <div className="yearly-inline-form">
-          <label>年份
+          <label>{t('bill:info.year')}
             <InputNumber min={2000} max={2100} controls={false} value={yearlyForm.year} onChange={(v) => setYearlyForm({ ...yearlyForm, year: Number(v || 0) })} />
           </label>
-          <label>{yearlyRule?.unitName ? `数量(${yearlyRule.unitName})` : '数量'}
+          <label>{yearlyRule?.unitName ? t('bill:info.quantityWithUnit', { unit: yearlyRule.unitName }) : t('bill:info.quantity')}
             <InputNumber min={0} precision={2} value={yearlyForm.quantity} onChange={(v) => setYearlyForm({ ...yearlyForm, quantity: Number(v || 0) })} />
           </label>
-          <label>归属人
+          <label>{t('bill:info.belongUser')}
             <Select
               allowClear
-              placeholder="选择归属人"
+              placeholder={t('bill:info.belongUserPlaceholder')}
               style={{ width: 120 }}
               value={yearlyForm.belongUserId || undefined}
               onChange={(v) => setYearlyForm({ ...yearlyForm, belongUserId: v || '' })}
               options={members.map((m) => ({ value: m.id, label: m.nickName || m.name }))}
             />
           </label>
-          <Button type="primary" loading={yearlySaving} onClick={() => void saveYearly()}>保存配置</Button>
+          <Button type="primary" loading={yearlySaving} onClick={() => void saveYearly()}>{t('bill:info.saveConfig')}</Button>
         </div>
         <Table
           size="small"
@@ -555,51 +561,51 @@ export function BillInfoDialog({ open, billId, onOpenChange }: Props) {
           loading={yearlyLoading}
           dataSource={yearlyList}
           pagination={false}
-          locale={{ emptyText: '暂无年度配置数据，请在上方添加' }}
+          locale={{ emptyText: t('bill:info.yearlyEmpty') }}
           columns={[
-            { title: '年份', dataIndex: 'year', width: 90, align: 'center', render: (v: number) => `${v} 年` },
+            { title: t('bill:info.year'), dataIndex: 'year', width: 90, align: 'center', render: (v: number) => t('bill:info.yearDisplay', { year: v }) },
             {
-              title: yearlyRule?.unitName ? `实际数量 (${yearlyRule.unitName})` : '实际数量',
+              title: yearlyRule?.unitName ? t('bill:info.actualQtyWithUnit', { unit: yearlyRule.unitName }) : t('bill:info.actualQty'),
               dataIndex: 'quantity',
               width: 120,
               align: 'center',
               render: (v: number) => `${v} ${yearlyRule?.unitName || ''}`,
             },
-            { title: '扣减归属人', dataIndex: 'belongUserName', width: 120, align: 'center', render: (v: string) => v || '未指定' },
+            { title: t('bill:info.deductBelongUser'), dataIndex: 'belongUserName', width: 120, align: 'center', render: (v: string) => v || t('bill:info.unspecified') },
             {
-              title: '扣减金额预估',
+              title: t('bill:info.estimatedDeduction'),
               align: 'right',
-              render: (_: unknown, row: YearlyRow) => `${(Number(row.quantity) * Number(yearlyRule?.unitPrice || 0)).toFixed(2)} 元`,
+              render: (_: unknown, row: YearlyRow) => t('bill:info.estimatedAmount', { amount: (Number(row.quantity) * Number(yearlyRule?.unitPrice || 0)).toFixed(2) }),
             },
             {
-              title: '操作',
+              title: t('bill:info.operation'),
               width: 110,
               align: 'center',
               render: (_: unknown, row: YearlyRow) => (
                 <>
-                  <Button type="link" size="small" onClick={() => setYearlyForm({ year: row.year, quantity: row.quantity, belongUserId: row.belongUserId || '' })}>编辑</Button>
+                  <Button type="link" size="small" onClick={() => setYearlyForm({ year: row.year, quantity: row.quantity, belongUserId: row.belongUserId || '' })}>{t('common:actions.edit')}</Button>
                   <Button
                     type="link"
                     size="small"
                     danger
                     onClick={() => {
                       Modal.confirm({
-                        title: '确认删除',
-                        content: `确定删除 ${row.year} 年的配置吗？`,
-                        okText: '确定',
-                        cancelText: '取消',
+                        title: t('common:status.confirmDelete'),
+                        content: t('bill:info.deleteYearlyContent', { year: row.year }),
+                        okText: t('common:actions.confirm'),
+                        cancelText: t('common:actions.cancel'),
                         onOk: async () => {
                           const res = await billtype.deleteOverviewRuleYearly({ id: row.id, billId })
                           if (res.retCode !== 0) toast.error(res.message)
                           else {
-                            toast.success('删除成功')
+                            toast.success(t('common:status.deleteSuccess'))
                             if (yearlyRule) await loadYearly(yearlyRule)
                           }
                         },
                       })
                     }}
                   >
-                    删除
+                    {t('common:actions.delete')}
                   </Button>
                 </>
               ),

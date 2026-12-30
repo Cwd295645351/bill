@@ -1,6 +1,8 @@
 import { Button, Checkbox, DatePicker, Form, Input, Modal } from 'antd'
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n, { useLocale } from '@/i18n'
 import { saveRetirePlan } from '@/api/asset'
 import { changeClass, changeText, formatMoney } from '@/components/asset/shared'
 import type { RetireView } from '@/components/asset/types'
@@ -15,12 +17,12 @@ const monthIndexOf = (text?: string | null) => {
   const [year, month] = text.split('-').map(Number)
   return year * 12 + month - 1
 }
-const monthNameOf = (index: number) => `${Math.floor(index / 12)}年${(index % 12) + 1}月`
+const monthNameOf = (index: number) => i18n.t('asset:retire.monthFmt', { year: Math.floor(index / 12), month: String((index % 12) + 1).padStart(2, '0') })
 const spanText = (months: number) => {
   const years = Math.floor(months / 12)
   const rest = months % 12
-  if (!years) return `${rest} 个月`
-  return rest ? `${years} 年 ${rest} 个月` : `${years} 年`
+  if (!years) return i18n.t('asset:retire.spanMonths', { months: rest })
+  return rest ? i18n.t('asset:retire.spanYearsMonths', { years, months: rest }) : i18n.t('asset:retire.spanYears', { years })
 }
 
 /** 金额进度与时间进度 */
@@ -42,9 +44,9 @@ function buildProgress(view: RetireView) {
     amountPercent: `${(amountRate * 100).toFixed(1)}%`,
     timePercent: `${(timeRate * 100).toFixed(1)}%`,
     ahead: amountRate >= timeRate,
-    targetText: hasTarget ? monthNameOf(targetIndex) : '未设置',
+    targetText: hasTarget ? monthNameOf(targetIndex) : i18n.t('asset:retire.unset'),
     startText: startIndex == null ? '' : monthNameOf(startIndex),
-    leftText: leftMonths ? spanText(leftMonths) : '已到期',
+    leftText: leftMonths ? spanText(leftMonths) : i18n.t('asset:retire.expired'),
     nowIndex,
     targetIndex,
     leftMonths,
@@ -61,26 +63,26 @@ function buildVerdict(view: RetireView, info: ReturnType<typeof buildProgress>, 
   if (gap <= 0) {
     return {
       ...empty,
-      title: '已达到目标金额',
+      title: i18n.t('asset:retire.reachedTitle'),
       tone: 'up',
-      extra: `当前净资产 ${formatMoney(current)}，已超过目标 ${formatMoney(current - plan.amount)}。`,
+      extra: i18n.t('asset:retire.reachedExtra', { current: formatMoney(current), over: formatMoney(current - plan.amount) }),
     }
   }
   if (saving <= 0) {
     const byTarget = info.hasTarget
-      ? `按目标时间需每月结余 ${formatMoney(info.leftMonths > 0 ? gap / info.leftMonths : gap)}。`
-      : '未设置目标时间，无法按期限倒推每月需要的结余。'
+      ? i18n.t('asset:retire.needPerMonth', { amount: formatMoney(info.leftMonths > 0 ? gap / info.leftMonths : gap) })
+      : i18n.t('asset:retire.noTargetTimeNote')
     return {
       ...empty,
       bad: true,
-      title: '按当前收支达不到目标',
+      title: i18n.t('asset:retire.unreachableTitle'),
       tone: 'down',
-      extra: `月均支出不低于月均收入，每月没有结余。还差 ${formatMoney(gap)}。${byTarget}`,
+      extra: i18n.t('asset:retire.unreachableExtra', { gap: formatMoney(gap), byTarget }),
     }
   }
   const months = Math.ceil(gap / saving)
   const reachIndex = info.nowIndex + months
-  const base = `还差 ${formatMoney(gap)}，按月均结余 ${formatMoney(saving)} 推算。`
+  const base = i18n.t('asset:retire.gapBase', { gap: formatMoney(gap), saving: formatMoney(saving) })
   if (!info.hasTarget || info.targetIndex == null) {
     return { ...empty, reachMonths: spanText(months), reachWhen: monthNameOf(reachIndex), extra: base }
   }
@@ -92,8 +94,8 @@ function buildVerdict(view: RetireView, info: ReturnType<typeof buildProgress>, 
     tone: diff >= 0 ? 'up' : 'down',
     reachMonths: spanText(months),
     reachWhen: monthNameOf(reachIndex),
-    verdict: diff >= 0 ? `比目标时间早 ${spanText(diff)}` : `比目标时间晚 ${spanText(-diff)}`,
-    extra: `${base}按目标时间需每月结余 ${formatMoney(need)}。`,
+    verdict: diff >= 0 ? i18n.t('asset:retire.earlierBy', { span: spanText(diff) }) : i18n.t('asset:retire.laterBy', { span: spanText(-diff) }),
+    extra: `${base}${i18n.t('asset:retire.needPerMonth', { amount: formatMoney(need) })}`,
   }
 }
 
@@ -115,40 +117,40 @@ function goalSeries(view: RetireView) {
 function buildChartNote(view: RetireView) {
   const plan = view.plan
   const series = view.series || []
-  if (!plan || !series.length) return '账户资产取每月月底的净资产。'
+  if (!plan || !series.length) return i18n.t('asset:retire.chartEmptyNote')
   const startIndex = monthIndexOf(series[0].month)
   const endIndex = monthIndexOf(series[series.length - 1].month)
-  const range = startIndex != null && endIndex != null ? `${monthNameOf(startIndex)} 至 ${monthNameOf(endIndex)}。` : ''
+  const range = startIndex != null && endIndex != null ? i18n.t('asset:retire.chartRange', { start: monthNameOf(startIndex), end: monthNameOf(endIndex) }) : ''
   const targetIndex = monthIndexOf(plan.targetMonth)
   const hasTarget = Boolean(plan.targetMonth)
   const lastValue = series[series.length - 1]?.value
   const goal = goalSeries(view)[series.length - 1]
   const gapNow = lastValue == null ? null : lastValue - goal
-  const compared = hasTarget ? '目标进度' : '目标金额'
+  const compared = hasTarget ? i18n.t('asset:retire.comparedProgress') : i18n.t('asset:retire.comparedAmount')
   const gapText =
     gapNow == null
-      ? '本月还没有盘点。'
+      ? i18n.t('asset:retire.noThisMonthSnapshot')
       : gapNow >= 0
-        ? `本月账户资产比${compared}多 ${formatMoney(gapNow)}。`
-        : `本月账户资产比${compared}少 ${formatMoney(Math.abs(gapNow))}。`
+        ? i18n.t('asset:retire.aboveTarget', { compared, amount: formatMoney(gapNow) })
+        : i18n.t('asset:retire.belowTarget', { compared, amount: formatMoney(Math.abs(gapNow)) })
   const goalNote =
     hasTarget && targetIndex != null
-      ? `目标进度线从开始时间的资产匀速涨到 ${monthNameOf(targetIndex)} 的 ${formatMoney(plan.amount)}。`
-      : `未设置目标时间，目标进度是 ${formatMoney(plan.amount)} 的水平线。`
-  return `${range}账户资产取每月月底的净资产；${goalNote}${gapText}`
+      ? i18n.t('asset:retire.goalLineLinear', { targetDate: monthNameOf(targetIndex), amount: formatMoney(plan.amount) })
+      : i18n.t('asset:retire.goalLineFlat', { amount: formatMoney(plan.amount) })
+  return i18n.t('asset:retire.chartSummary', { range, goalNote, gapText })
 }
 
 function buildOption(view: RetireView) {
   const series = view.series || []
   return {
     tooltip: { trigger: 'axis', valueFormatter: (value: unknown) => formatMoney(value == null ? null : Number(value)) },
-    legend: { top: 0, left: 0, data: ['账户资产', '目标进度'] },
+    legend: { top: 0, left: 0, data: [i18n.t('asset:retire.seriesActual'), i18n.t('asset:retire.seriesTarget')] },
     grid: { left: 96, right: 24, top: 36, bottom: 32 },
     xAxis: { type: 'category', boundaryGap: false, data: series.map((item) => item.month) },
     yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => formatMoney(value) } },
     series: [
       {
-        name: '账户资产',
+        name: i18n.t('asset:retire.seriesActual'),
         type: 'line',
         showSymbol: false,
         connectNulls: false,
@@ -157,7 +159,7 @@ function buildOption(view: RetireView) {
         data: series.map((item) => item.value),
       },
       {
-        name: '目标进度',
+        name: i18n.t('asset:retire.seriesTarget'),
         type: 'line',
         showSymbol: false,
         color: '#c4893a',
@@ -169,11 +171,12 @@ function buildOption(view: RetireView) {
 }
 
 function YearSwitch({ value, onChange }: { value: Years; onChange: (value: Years) => void }) {
+  const { t } = useTranslation('asset')
   return (
     <div className="seg">
       {YEAR_OPTIONS.map((item) => (
         <button key={item} type="button" className={`asset-btn${value === item ? ' active' : ''}`} onClick={() => onChange(item)}>
-          近{item}年
+          {t('retire.recentYears', { n: item })}
         </button>
       ))}
     </div>
@@ -183,6 +186,9 @@ function YearSwitch({ value, onChange }: { value: Years; onChange: (value: Years
 type Props = { active: boolean; billId: string; memberId: string; memberName: string }
 
 export function AssetRetire({ active, billId, memberId, memberName }: Props) {
+  const { t } = useTranslation(['asset', 'common'])
+  const locale = useLocale()
+  void locale
   const [incomeYears, setIncomeYears] = useState<Years>(3)
   const [expenseYears, setExpenseYears] = useState<Years>(3)
   const [skipIdle, setSkipIdle] = useState(true)
@@ -217,7 +223,7 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
     })
     if (res.retCode !== 0) {
       setSaving(false)
-      notifyFail(res, '保存失败')
+      notifyFail(res, t('common:status.saveFailed'))
       return
     }
     await reloadAssets(billId)
@@ -230,9 +236,9 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
     if (!view?.plan) {
       return (
         <div className="retire-card retire-empty">
-          <div>{memberId ? memberName : '这个账本'}还没有养老计划</div>
+          <div>{memberId ? t('asset:retire.emptyMember', { member: memberName }) : t('asset:retire.emptyLedger')}</div>
           <button type="button" className="asset-btn primary" onClick={openEdit}>
-            设置养老计划
+            {t('asset:retire.setupPlan')}
           </button>
         </div>
       )
@@ -243,37 +249,37 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
     const idle = view.idleMonths || []
     const idleText = idle.map((item) => (memberId ? item.month : `${item.name} ${item.month}`)).join('、')
     const idleNote = !idle.length
-      ? `近${incomeYears}年每个月都有收入。`
+      ? t('asset:retire.allMonthsHaveIncome', { n: incomeYears })
       : skipIdle
-        ? `已剔除 ${idle.length} 个没有收入的月份：${idleText}。这些月份不参与收入平均，支出照常统计。`
-        : `有 ${idle.length} 个月份没有收入：${idleText}，目前按 0 计入收入平均。`
+        ? t('asset:retire.excludedIdleMonths', { count: idle.length, list: idleText })
+        : t('asset:retire.hasIdleMonths', { count: idle.length, list: idleText })
 
     return (
       <>
         <div className="retire-grid">
           <div className="retire-card wide">
             <h3>
-              <span>养老计划{memberId ? ` · ${memberName}` : ''}</span>
+              <span>{memberId ? t('asset:retire.titleWithMember', { member: memberName }) : t('asset:retire.title')}</span>
               <button type="button" className="asset-btn" onClick={openEdit}>
-                修改计划
+                {t('asset:retire.editPlan')}
               </button>
             </h3>
             <div className="retire-goal">
               <div>
-                <div className="label">目标金额</div>
+                <div className="label">{t('asset:retire.targetAmount')}</div>
                 <div className="num">{formatMoney(view.plan.amount)}</div>
               </div>
               <div>
-                <div className="label">目标时间</div>
+                <div className="label">{t('asset:retire.targetDate')}</div>
                 <div className="num">{progress.targetText}</div>
               </div>
               <div>
-                <div className="label">当前金额（净资产）</div>
+                <div className="label">{t('asset:retire.currentNet')}</div>
                 <div className="num">{formatMoney(view.netWorth)}</div>
               </div>
               {progress.hasTarget ? (
                 <div>
-                  <div className="label">剩余时间</div>
+                  <div className="label">{t('asset:retire.remainingTime')}</div>
                   <div className="num">{progress.leftText}</div>
                 </div>
               ) : null}
@@ -281,7 +287,7 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
             <div className="progress-row">
               <div className="line">
                 <span>
-                  金额进度 <b>{progress.amountPercent}</b>
+                  {t('asset:retire.amountProgress')} <b>{progress.amountPercent}</b>
                 </span>
                 <span>
                   {formatMoney(view.netWorth)} / {formatMoney(view.plan.amount)}
@@ -295,12 +301,12 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
               <div className="progress-row">
                 <div className="line">
                   <span>
-                    时间进度 <b>{progress.timePercent}</b>
+                    {t('asset:retire.timeProgress')} <b>{progress.timePercent}</b>
                   </span>
                   <span>
-                    {progress.startText} 至 {progress.targetText} ·{' '}
+                    {t('asset:retire.rangeTo', { start: progress.startText, target: progress.targetText })}
                     <span className={progress.ahead ? 'up' : 'down'}>
-                      {progress.ahead ? '金额进度领先时间进度' : '金额进度落后时间进度'}
+                      {progress.ahead ? t('asset:retire.ahead') : t('asset:retire.behind')}
                     </span>
                   </span>
                 </div>
@@ -312,29 +318,29 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
           </div>
           <div className="retire-card wide">
             <h3>
-              <span>按收支推算</span>
+              <span>{t('asset:retire.estimateTitle')}</span>
             </h3>
             <div className="retire-scheme">
-              <span>收入</span>
+              <span>{t('asset:retire.income')}</span>
               <YearSwitch value={incomeYears} onChange={setIncomeYears} />
-              <span>支出</span>
+              <span>{t('asset:retire.expense')}</span>
               <YearSwitch value={expenseYears} onChange={setExpenseYears} />
               <Checkbox checked={skipIdle} onChange={(event) => setSkipIdle(event.target.checked)}>
-                剔除没有收入的月份
+                {t('asset:retire.excludeZeroIncome')}
               </Checkbox>
             </div>
             <p className="month-note">{idleNote}</p>
             <div className="retire-stat">
               <div>
-                <div className="label">近{incomeYears}年月均收入</div>
+                <div className="label">{t('asset:retire.avgIncome', { n: incomeYears })}</div>
                 <div className="num up">{formatMoney(view.monthlyIncome)}</div>
               </div>
               <div>
-                <div className="label">近{expenseYears}年月均支出</div>
+                <div className="label">{t('asset:retire.avgExpense', { n: expenseYears })}</div>
                 <div className="num down">{formatMoney(view.monthlyExpense)}</div>
               </div>
               <div>
-                <div className="label">月均结余</div>
+                <div className="label">{t('asset:retire.avgSurplus')}</div>
                 <div className={`num ${changeClass(savingAmount)}`}>{changeText(savingAmount)}</div>
               </div>
             </div>
@@ -342,25 +348,25 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
               {verdict.title ? <div className={`big ${verdict.tone}`}>{verdict.title}</div> : null}
               {verdict.reachMonths ? (
                 <>
-                  大约还需 <span className="big">{verdict.reachMonths}</span>，在 <b>{verdict.reachWhen}</b> 前后达到目标
+                  {t('asset:retire.reachPrefix')}<span className="big">{verdict.reachMonths}</span>{t('asset:retire.reachMid')}<b>{verdict.reachWhen}</b>{t('asset:retire.reachSuffix')}
                   {verdict.verdict ? (
                     <>
-                      ，<span className={verdict.tone}>{verdict.verdict}</span>
+                      {locale === 'en-US' ? ', ' : '，'}<span className={verdict.tone}>{verdict.verdict}</span>
                     </>
                   ) : null}
-                  。<br />
+                  {locale === 'en-US' ? '.' : '。'}<br />
                 </>
               ) : null}
               {verdict.extra}
             </div>
             <p className="month-note">
-              收支取自记账。看单人时，月均支出只含只归属这个人的支出，不含按收入拆入的共同支出和公共支出。推算只用月均结余，不计投资收益和通胀，结果只作参考。
+              {t('asset:retire.estimateNote')}
             </p>
           </div>
         </div>
         <div className="retire-card wide retire-chart">
           <h3>
-            <span>账户资产与目标对比</span>
+            <span>{t('asset:retire.chartTitle')}</span>
           </h3>
           <p className="month-note">{buildChartNote(view)}</p>
           <div ref={host} className="retire-host" />
@@ -374,26 +380,26 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
       {renderBody()}
 
       <Modal
-        title="设置养老计划"
+        title={t('asset:retire.setupPlan')}
         width={480}
         rootClassName="asset-modal"
         open={editing}
         onCancel={() => setEditing(false)}
         footer={[
           <Button key="cancel" onClick={() => setEditing(false)}>
-            取消
+            {t('common:actions.cancel')}
           </Button>,
           <Button key="save" type="primary" loading={saving} onClick={() => void savePlan()}>
-            保存
+            {t('common:actions.save')}
           </Button>,
         ]}
       >
         <Form layout="vertical" component="div">
-          <Form.Item label="目标金额（元）">
+          <Form.Item label={t('asset:retire.modalTargetAmount')}>
             <Input value={amount} onChange={(event) => setAmount(event.target.value)} />
           </Form.Item>
           <div className="two">
-            <Form.Item label="开始时间">
+            <Form.Item label={t('asset:retire.modalStartDate')}>
               <DatePicker
                 picker="month"
                 style={{ width: '100%' }}
@@ -401,17 +407,17 @@ export function AssetRetire({ active, billId, memberId, memberName }: Props) {
                 onChange={(value) => setStartMonth(value ? value.format('YYYY-MM') : '')}
               />
             </Form.Item>
-            <Form.Item label="目标时间">
+            <Form.Item label={t('asset:retire.modalTargetDate')}>
               <DatePicker
                 picker="month"
                 style={{ width: '100%' }}
-                placeholder="可不填"
+                placeholder={t('asset:retire.optionalPlaceholder')}
                 value={targetMonth ? dayjs(targetMonth) : null}
                 onChange={(value) => setTargetMonth(value ? value.format('YYYY-MM') : '')}
               />
             </Form.Item>
           </div>
-          <p className="hint">开始时间决定曲线从哪个月画起。目标时间可以不填；不填时不显示时间进度，目标进度按目标金额画成一条横线。</p>
+          <p className="hint">{t('asset:retire.modalHint')}</p>
         </Form>
       </Modal>
     </section>

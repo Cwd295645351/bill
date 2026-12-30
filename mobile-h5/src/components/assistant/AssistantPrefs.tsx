@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { Button, Popup, Selector, TextArea, Toast } from 'antd-mobile'
 import type { ChatPreferences } from '@/api/assistant'
@@ -10,17 +11,20 @@ type Props = {
   onClear: () => Promise<void>
 }
 
-const STYLE_OPTIONS: { label: string; value: ChatPreferences['answerStyle'] }[] = [
-  { label: '简洁', value: 'concise' },
-  { label: '详细', value: 'detailed' },
+const STYLE_KEYS: { key: string; value: ChatPreferences['answerStyle'] }[] = [
+  { key: 'prefsModal.concise', value: 'concise' },
+  { key: 'prefsModal.detailed', value: 'detailed' },
 ]
 
-const FOCUS_OPTIONS: { label: string; value: ChatPreferences['amountFocus'] }[] = [
-  { label: '总消费', value: 'consumption' },
-  { label: '总支出', value: 'expense' },
+const FOCUS_KEYS: { key: string; value: ChatPreferences['amountFocus'] }[] = [
+  { key: 'prefsModal.consumption', value: 'consumption' },
+  { key: 'prefsModal.expense', value: 'expense' },
 ]
 
 export function AssistantPrefs({ visible, preferences, onClose, onSave, onClear }: Props) {
+  const { t } = useTranslation('assistant')
+  const STYLE_OPTIONS = STYLE_KEYS.map((o) => ({ label: t(o.key), value: o.value }))
+  const FOCUS_OPTIONS = FOCUS_KEYS.map((o) => ({ label: t(o.key), value: o.value }))
   const [answerStyle, setAnswerStyle] = useState<ChatPreferences['answerStyle']>(preferences.answerStyle)
   const [amountFocus, setAmountFocus] = useState<ChatPreferences['amountFocus']>(preferences.amountFocus)
   const [note, setNote] = useState(preferences.note || '')
@@ -37,7 +41,7 @@ export function AssistantPrefs({ visible, preferences, onClose, onSave, onClear 
   async function handleSave() {
     const trimmed = note.trim()
     if ([...trimmed].length > 100) {
-      Toast.show({ content: '备注不能超过 100 字' })
+      Toast.show({ content: t('prefsModal.noteTooLong') })
       return
     }
     setSaving(true)
@@ -74,14 +78,14 @@ export function AssistantPrefs({ visible, preferences, onClose, onSave, onClear 
     >
       <div className="assistant-prefs">
         <div className="assistant-prefs-head">
-          <span className="assistant-prefs-title">回答偏好</span>
+          <span className="assistant-prefs-title">{t('prefsModal.title')}</span>
           <button type="button" className="assistant-prefs-close" onClick={onClose}>
-            关闭
+            {t('common:close')}
           </button>
         </div>
 
         <div className="assistant-prefs-section">
-          <div className="assistant-prefs-label">风格</div>
+          <div className="assistant-prefs-label">{t('prefsModal.style')}</div>
           <Selector
             options={STYLE_OPTIONS}
             value={[answerStyle]}
@@ -92,7 +96,7 @@ export function AssistantPrefs({ visible, preferences, onClose, onSave, onClear 
         </div>
 
         <div className="assistant-prefs-section">
-          <div className="assistant-prefs-label">金额侧重点</div>
+          <div className="assistant-prefs-label">{t('prefsModal.amountFocus')}</div>
           <Selector
             options={FOCUS_OPTIONS}
             value={[amountFocus]}
@@ -103,14 +107,14 @@ export function AssistantPrefs({ visible, preferences, onClose, onSave, onClear 
         </div>
 
         <div className="assistant-prefs-section">
-          <div className="assistant-prefs-label">备注（可选，最多 100 字）</div>
+          <div className="assistant-prefs-label">{t('prefsModal.noteLabel')}</div>
           <div className="assistant-prefs-note">
             <TextArea
               value={note}
               rows={3}
               maxLength={100}
               showCount
-              placeholder="例如：回答尽量用列表"
+              placeholder={t('prefsModal.notePlaceholder')}
               onChange={(val) => setNote(val)}
             />
           </div>
@@ -118,10 +122,10 @@ export function AssistantPrefs({ visible, preferences, onClose, onSave, onClear 
 
         <div className="assistant-prefs-actions">
           <Button block color="primary" loading={saving} onClick={() => void handleSave()}>
-            保存
+            {t('common:save')}
           </Button>
           <Button block fill="outline" disabled={saving} onClick={() => void handleClear()}>
-            清空偏好
+            {t('prefsModal.clear')}
           </Button>
         </div>
       </div>

@@ -1,10 +1,8 @@
 import type { PlanItem, PlanPriority } from '@/api/plan'
+import i18n from '@/i18n'
 
 export type PlanGroups = [PlanItem[], PlanItem[], PlanItem[]]
 
-/**
- * 按优先级分桶；同档保持 details 遍历顺序，不重排。
- */
 export function groupPlansByPriority(details: PlanItem[]): PlanGroups {
   const groups: PlanGroups = [[], [], []]
   for (const item of details || []) {
@@ -16,12 +14,14 @@ export function groupPlansByPriority(details: PlanItem[]): PlanGroups {
   return groups
 }
 
-export const PLAN_PRIORITY_META: {
+export function getPlanPriorityMeta(): {
   priority: PlanPriority
   label: string
   color: string
-}[] = [
-  { priority: 1, label: '高优先级', color: '#c2413a' },
-  { priority: 2, label: '中优先级', color: '#c4893a' },
-  { priority: 3, label: '低优先级', color: '#1f6f5b' },
-]
+}[] {
+  return [
+    { priority: 1, label: i18n.t('plan:priority.high'), color: '#c2413a' },
+    { priority: 2, label: i18n.t('plan:priority.medium'), color: '#c4893a' },
+    { priority: 3, label: i18n.t('plan:priority.low'), color: '#1f6f5b' },
+  ]
+}

@@ -1,3 +1,5 @@
+import { getAppEntryHref, localizePath, type WebsiteLocale } from './i18n'
+
 /** 导航项与转化入口配置 */
 
 export type NavPosition = '顶部' | '底部'
@@ -9,8 +11,10 @@ export interface NavigationItem {
   position: NavPosition
   order: number
   visible: boolean
-  /** 外链（如业务系统登录） */
+  /** 外链（如业务系统登录、移动端入口） */
   external?: boolean
+  /** 是否为主行动按钮 */
+  primary?: boolean
 }
 
 export interface ConversionEntry {
@@ -18,11 +22,30 @@ export interface ConversionEntry {
   label: string
   sourcePageType: string
   targetSystem: '现有业务系统'
-  targetPath: '/pc/login'
+  targetPath: '/pc/login' | '/mobile/'
 }
 
 /** 业务系统登录入口（统一） */
 export const PC_LOGIN_PATH = '/pc/login' as const
+
+/** 移动端 H5 入口（统一） */
+export const MOBILE_ENTRY_PATH = '/mobile/' as const
+
+const EN_NAV_LABELS: Record<string, string> = {
+  'nav-home': 'Home',
+  'nav-features': 'Features',
+  'nav-scenarios': 'Scenarios',
+  'nav-help': 'Help Center',
+  'nav-about': 'About',
+  'nav-mobile': 'Mobile Web',
+  'nav-login': 'Log In',
+  'nav-start': 'Get Started',
+  'footer-privacy': 'Privacy Policy',
+  'footer-terms': 'Terms of Service',
+  'footer-help': 'Help Center',
+  'footer-about': 'About',
+  'footer-mobile': 'Mobile Web',
+}
 
 export const navigationItems: NavigationItem[] = [
   { id: 'nav-home', label: '首页', targetPath: '/', position: '顶部', order: 1, visible: true },
@@ -31,11 +54,20 @@ export const navigationItems: NavigationItem[] = [
   { id: 'nav-help', label: '帮助中心', targetPath: '/help', position: '顶部', order: 4, visible: true },
   { id: 'nav-about', label: '关于', targetPath: '/about', position: '顶部', order: 5, visible: true },
   {
+    id: 'nav-mobile',
+    label: '手机版',
+    targetPath: MOBILE_ENTRY_PATH,
+    position: '顶部',
+    order: 6,
+    visible: true,
+    external: true,
+  },
+  {
     id: 'nav-login',
     label: '登录',
     targetPath: PC_LOGIN_PATH,
     position: '顶部',
-    order: 6,
+    order: 7,
     visible: true,
     external: true,
   },
@@ -44,9 +76,10 @@ export const navigationItems: NavigationItem[] = [
     label: '立即开始',
     targetPath: PC_LOGIN_PATH,
     position: '顶部',
-    order: 7,
+    order: 8,
     visible: true,
     external: true,
+    primary: true,
   },
   {
     id: 'footer-privacy',
@@ -80,6 +113,15 @@ export const navigationItems: NavigationItem[] = [
     order: 4,
     visible: true,
   },
+  {
+    id: 'footer-mobile',
+    label: '手机版',
+    targetPath: MOBILE_ENTRY_PATH,
+    position: '底部',
+    order: 5,
+    visible: true,
+    external: true,
+  },
 ]
 
 export const conversionEntries: ConversionEntry[] = [
@@ -98,6 +140,13 @@ export const conversionEntries: ConversionEntry[] = [
     targetPath: PC_LOGIN_PATH,
   },
   {
+    id: 'cta-mobile',
+    label: '手机版',
+    sourcePageType: '首页',
+    targetSystem: '现有业务系统',
+    targetPath: MOBILE_ENTRY_PATH,
+  },
+  {
     id: 'cta-enter-product',
     label: '进入产品',
     sourcePageType: '文章',
@@ -106,16 +155,31 @@ export const conversionEntries: ConversionEntry[] = [
   },
 ]
 
-export function getTopNavItems(): NavigationItem[] {
+function localizeNavItem(item: NavigationItem, locale: WebsiteLocale): NavigationItem {
+  if (locale === 'zh-CN') return item
+  const targetPath =
+    item.targetPath === PC_LOGIN_PATH || item.targetPath === MOBILE_ENTRY_PATH
+      ? getAppEntryHref(item.targetPath, locale)
+      : localizePath(item.targetPath, locale)
+  return {
+    ...item,
+    label: EN_NAV_LABELS[item.id] ?? item.label,
+    targetPath,
+  }
+}
+
+export function getTopNavItems(locale: WebsiteLocale = 'zh-CN'): NavigationItem[] {
   return navigationItems
     .filter((item) => item.position === '顶部' && item.visible)
     .sort((a, b) => a.order - b.order)
+    .map((item) => localizeNavItem(item, locale))
 }
 
-export function getFooterNavItems(): NavigationItem[] {
+export function getFooterNavItems(locale: WebsiteLocale = 'zh-CN'): NavigationItem[] {
   return navigationItems
     .filter((item) => item.position === '底部' && item.visible)
     .sort((a, b) => a.order - b.order)
+    .map((item) => localizeNavItem(item, locale))
 }
 
 export function getConversionEntry(id: string): ConversionEntry | undefined {

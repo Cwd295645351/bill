@@ -3,7 +3,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   background: var(--ledger-paper);
   color: var(--ledger-ink);
 }
@@ -64,6 +64,8 @@
   background: transparent;
   color: var(--ledger-muted);
   font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 .admin-nav-item:hover {
@@ -195,6 +197,9 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
+}
+.admin-table-body .ant-table-thead > tr > th {
+  white-space: nowrap;
 }
 .admin-pager {
   display: flex;
@@ -470,6 +475,33 @@
   border: 1px dashed #d5ddd6;
   border-radius: 12px;
 }
+
+.admin-type-add {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  background: #fff;
+  border: 1px solid #ebe8e1;
+  border-radius: 10px;
+}
+.admin-type-add-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.admin-type-add .ant-input {
+  width: 220px;
+  flex: 0 1 220px;
+}
+
 .admin-type-spin {
   display: block;
   width: 100%;

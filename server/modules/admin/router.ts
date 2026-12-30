@@ -198,9 +198,9 @@ router.post('/catalog-defaults', async (ctx: HttpContext) => {
   if (!(await requireAdmin(ctx))) return
   const body = parseOrFail(ctx, adminCreateCatalogDefaultBodySchema, ctx.request.body ?? {})
   if (!body) return
-  const [err, data] = await createCatalogDefault(body.kind, body.name, currentUserId(ctx) || '')
-  if (err) {
-    ctx.body = new ResModel(null, err, 'error')
+  const [err, data] = await createCatalogDefault(body.kind, body.name, currentUserId(ctx) || '', body.nameEn)
+  if (err || !data) {
+    ctx.body = new ResModel(null, err || '创建失败', 'error')
     return
   }
   const created: CreateCatalogDefaultResult = data
@@ -213,7 +213,7 @@ router.put('/catalog-defaults/:kind/:id', async (ctx: HttpContext) => {
   if (!params) return
   const body = parseOrFail(ctx, adminRenameCatalogDefaultBodySchema, ctx.request.body ?? {})
   if (!body) return
-  const [err] = await renameCatalogDefault(params.kind, params.id, body.name, currentUserId(ctx) || '')
+  const [err] = await renameCatalogDefault(params.kind, params.id, body.name, currentUserId(ctx) || '', body.nameEn)
   if (err) {
     ctx.body = new ResModel(null, err, 'error')
     return
@@ -236,3 +236,4 @@ router.post('/catalog-defaults/:kind/:id/delete', async (ctx: HttpContext) => {
 })
 
 export default router
+

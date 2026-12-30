@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as api from '@/api/asset'
+import i18n from '@/i18n'
 import type { ResModel } from '@/api/http'
 import type {
   AssetMember,
@@ -100,7 +101,7 @@ export function useAssetRecords(billId: string, assetId: string, page: number, p
     enabled: open && Boolean(assetId),
     queryFn: async () => {
       const res = await api.getRecords({ assetId, page, pageSize })
-      if (res.retCode !== 0) throw new Error(res.message || '读取盘点失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('asset:queries.loadRecordsFailed'))
       const data = res.data as AssetRecordItem[] | { list?: AssetRecordItem[]; total?: number } | null
       if (Array.isArray(data)) return { list: data, total: data.length }
       return { list: data?.list || [], total: Number(data?.total) || 0 }
@@ -178,7 +179,7 @@ export function useAssetTrendData(billId: string, memberId: string, params: Tren
         grain: params.grain,
         metric: params.metric,
       })
-      if (res.retCode !== 0) return { kind: 'fail', message: res.message || '读取趋势失败' }
+      if (res.retCode !== 0) return { kind: 'fail', message: res.message || i18n.t('asset:queries.loadTrendFailed') }
       return {
         kind: 'ok',
         data: res.data as AssetTrendResponse,

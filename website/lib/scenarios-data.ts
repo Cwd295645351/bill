@@ -1,4 +1,13 @@
-export const scenarioItems = [
+import type { WebsiteLocale } from './i18n'
+
+export interface ScenarioItem {
+  title: string
+  desc: string
+  points: string[]
+  help: { to: string; label: string }
+}
+
+export const scenarioItems: ScenarioItem[] = [
   {
     title: '个人记账',
     desc: '一个人用，也是同一套账本。把收入和分类支出记下来，年底才有材料可看。',
@@ -40,3 +49,50 @@ export const scenarioItems = [
     help: { to: '/help/how-settlement-works', label: '多人时结算怎么读' },
   },
 ]
+
+export const scenarioItemsEn: ScenarioItem[] = [
+  {
+    title: 'Personal Tracking',
+    desc: 'Works just as well for solo tracking, using the same ledger structure. Log income and categorized expenses so year-end reviews are easy.',
+    points: [
+      'Assign expenses and income to yourself. Default categories like Dining, Transport, Housing, and Salary are ready out of the box, and you can customize more on desktop.',
+      'Set annual budgets for frequent categories and watch your pace with progress bars. At year-end, open Annual Review on desktop for structure and year-over-year comparisons.',
+      'Track savings, investments, and liabilities separately in Family Assets to see your net worth clearly.',
+    ],
+    help: { to: '/en/help/yearly-review', label: 'How to run an annual review' },
+  },
+  {
+    title: 'Couple Expense Splitting',
+    desc: 'Keep rent, dining, and trips in one shared ledger—no more endless back-and-forth over who paid and whether it was shared.',
+    points: [
+      'Whoever pays records the entry. For shared meals, set Belongs To as "All".',
+      'When one partner pays on behalf of the other, the payer is Recorded By and the recipient is Belongs To—the full amount counts toward the recipient in settlement.',
+      'At month-end, open Overview and follow the settlement suggestion. With similar incomes and no deduction rules, shared expenses split evenly.',
+    ],
+    help: { to: '/en/help/couple-budget', label: 'See concrete couple examples' },
+  },
+  {
+    title: 'Family Shared Ledger',
+    desc: 'Every family member logs what they pay, keeping discussions grounded in facts. Shared costs split by effective income rather than whoever swiped the card.',
+    points: [
+      'One member creates the ledger and tailors categories on desktop. Add settlement rules when needed—such as deducting social security or shared travel days from income.',
+      'The owner shares an invite code with family members; once they log in and join, they can record immediately.',
+      'For older relatives without an account, add a standalone asset member name in Family Assets to track their savings or property.',
+    ],
+    help: { to: '/en/help/family-shared-ledger', label: 'Family ledger best practices' },
+  },
+  {
+    title: 'Small Group Cost Splitting',
+    desc: 'Roommates, travel buddies, or temporary groups can pool shared expenses in one ledger and charge only the people who participated.',
+    points: [
+      'If two out of three members share a meal, check only those two under Belongs To—the third member pays nothing.',
+      'For group-wide costs, pick "All". Settlement calculates across all current members and lists every transfer line by line.',
+      'Use desktop for reimbursement tracking, category setup, Excel export, and batch parsing; use mobile web or Mini Program on the go with one-sentence or screenshot pre-fill.',
+    ],
+    help: { to: '/en/help/how-settlement-works', label: 'How multi-member settlement works' },
+  },
+]
+
+export function getScenarioItems(locale: WebsiteLocale = 'zh-CN'): ScenarioItem[] {
+  return locale === 'en-US' ? scenarioItemsEn : scenarioItems
+}

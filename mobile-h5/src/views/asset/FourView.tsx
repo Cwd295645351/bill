@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { NavBar } from 'antd-mobile'
@@ -8,13 +9,14 @@ import { ASSET_COLORS, currencySymbol, memberBlocks, moneyText, percentText } fr
 import './asset.css'
 
 const keys = [
-  { key: 'living', name: '活钱', insurance: false },
-  { key: 'steady', name: '稳健', insurance: false },
-  { key: 'longterm', name: '长期', insurance: false },
-  { key: 'insurance', name: '保险', insurance: true },
+  { key: 'living', insurance: false },
+  { key: 'steady', insurance: false },
+  { key: 'longterm', insurance: false },
+  { key: 'insurance', insurance: true },
 ]
 
 export default function FourView() {
+  const { t } = useTranslation('asset')
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const billId = id
@@ -38,7 +40,7 @@ export default function FourView() {
   const base = keys.slice(0, 3).reduce((sum, item) => sum + (data?.[item.key]?.amount || 0), 0)
   const flex = keys.slice(0, 3).map((item) => {
     const amount = data?.[item.key]?.amount || 0
-    return { ...item, color: ASSET_COLORS[item.name], amount, percent: percentText(amount, base) }
+    return { ...item, name: t(`fourTypes.${item.key}`), color: ASSET_COLORS[item.key], amount, percent: percentText(amount, base) }
   })
   const pie = flex.filter((item) => item.amount > 0)
   const pieGradient = useMemo(() => {
@@ -58,16 +60,16 @@ export default function FourView() {
     const amount = bucket?.amount || 0
     return {
       ...item,
-      title: item.insurance ? '保障' : item.name,
+      title: item.insurance ? t('fourTypes.protection') : t(`fourTypes.${item.key}`),
       amount,
       count: bucket?.count || 0,
       empty: !bucket?.count,
-      share: item.insurance ? '不计入三类比例' : `占三类 ${percentText(amount, base)}`,
-      extra: item.insurance ? ` · 年交保费 ${moneyText(bucket?.totalPremium || 0, hidden)}` : '',
+      share: item.insurance ? t('four.notInThreeShare') : t('four.shareOfThree', { pct: percentText(amount, base) }),
+      extra: item.insurance ? t('four.annualPremium', { amount: moneyText(bucket?.totalPremium || 0, hidden) }) : '',
       blocks: memberBlocks(assets),
     }
   })
-  const error = fourQuery.isError ? (fourQuery.error as Error).message || '四笔钱没有加载出来' : ''
+  const error = fourQuery.isError ? (fourQuery.error as Error).message || t('four.loadFailed') : ''
 
   function money(value?: number | null) {
     return moneyText(value, hidden)
@@ -83,11 +85,11 @@ export default function FourView() {
   return (
     <div className="asset-screen sub">
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f6f5f2' }}>
-        <NavBar onBack={() => navigate(-1)}>四笔钱</NavBar>
+        <NavBar onBack={() => navigate(-1)}>{t('four.title')}</NavBar>
       </div>
       <div className="a-members">
         <button type="button" className={!view.memberId ? 'on' : ''} onClick={() => view.setMemberId('')}>
-          全部
+          {t('common:all')}
         </button>
         {members.map((item) => (
           <button
@@ -100,13 +102,13 @@ export default function FourView() {
           </button>
         ))}
         <button type="button" className="a-manage" onClick={() => navigate(`/bill/${billId}/asset/members`)}>
-          管理
+          {t('manage')}
         </button>
       </div>
       {error ? <p className="a-hint warn">{error}</p> : null}
       <section className="a-card">
-        <span className="a-title">三类对比</span>
-        <div className="a-note">只统计活钱、稳健、长期，三者合计 100%。保障在下面单独看，不含负债。点某一笔查看盘点。</div>
+        <span className="a-title">{t('four.compareTitle')}</span>
+        <div className="a-note">{t('four.compareNote')}</div>
         {pie.length ? (
           <div className="a-pie">
             <div className="a-disk" style={{ background: pieGradient }} />
@@ -121,17 +123,17 @@ export default function FourView() {
             </div>
           </div>
         ) : (
-          <div className="a-note">暂无</div>
+          <div className="a-note">{t('noData')}</div>
         )}
       </section>
       {rows.map((item) => (
         <section key={item.key} className="a-card">
           <div className="a-top">
             <span className="a-title">{item.title}</span>
-            <b>{item.empty ? '暂无' : money(item.amount)}</b>
+            <b>{item.empty ? t('noData') : money(item.amount)}</b>
           </div>
           <div className="a-note">
-            {item.count} 笔 · {item.share}
+            {t('four.countItems', { count: item.count })} · {item.share}
             {item.extra}
           </div>
           {item.blocks.length ? (
@@ -146,7 +148,7 @@ export default function FourView() {
                     <span className="grow">
                       <span className="title">
                         {assetRow.name}
-                        {item.insurance ? ' · ' + (assetRow.insuranceCategory || '其他') : ''}
+                        {item.insurance ? ' · ' + (assetRow.insuranceCategory || t('other')) : ''}
                       </span>
                     </span>
                     <span className="a-amt">
@@ -158,7 +160,7 @@ export default function FourView() {
               </div>
             ))
           ) : (
-            <div className="a-note">暂无</div>
+            <div className="a-note">{t('noData')}</div>
           )}
         </section>
       ))}

@@ -1,17 +1,24 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocale } from '@/i18n'
+import { displayCatalogName } from '@/i18n/preset-catalog'
 import * as echarts from 'echarts'
 import { useFiveYear } from '@/queries/overview'
 import { CHART_COLORS, ROW_TINTS, moduleTitle, topLegend } from './chart-theme'
 
 export function FiveYearChart({ billId }: { billId: string }) {
   const { data } = useFiveYear(billId)
+  const { t } = useTranslation('overview')
+  const locale = useLocale()
   const ref = useRef<HTMLDivElement>(null)
   const payload = (data || {}) as {
     type?: string[]
+    typeEn?: (string | null)[]
     members?: { userId: string; name: string }[]
     datas?: any[]
   }
   const types = payload.type || []
+  const displayTypes = types.map((name, idx) => displayCatalogName({ name, nameEn: payload.typeEn?.[idx] }, locale))
   const members = payload.members || []
   const rows = payload.datas || []
 
@@ -19,7 +26,7 @@ export function FiveYearChart({ billId }: { billId: string }) {
     if (!ref.current) return
     const chart = echarts.init(ref.current)
     chart.setOption({
-      title: moduleTitle('近五年收支趋势'),
+      title: moduleTitle(t('charts.fiveYearTitle')),
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
@@ -33,7 +40,7 @@ export function FiveYearChart({ billId }: { billId: string }) {
       legend: topLegend({ data: rows.map((item) => item.name) }),
       color: CHART_COLORS,
       grid: { top: 40, left: '1%', right: '1%', bottom: '0%', containLabel: true },
-      xAxis: { type: 'category', boundaryGap: true, axisLabel: { fontSize: 13, interval: 0, color: '#6b7280' }, data: types },
+      xAxis: { type: 'category', boundaryGap: true, axisLabel: { fontSize: locale === 'en-US' ? 11 : 13, interval: 0, rotate: locale === 'en-US' ? 30 : 0, margin: locale === 'en-US' ? 10 : 8, color: '#6b7280' }, data: displayTypes },
       yAxis: { type: 'value', axisLabel: { fontSize: 13, color: '#6b7280' } },
       series: rows.map((item) => ({ name: item.name, type: 'bar', data: item.datas || [] })),
     }, true)
@@ -43,7 +50,7 @@ export function FiveYearChart({ billId }: { billId: string }) {
       window.removeEventListener('resize', onResize)
       chart.dispose()
     }
-  }, [data])
+  }, [data, locale])
 
   return (
     <section className="panel five-year">
@@ -52,13 +59,13 @@ export function FiveYearChart({ billId }: { billId: string }) {
         <table>
           <thead>
             <tr>
-              <th>年份</th>
-              <th>总消费</th>
-              <th>总支出</th>
-              {members.map((m) => <th key={`e-${m.userId}`}>{m.name}支出</th>)}
-              <th>总收入</th>
-              {members.map((m) => <th key={`i-${m.userId}`}>{m.name}收入</th>)}
-              {types.map((t) => <th key={t}>{t}</th>)}
+              <th>{t('charts.year')}</th>
+              <th>{t('totalConsumption')}</th>
+              <th>{t('totalExpense')}</th>
+              {members.map((m) => <th key={`e-${m.userId}`}>{t('memberExpense', { name: m.name })}</th>)}
+              <th>{t('totalIncome')}</th>
+              {members.map((m) => <th key={`i-${m.userId}`}>{t('memberIncome', { name: m.name })}</th>)}
+              {displayTypes.map((label, idx) => <th key={types[idx] || idx}>{label}</th>)}
             </tr>
           </thead>
           <tbody>

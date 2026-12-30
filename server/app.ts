@@ -19,6 +19,8 @@ import VERSION from './config/version'
 import { redactSensitiveUrl } from './http/redact-url'
 import { securityHeaders } from './http/security-headers'
 import { isTrustedHttps } from './http/trusted-https'
+import { resolveLocale } from './http/locale'
+import { translateMessage } from './http/messages'
 
 /**
  * 本地模块放到环境变量就绪之后再加载。
@@ -151,10 +153,35 @@ app.use(
     maxAge: 5,
     credentials: true,
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    allowHeaders: ['Content-Type', 'Authorization', 'Accept', 'Accept-Language'],
     exposeHeaders: ['WWW-Authenticate', 'Server-Authorization', 'X-Export-Truncated', 'X-Export-Total']
   })
 )
+
+app.use(async (ctx: Context, next: Next) => {
+  ctx.state.locale = resolveLocale(ctx)
+  await next()
+  if (
+    ctx.state.locale === 'en-US' &&
+    ctx.body &&
+    typeof ctx.body === 'object' &&
+    !Buffer.isBuffer(ctx.body) &&
+    typeof (ctx.body as { message?: unknown }).message === 'string'
+  ) {
+    const body = ctx.body as { message: string; data?: unknown }
+    if (body.message) {
+      body.message = translateMessage(body.message, 'en-US')
+    }
+    // 资产等接口把提示放在 data.message（如成员对账说明），同样按映射翻译
+    const data = body.data
+    if (data && typeof data === 'object' && !Array.isArray(data) && !Buffer.isBuffer(data)) {
+      const nested = data as { message?: unknown }
+      if (typeof nested.message === 'string' && nested.message) {
+        nested.message = translateMessage(nested.message, 'en-US')
+      }
+    }
+  }
+})
 
 app.use((ctx: Context, next: Next) => {
   return next().catch((err: { status?: number; message?: string }) => {
@@ -236,6 +263,11 @@ app.use((ctx: Context, next: Next) => {
   })(ctx, next)
 })
 
+app.use(async (ctx: Context, next: Next) => {
+  ctx.state.locale = resolveLocale(ctx)
+  await next()
+})
+
 const mount = (router: Router) => {
   app.use(router.routes())
   app.use(router.allowedMethods())
@@ -257,3 +289,4 @@ app.on('error', (err: Error, ctx: Context) => {
 })
 
 export default app
+

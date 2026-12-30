@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * 结构图（ChartSpec → 固定 Mermaid）。不渲染去页面核对入口。
  */
@@ -94,6 +95,7 @@ export function mermaidFromChart(chart: ChartSpec): string {
 
 function ChartMermaid({ source }: { source: string }) {
   const ref = useRef<HTMLDivElement>(null)
+  const { t } = useTranslation('assistant')
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let cancelled = false
@@ -116,7 +118,7 @@ function ChartMermaid({ source }: { source: string }) {
       cancelled = true
     }
   }, [source])
-  if (failed) return <div className="assistant-chart-fallback">图暂不可用</div>
+  if (failed) return <div className="assistant-chart-fallback">{t('chartUnavailable')}</div>
   return <div ref={ref} className="assistant-chart" />
 }
 

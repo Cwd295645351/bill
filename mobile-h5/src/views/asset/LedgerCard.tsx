@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useState } from 'react'
 import { Popup } from 'antd-mobile'
 import { useAssetViewStore } from '@/stores/asset-view'
@@ -13,6 +14,7 @@ export default function LedgerCard({
   memberId: string
   hidden: boolean
 }) {
+  const { t } = useTranslation('asset')
   const ledgerYear = useAssetViewStore((s) => s.ledgerYear)
   const setLedgerYear = useAssetViewStore((s) => s.setLedgerYear)
   const year = ledgerYear || new Date().getFullYear()
@@ -31,18 +33,18 @@ export default function LedgerCard({
 
   const incomes =
     (result?.effectiveIncome || []).map((item) => `${item.name} ${moneyText(item.effectiveIncome, hidden)}`).join('、') ||
-    '无'
+    t('common:none')
   const rules = (result?.quantityRules || []).map((item) => `${item.name} ${item.quantity}${item.unitName}`).join('、')
-  const rangeText = !result?.openingMonth || !result.endMonth ? '这一年没有记账' : `记账 ${result.openingMonth} 至 ${result.endMonth}`
+  const rangeText = !result?.openingMonth || !result.endMonth ? t('ledger.noRecordsYear') : t('ledger.recordRange', { start: result.openingMonth, end: result.endMonth })
   const assetSub =
     !result || result.assetChange == null
-      ? '缺少盘点数据'
+      ? t('ledger.missingCheckins')
       : `${result.endMonth} ${money(result.closingAsset)} − ${result.openingMonth} ${money(result.openingAsset)}`
   const belong = !memberId
-    ? '看全部时，每一笔收入和支出各记一次。'
+    ? t('ledger.allScopeNote')
     : result?.unmatched
-      ? result.message || '该成员没有对应的记账账号。收入和支出按 0 计。资产变化仍按当前这些资产计算。'
-      : '收入只计归属这名成员的收入。支出含只归属他的金额；有共同支出和公共支出时，按有效收入拆给他，与概览分账一致。'
+      ? result.message || t('ledger.unmatchedDefault')
+      : t('ledger.memberScopeNote')
 
   function money(value?: number | null) {
     return moneyText(value, hidden)
@@ -51,31 +53,31 @@ export default function LedgerCard({
   return (
     <section className="a-card a-ledger">
       <div className="a-top">
-        <span className="a-title">年度收支对账</span>
+        <span className="a-title">{t('ledger.title')}</span>
         <button type="button" className="a-year" onClick={() => setOpen(true)}>
-          {year} 年
+          {t('ledger.yearLabel', { year })}
         </button>
       </div>
-      {query.isError ? <p className="a-note">{(query.error as Error).message || '对账没有加载出来'}</p> : null}
+      {query.isError ? <p className="a-note">{(query.error as Error).message || t('ledger.loadFailed')}</p> : null}
       {result ? (
         <>
-          <div className="a-note">{rangeText}。今年统计到本月，已结束的年份统计到 12 月。没有按月明细。</div>
+          <div className="a-note">{rangeText}{t('ledger.rangeSuffix')}</div>
           <div className="a-stats">
             <div className="a-stat">
-              <div className="k">记账总收入</div>
+              <div className="k">{t('ledger.totalIncome')}</div>
               <div className="n income">{money(result.income)}</div>
             </div>
             <div className="a-stat">
-              <div className="k">记账总支出</div>
+              <div className="k">{t('ledger.totalExpense')}</div>
               <div className="n cost">{money(result.expense)}</div>
             </div>
             <div className="a-stat">
-              <div className="k">收支结余</div>
+              <div className="k">{t('ledger.surplus')}</div>
               <div className={`n ${changeClass(result.surplus)}`}>{deltaText(result.surplus, hidden)}</div>
-              <div className="sub">总收入 − 总支出</div>
+              <div className="sub">{t('ledger.surplusSub')}</div>
             </div>
             <div className="a-stat">
-              <div className="k">总资产变化</div>
+              <div className="k">{t('ledger.assetChange')}</div>
               <div className={`n ${changeClass(result.assetChange)}`}>
                 {result.assetChange == null ? '—' : deltaText(result.assetChange, hidden)}
               </div>
@@ -83,37 +85,35 @@ export default function LedgerCard({
             </div>
             <div className="a-stat wide">
               <div className="k">
-                差额{' '}
+                {t('ledger.diff')}{' '}
                 {result.diff != null && !hidden ? (
-                  <span className={`tag ${result.equal ? 'ok' : 'warn'}`}>{result.equal ? '相等' : '不相等'}</span>
+                  <span className={`tag ${result.equal ? 'ok' : 'warn'}`}>{result.equal ? t('ledger.equal') : t('ledger.notEqual')}</span>
                 ) : null}
               </div>
               <div className={`n ${changeClass(result.diff)}`}>
                 {result.diff == null ? '—' : deltaText(result.diff, hidden)}
               </div>
-              <div className="sub">总资产变化 − 收支结余</div>
+              <div className="sub">{t('ledger.diffSub')}</div>
             </div>
           </div>
           <div className="a-note">
-            同期净资产变化 {result.netChange == null ? '—' : deltaText(result.netChange, hidden)}
-            。差额不为 0 时，常见原因是投资或房产估值涨跌、记账漏记或重复、资产没有及时盘点，以及还贷本金没有记成支出。这里的总资产含固定资产，不受「移除固定资产」影响。
+            {t('ledger.netChangeNote', { val: result.netChange == null ? '—' : deltaText(result.netChange, hidden) })}
             {belong}
           </div>
           {memberId && !result.unmatched ? (
             <div className="a-note">
-              只归属他 {money(result.exclusive)}，共同支出拆分 {money(result.sharedShare)}，公共支出拆分 {money(result.publicShare)}
-              。各人有效收入：{incomes}
+              {t('ledger.memberDetail', { exclusive: money(result.exclusive), shared: money(result.sharedShare), pub: money(result.publicShare), incomes })}
             </div>
           ) : null}
-          {result.quantityRules.length ? <div className="a-note">数量规则：{rules}</div> : null}
+          {result.quantityRules.length ? <div className="a-note">{t('ledger.quantityRules', { rules })}</div> : null}
         </>
       ) : null}
-      <Popup visible={open} onMaskClick={() => setOpen(false)} position="bottom" bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
+      <Popup bodyClassName="asset-sheet" visible={open} onMaskClick={() => setOpen(false)} position="bottom" bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
         <div className="sheet-bar">
           <button type="button" className="cancel" onClick={() => setOpen(false)}>
-            取消
+            {t('common:cancel')}
           </button>
-          <div className="sheet-title">选择年份</div>
+          <div className="sheet-title">{t('ledger.selectYear')}</div>
           <span />
         </div>
         <div className="sheet-list">
@@ -127,7 +127,7 @@ export default function LedgerCard({
                 setOpen(false)
               }}
             >
-              {item} 年
+              {t('ledger.yearLabel', { year: item })}
             </button>
           ))}
         </div>

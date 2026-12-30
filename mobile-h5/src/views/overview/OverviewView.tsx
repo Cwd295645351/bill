@@ -1,3 +1,5 @@
+import { displayBelongName, displayCatalogName, getCurrentLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
@@ -65,7 +67,7 @@ function dotted(value: string) {
 }
 
 function money(value: number) {
-  return Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return Number(value || 0).toLocaleString(getCurrentLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function barWidth(percent: string) {
@@ -98,6 +100,8 @@ function CalendarIcon() {
 }
 
 export default function OverviewView() {
+  const { t, i18n } = useTranslation('overview')
+  const locale = i18n.language === 'en-US' ? 'en-US' : 'zh-CN'
   const { id } = useParams()
   const billId = String(id || '')
   const navigate = useNavigate()
@@ -141,14 +145,14 @@ export default function OverviewView() {
     isPending,
   } = useMobileOverviewQuery(billId, activePeriod.begin, activePeriod.end, activeCumulative)
 
-  const loadError = error ? error.message || '加载失败' : ''
+  const loadError = error ? error.message || t('loadFailed') : ''
   const loading = isPending && !view
   const crossYear = isCrossYear(activePeriod.begin, activePeriod.end)
 
   const titleText =
-    activePeriod.dimension === 'year' ? `${activePeriod.labelYear}年` : `${activePeriod.labelYear}年${activePeriod.labelMonth}月`
-  const prevLabel = activePeriod.dimension === 'year' ? '上一年' : '上一月'
-  const nextLabel = activePeriod.dimension === 'year' ? '下一年' : '下一月'
+    activePeriod.dimension === 'year' ? t('yearFormat', { year: activePeriod.labelYear }) : t('yearMonthFormat', { year: activePeriod.labelYear, month: String(activePeriod.labelMonth).padStart(2, '0') })
+  const prevLabel = activePeriod.dimension === 'year' ? t('prevYear') : t('prevMonth')
+  const nextLabel = activePeriod.dimension === 'year' ? t('nextYear') : t('nextMonth')
 
   const minDate = useMemo(() => {
     const year = view?.minYear ?? new Date().getFullYear() - 10
@@ -173,11 +177,12 @@ export default function OverviewView() {
       view &&
       (view.incomeBeginDate !== view.expenseBeginDate || view.incomeEndDate !== view.expenseEndDate),
   )
-  const incomeTitle = rangesDiffer ? '总收入（分账区间）' : '总收入'
+  const incomeTitle = rangesDiffer ? t('totalIncomeSplit') : t('totalIncome')
   const incomeNote = (() => {
     if (!activeCumulative || !view?.incomeBeginDate) return ''
-    const text = `收入区间：${ymd(view.incomeBeginDate)} 至 ${ymd(view.incomeEndDate)}`
-    return rangesDiffer ? text : `${text}，与支出区间相同`
+    const begin = ymd(view.incomeBeginDate)
+    const end = ymd(view.incomeEndDate)
+    return rangesDiffer ? t('incomeRange', { begin, end }) : t('incomeRangeSame', { begin, end })
   })()
   const showMembers = (view?.members.length || 0) > 1
   const activeSlices = useMemo(() => {
@@ -277,18 +282,18 @@ export default function OverviewView() {
     setShowDate(false)
     const next = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
     if (dateTarget === 'begin' && next > activePeriod.end) {
-      Toast.show('开始时间不能晚于结束时间')
+      Toast.show(t('beginAfterEnd'))
       return
     }
     if (dateTarget === 'end' && activePeriod.begin > next) {
-      Toast.show('开始时间不能晚于结束时间')
+      Toast.show(t('beginAfterEnd'))
       return
     }
     const nextBegin = dateTarget === 'begin' ? next : activePeriod.begin
     const nextEnd = dateTarget === 'end' ? next : activePeriod.end
     if (isCrossYear(nextBegin, nextEnd) && activeCumulative) {
       setCumulative(false)
-      Toast.show('跨年时按支出区间自身的收入分账')
+      Toast.show(t('crossYearHint'))
     }
     setPeriod({ ...activePeriod, begin: nextBegin, end: nextEnd })
   }
@@ -296,14 +301,14 @@ export default function OverviewView() {
   function onToggle(value: boolean) {
     if (isCrossYear(activePeriod.begin, activePeriod.end)) {
       setCumulative(false)
-      Toast.show('跨年时按支出区间自身的收入分账')
+      Toast.show(t('crossYearHint'))
       return
     }
     setCumulative(value)
   }
 
   async function openCategory(item: OverviewCategory) {
-    setRecordsTitle(item.name)
+    setRecordsTitle(displayCatalogName(item, locale))
     setRecords([])
     setShowRecords(true)
     setRecordsLoading(true)
@@ -316,13 +321,13 @@ export default function OverviewView() {
         memberId: memberId || undefined,
       })
       if (res.retCode !== 0 || !res.data) {
-        Toast.show(res.message || '加载失败')
+        Toast.show(res.message || t('loadFailed'))
         setShowRecords(false)
         return
       }
       setRecords(res.data.records || [])
     } catch {
-      Toast.show('网络异常')
+      Toast.show(t('common:networkError'))
       setShowRecords(false)
     } finally {
       setRecordsLoading(false)
@@ -331,15 +336,15 @@ export default function OverviewView() {
 
   return (
     <div className="page overview-page">
-      <NavBar onBack={() => navigate(-1)} right={<AssistantNavAction billId={billId} />}>收支概览</NavBar>
+      <NavBar onBack={() => navigate(-1)} right={<AssistantNavAction billId={billId} />}>{t('title')}</NavBar>
 
       <div className="period">
         <div className="dims">
           <button type="button" className={activePeriod.dimension === 'month' ? 'on' : undefined} onClick={() => setDimension('month')}>
-            月
+            {t('monthTab')}
           </button>
           <button type="button" className={activePeriod.dimension === 'year' ? 'on' : undefined} onClick={() => setDimension('year')}>
-            年
+            {t('yearTab')}
           </button>
         </div>
         <div className="stepper">
@@ -358,7 +363,7 @@ export default function OverviewView() {
             <CalendarIcon />
             <span>{dotted(activePeriod.begin)}</span>
           </button>
-          <span className="to">至</span>
+          <span className="to">{t('to')}</span>
           <button type="button" className="date" onClick={() => openDate('end')}>
             <CalendarIcon />
             <span>{dotted(activePeriod.end)}</span>
@@ -368,7 +373,7 @@ export default function OverviewView() {
 
       <div className="period cumulative">
         <div className="cumulative-row">
-          <span>按累计收入分</span>
+          <span>{t('cumulativeIncome')}</span>
           <Switch
             checked={activeCumulative}
             disabled={crossYear}
@@ -380,21 +385,21 @@ export default function OverviewView() {
       </div>
 
       {loadError ? <div className="error">{loadError}</div> : null}
-      {loading ? <div className="loading">加载中</div> : null}
+      {loading ? <div className="loading">{t('loading')}</div> : null}
 
       {view ? (
         <>
           <div className="card sums">
             <div className="out">
-              <span>总支出</span>
+              <span>{t('totalExpense')}</span>
               <b>{money(view.totalCost)}</b>
             </div>
             <div className="out">
-              <span>总投资</span>
+              <span>{t('totalInvest')}</span>
               <b>{money(view.investCost)}</b>
             </div>
             <div className="out">
-              <span>总消费</span>
+              <span>{t('totalConsumption')}</span>
               <b>{money(view.consumptionCost)}</b>
             </div>
             <div className="in">
@@ -404,18 +409,18 @@ export default function OverviewView() {
           </div>
 
           <div className="card">
-            <div className="card-title">收入</div>
-            {!view.incomes.length ? <div className="muted">这段时间没有收入</div> : null}
+            <div className="card-title">{t('incomeTitle')}</div>
+            {!view.incomes.length ? <div className="muted">{t('noIncome')}</div> : null}
             {view.incomes.map((item) => (
               <div key={item.userId} className="income">
-                <span>{item.name}收入</span>
+                <span>{t('memberIncome', { name: item.name })}</span>
                 <b>{money(item.money)}</b>
               </div>
             ))}
           </div>
 
           <div className="card">
-            <div className="card-title">结算建议</div>
+            <div className="card-title">{t('settlementTitle')}</div>
             {view.lines.map((line, index) => (
               <div key={index} className="line">
                 {line}
@@ -424,11 +429,11 @@ export default function OverviewView() {
           </div>
 
           <div className="card struct">
-            <div className="card-title">支出结构</div>
+            <div className="card-title">{t('expenseStructure')}</div>
             {showMembers ? (
               <div className="members">
                 <button type="button" className={!memberId ? 'on' : undefined} onClick={() => setMemberId('')}>
-                  全部
+                  {t('common:all')}
                 </button>
                 {view.members.map((member) => (
                   <button
@@ -443,7 +448,7 @@ export default function OverviewView() {
               </div>
             ) : null}
             {!activeSlices.length ? (
-              <div className="muted">暂无</div>
+              <div className="muted">{t('noData')}</div>
             ) : (
               <>
                 <div className="chart">
@@ -469,7 +474,7 @@ export default function OverviewView() {
                     <button key={arc.costTypeId} type="button" onClick={() => openCategory(arc)}>
                       <i style={{ background: arc.color }} />
                       <span className="legend-copy">
-                        <span>{arc.name}</span>
+                        <span>{displayCatalogName(arc, locale)}</span>
                         <b>{arc.percent}%</b>
                       </span>
                     </button>
@@ -480,9 +485,9 @@ export default function OverviewView() {
                     <i style={{ background: arc.color }} />
                     <div className="row-main">
                       <div className="row-top">
-                        <span className="name">{arc.name}</span>
+                        <span className="name">{displayCatalogName(arc, locale)}</span>
                         <span className="pct">{arc.percent}%</span>
-                        <span className="count">共 {arc.count} 笔</span>
+                        <span className="count">{t('recordCount', { count: arc.count })}</span>
                         <b>{money(arc.money)}</b>
                       </div>
                       <div className="bar">
@@ -509,17 +514,17 @@ export default function OverviewView() {
         <div className="overview-sheet">
           <div className="sheet-bar">
             <button type="button" onClick={() => shiftPicker(-1)}>
-              上一年
+              {t('prevYear')}
             </button>
-            <div>{pickerYear}年</div>
+            <div>{t('yearFormat', { year: pickerYear })}</div>
             <button type="button" onClick={() => shiftPicker(1)}>
-              下一年
+              {t('nextYear')}
             </button>
           </div>
           <div className="months">
             {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
               <button key={month} type="button" onClick={() => pickMonth(month)}>
-                {month}月
+                {t('monthItem', { month })}
               </button>
             ))}
           </div>
@@ -535,14 +540,14 @@ export default function OverviewView() {
         <div className="overview-sheet years">
           {yearOptions.map((year) => (
             <button key={year} type="button" onClick={() => pickYear(year)}>
-              {year}年
+              {t('yearFormat', { year })}
             </button>
           ))}
         </div>
       </Popup>
 
       <DatePicker
-        title="选择日期"
+        title={t('selectDate')}
         visible={showDate}
         value={datePickerValue ?? undefined}
         min={minDate}
@@ -568,14 +573,14 @@ export default function OverviewView() {
                 setShowRecords(false)
               }}
             >
-              关闭
+              {t('common:close')}
             </button>
             <div>{recordsTitle}</div>
             <span />
           </div>
           <div className="sheet-body">
-            {recordsLoading ? <div className="muted">加载中</div> : null}
-            {!recordsLoading && !records.length ? <div className="muted">暂无</div> : null}
+            {recordsLoading ? <div className="muted">{t('loading')}</div> : null}
+            {!recordsLoading && !records.length ? <div className="muted">{t('noData')}</div> : null}
             {!recordsLoading
               ? records.map((item) => (
                   <div key={item.id} className="record">
@@ -584,7 +589,7 @@ export default function OverviewView() {
                       <b>{money(item.money)}</b>
                     </div>
                     <div className="meta">
-                      {item.payerName} · {item.belongName}
+                      {item.payerName} · {displayBelongName(item.belongName, locale)}
                     </div>
                     {item.remark ? <div className="meta">{item.remark}</div> : null}
                   </div>

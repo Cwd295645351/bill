@@ -1,4 +1,5 @@
 import { Button, Modal } from 'antd'
+import { useTranslation } from 'react-i18next'
 import type { SessionGroup } from '@/api/assistant'
 
 type Props = {
@@ -12,41 +13,50 @@ type Props = {
 }
 
 export function AssistantHistory({ groups, currentId, streamingIds, loading, onNew, onSelect, onRemove }: Props) {
+  const { t } = useTranslation(['assistant', 'common'])
   const list = Array.isArray(groups) ? groups : []
+
+  function renderGroupLabel(g: SessionGroup) {
+    if (g.groupKey) {
+      return t(`assistant:groups.${g.groupKey}`, { defaultValue: g.label })
+    }
+    return g.label
+  }
+
   return (
     <aside className="assistant-history">
       <div className="history-head">
         <Button className="new-chat-btn" type="primary" ghost onClick={onNew}>
-          开启新对话
+          {t('assistant:newChat')}
         </Button>
       </div>
       <div className="history-body">
-        {!list.length && !loading ? <div className="empty">暂无历史对话</div> : null}
+        {!list.length && !loading ? <div className="empty">{t('assistant:emptyHistory')}</div> : null}
         {list.map((g) => (
-          <div key={g.label} className="group">
-            <div className="group-label">{g.label}</div>
+          <div key={g.groupKey || g.label} className="group">
+            <div className="group-label">{renderGroupLabel(g)}</div>
             {(g.sessions || []).map((s) => (
               <div
                 key={s.id}
                 className={`session-row${s.id === currentId ? ' active' : ''}`}
                 onClick={() => onSelect(s.id)}
               >
-                <span className="session-title" title={s.title || '未命名'}>
-                  {s.title || '未命名'}
+                <span className="session-title" title={s.title || t('assistant:unnamed')}>
+                  {s.title || t('assistant:unnamed')}
                 </span>
-                {streamingIds.includes(s.id) ? <span className="live-dot" title="回答中" /> : null}
+                {streamingIds.includes(s.id) ? <span className="live-dot" title={t('assistant:answering')} /> : null}
                 <button
                   type="button"
                   className="del-btn"
-                  title="删除"
-                  aria-label={`删除对话：${s.title || '未命名'}`}
+                  title={t('common:actions.delete')}
+                  aria-label={t('assistant:deleteChatAria', { title: s.title || t('assistant:unnamed') })}
                   onClick={(e) => {
                     e.stopPropagation()
                     Modal.confirm({
-                      title: '删除确认',
-                      content: '确定删除该对话？删除后无法从列表恢复。',
-                      okText: '删除',
-                      cancelText: '取消',
+                      title: t('assistant:deleteConfirmTitle'),
+                      content: t('assistant:deleteConfirmContent'),
+                      okText: t('common:actions.delete'),
+                      cancelText: t('common:actions.cancel'),
                       onOk: () => onRemove(s.id),
                     })
                   }}

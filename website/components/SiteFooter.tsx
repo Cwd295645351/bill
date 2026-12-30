@@ -1,41 +1,64 @@
 import { SiteLink as Link } from '@/components/SiteLink'
+import type { WebsiteLocale } from '@/lib/i18n'
 import { getFooterNavItems } from '@/lib/navigation'
 import { getSiteConfig } from '@/lib/site-config'
+import { getSiteName } from '@/lib/site-identity'
 
-export function SiteFooter() {
-  const items = getFooterNavItems()
+interface SiteFooterProps {
+  locale?: WebsiteLocale
+}
+
+export function SiteFooter({ locale = 'zh-CN' }: SiteFooterProps) {
+  const items = getFooterNavItems(locale)
   const year = new Date().getFullYear()
   const { icpNumber, policeNumber, contactEmail } = getSiteConfig()
   const policeCode = policeNumber.match(/\d{8,}/)?.[0] ?? ''
+  const isEn = locale === 'en-US'
+  const brandName = getSiteName(locale)
 
   return (
     <footer className="site-footer">
       <div className="container site-footer__inner">
         <div className="site-footer__brand">
-          <p className="site-footer__name">记亿由薪</p>
-          <p className="site-footer__tagline">把每一笔收支记清楚，让共同生活更透明。</p>
+          <p className="site-footer__name">{brandName}</p>
+          <p className="site-footer__tagline">
+            {isEn
+              ? 'Keep every expense clear and make shared life transparent.'
+              : '把每一笔收支记清楚，让共同生活更透明。'}
+          </p>
           <p className="site-footer__contact">
-            产品问题请通过邮箱联系
+            {isEn ? 'Questions? Contact us via email' : '产品问题请通过邮箱联系'}
             {contactEmail ? (
               <>
-                ：<a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+                {isEn ? ': ' : '：'}
+                <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
               </>
             ) : null}
           </p>
         </div>
 
-        <nav className="site-footer__nav" aria-label="页脚导航">
+        <nav className="site-footer__nav" aria-label={isEn ? 'Footer Navigation' : '页脚导航'}>
           <ul>
             {items.map((item) => (
               <li key={item.id}>
-                <Link href={item.targetPath}>{item.label}</Link>
+                {item.external ? (
+                  <a href={item.targetPath} rel="noopener">
+                    {item.label}
+                  </a>
+                ) : (
+                  <Link href={item.targetPath}>{item.label}</Link>
+                )}
               </li>
             ))}
           </ul>
         </nav>
       </div>
       <div className="container site-footer__copy">
-        <p>© {year} 记亿由薪. 保留所有权利。</p>
+        <p>
+          {isEn
+            ? `© ${year} ${brandName}. All rights reserved.`
+            : `© ${year} ${brandName}. 保留所有权利。`}
+        </p>
         {icpNumber ? (
           <p className="site-footer__record">
             <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">

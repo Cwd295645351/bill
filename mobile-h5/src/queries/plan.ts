@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getPlanList, planAdd, planDelete, planEdit, type PlanPriority } from '@/api/plan'
 
@@ -12,7 +13,7 @@ export function usePlanListQuery(billId: string) {
     enabled: !!billId,
     queryFn: async () => {
       const res = await getPlanList(billId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载计划失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadPlan'))
       return res.data || { count: 0, details: [] }
     },
   })

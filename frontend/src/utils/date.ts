@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import i18n from '@/i18n'
 
 /** 时间戳、YYYY-MM-DD 或日期字符串 → dayjs */
 function parse(ts: number | string) {
@@ -28,11 +29,9 @@ export function dayEndTs(ts: number | string) {
   return parse(ts).endOf('day').valueOf()
 }
 
-export const WEEK_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
 export function weekLabel(ts: number | string) {
   const d = parse(ts)
-  return d.isValid() ? WEEK_LABELS[d.day()] : ''
+  return d.isValid() ? i18n.t(`common:weekdays.${d.day()}`) : ''
 }
 
 /** antd DatePicker onChange 的 dateString 收成单值 */

@@ -35,6 +35,8 @@ export interface BalanceCostTypeRank {
   type?: string | number | null
   /** 分类名称 */
   name?: string | null
+  /** 分类英文默认名 */
+  nameEn?: string | null
   /** 金额，单位元 */
   money: number
 }
@@ -45,6 +47,8 @@ export interface BalanceCostTypeByBelongSlice {
   costTypeId: string
   /** 支出类型名称 */
   name: string
+  /** 支出类型英文默认名 */
+  nameEn?: string | null
   /** 金额，单位元 */
   money: number
 }
@@ -150,6 +154,8 @@ export interface SettlementSliceResult {
   costTypeId: string
   /** 支出类型名称 */
   name: string
+  /** 支出类型英文默认名 */
+  nameEn?: string | null
   /** 金额，单位元 */
   money: number
 }
@@ -259,6 +265,8 @@ export interface MobileCategorySlice {
   costTypeId: string
   /** 支出类型名称 */
   name: string
+  /** 支出类型英文默认名 */
+  nameEn?: string | null
   /** 金额，单位元 */
   money: number
   /** 笔数 */
@@ -354,6 +362,7 @@ export interface FiveYearCostPoint {
 export interface FiveYearCostResult {
   /** 支出类型名称，与每年的 datas 对齐 */
   type: string[]
+  typeEn?: (string | null)[]
   /** 成员 */
   members: FiveYearCostMember[]
   /** 按年的数据 */
@@ -396,6 +405,8 @@ export interface AnnualCategory {
   costTypeId: string
   /** 当前使用的类型名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn?: string | null
   /** 该年计入总支出的金额，单位元 */
   money: number
   /** 占当年总支出的百分数，保留两位 */
@@ -483,7 +494,11 @@ export interface AnnualInsight {
   code: AnnualInsightCode
   /** warn 页面标「警示」，good 页面标「改善」。全部变化都朝有利方向时为 good */
   level: 'warn' | 'good'
-  /** 一句中文结论 */
+  /** 关联分类名称（结构化字段，避免前端仅解析中文引号） */
+  name?: string
+  /** 关联分类英文默认名 */
+  nameEn?: string | null
+  /** 一句结论 */
   text: string
   /** 有序片段。所有片段 text 顺序拼接后恒等于 text，至少一个片段 */
   segments: AnnualInsightSegment[]
@@ -520,3 +535,4 @@ export interface AnnualReportResult {
   /** 达到阈值的洞察，可以为空 */
   insights: AnnualInsight[]
 }
+

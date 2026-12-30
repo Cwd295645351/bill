@@ -374,9 +374,9 @@
 }
 .record-form .reimburse-radios {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 4px;
+  gap: 6px 12px;
 }
 .record-form .reimburse-radios .ant-radio-wrapper {
   margin-inline-end: 0;

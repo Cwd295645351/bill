@@ -5,11 +5,14 @@ import { getAdminSecurityEvents } from '@/api/admin'
 import { dayEndTs, dayStartTs } from '@/utils/date'
 import { toast } from '@/utils/toast'
 import { fmtCompact } from './format'
-import { actionLabel, CHANNEL_LABEL, SECURITY_ACTION_LABEL, type AdminJump } from './labels'
+import { useTranslation } from 'react-i18next'
+import { getChannelLabel, getSecurityActionLabel, getSecurityActionOptions, type AdminJump } from './labels'
 
 type Props = { jump: AdminJump | null; onConsumed: () => void }
 
 export function SecurityEventsPanel({ jump, onConsumed }: Props) {
+  const { t } = useTranslation(['admin', 'common'])
+  const SECURITY_ACTION_OPTIONS = getSecurityActionOptions()
   const [windowMode, setWindowMode] = useState<'today' | '7' | '30' | 'custom'>('today')
   const [customRange, setCustomRange] = useState<[Dayjs, Dayjs] | null>(null)
   const [action, setAction] = useState('')
@@ -54,7 +57,7 @@ export function SecurityEventsPanel({ jump, onConsumed }: Props) {
     try {
       const res = await getAdminSecurityEvents(params || queryParams())
       if (res.retCode !== 0) {
-        toast.error(res.message || '加载安全事件失败')
+        toast.error(res.message || t('admin:security.loadFailed'))
         return
       }
       const data = res.data as { list?: any[]; total?: number }
@@ -96,10 +99,10 @@ export function SecurityEventsPanel({ jump, onConsumed }: Props) {
             value={windowMode}
             optionType="button"
             options={[
-              { label: '今日', value: 'today' },
-              { label: '近 7 日', value: '7' },
-              { label: '近 30 日', value: '30' },
-              { label: '自定义', value: 'custom' },
+              { label: t('admin:ranges.today'), value: 'today' },
+              { label: t('admin:ranges.d7'), value: '7' },
+              { label: t('admin:ranges.d30'), value: '30' },
+              { label: t('admin:ranges.custom'), value: 'custom' },
             ]}
             onChange={(e) => {
               const v = e.target.value
@@ -115,33 +118,33 @@ export function SecurityEventsPanel({ jump, onConsumed }: Props) {
           ) : null}
           <Select
             allowClear
-            placeholder="全部种类"
+            placeholder={t('admin:security.allKinds')}
             style={{ width: 140 }}
             value={action || undefined}
             onChange={(v) => setAction(v || '')}
-            options={Object.entries(SECURITY_ACTION_LABEL).map(([value, label]) => ({ value, label }))}
+            options={SECURITY_ACTION_OPTIONS}
           />
           <Select
             allowClear
-            placeholder="全部结果"
+            placeholder={t('admin:security.allOutcomes')}
             style={{ width: 110 }}
             value={outcome || undefined}
             onChange={(v) => setOutcome(v || '')}
-            options={[{ value: 'success', label: '成功' }, { value: 'error', label: '失败' }]}
+            options={[{ value: 'success', label: t('admin:success') }, { value: 'error', label: t('admin:failed') }]}
           />
           <Input
             allowClear
-            placeholder="登录名 / 用户名 / 昵称"
+            placeholder={t('admin:security.keywordPlaceholder')}
             style={{ width: 200 }}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onPressEnter={() => search()}
           />
-          <Button type="primary" onClick={() => search()}>查询</Button>
+          <Button type="primary" onClick={() => search()}>{t('common:actions.search')}</Button>
         </div>
       </div>
       <div className="admin-table-card">
-        <div className="admin-table-title"><div><strong>安全事件</strong><span>共 {total} 条</span></div></div>
+        <div className="admin-table-title"><div><strong>{t('admin:security.listTitle')}</strong><span>{t('admin:security.totalCount', { total })}</span></div></div>
         <div className="admin-table-body">
           <Table
             size="small"
@@ -150,20 +153,20 @@ export function SecurityEventsPanel({ jump, onConsumed }: Props) {
             pagination={false}
             dataSource={list}
             columns={[
-              { title: '时间', width: 176, render: (_: unknown, row: any) => fmtCompact(row.createdAt) },
-              { title: '种类', render: (_: unknown, row: any) => actionLabel(SECURITY_ACTION_LABEL, row.action) },
+              { title: t('admin:security.colTime'), width: 176, render: (_: unknown, row: any) => fmtCompact(row.createdAt) },
+              { title: t('admin:security.colKind'), render: (_: unknown, row: any) => getSecurityActionLabel(row.action) },
               {
-                title: '结果',
-                width: 80,
+                title: t('admin:security.colOutcome'),
+                width: 100,
                 render: (_: unknown, row: any) => (
-                  <Tag color={row.outcome === 'success' ? 'success' : 'error'}>{row.outcome === 'success' ? '成功' : '失败'}</Tag>
+                  <Tag color={row.outcome === 'success' ? 'success' : 'error'}>{row.outcome === 'success' ? t('admin:success') : t('admin:failed')}</Tag>
                 ),
               },
-              { title: '登录名', dataIndex: 'loginName', ellipsis: true },
-              { title: '用户', dataIndex: 'userName', ellipsis: true },
-              { title: '端', width: 72, render: (_: unknown, row: any) => CHANNEL_LABEL[row.channel] || row.channel },
-              { title: '来源地址', ellipsis: true, render: (_: unknown, row: any) => row.source || '—' },
-              { title: '说明', dataIndex: 'detail', ellipsis: true },
+              { title: t('admin:security.colLoginName'), dataIndex: 'loginName', ellipsis: true },
+              { title: t('admin:security.colUser'), dataIndex: 'userName', ellipsis: true },
+              { title: t('admin:security.colChannel'), width: 88, render: (_: unknown, row: any) => getChannelLabel(row.channel) },
+              { title: t('admin:security.colSource'), ellipsis: true, render: (_: unknown, row: any) => row.source || '—' },
+              { title: t('admin:security.colDetail'), dataIndex: 'detail', ellipsis: true },
             ]}
           />
         </div>

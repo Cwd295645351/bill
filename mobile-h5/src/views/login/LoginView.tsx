@@ -1,3 +1,5 @@
+import { changeLocale, getCurrentLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button, CenterPopup, Form, Input, Toast } from 'antd-mobile'
@@ -9,6 +11,9 @@ import { useSessionStore } from '@/stores/session'
 type Mode = 'login' | 'register'
 
 export default function LoginView() {
+  const { t, i18n } = useTranslation('auth')
+  const isEn = i18n.language === 'en-US'
+  const toggleLang = () => changeLocale(getCurrentLocale() === 'en-US' ? 'zh-CN' : 'en-US')
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const setSession = useSessionStore((s) => s.setSession)
@@ -39,14 +44,14 @@ export default function LoginView() {
   function validateRegisterForm(): string | null {
     const name = username.trim()
     if (!/^[A-Za-z0-9]{3,20}$/.test(name)) {
-      return '用户名为 3～20 位英文字母或数字'
+      return t('errors.usernameFormat')
     }
-    if (password.length < 8) return '密码至少 8 位'
-    if (!/[a-z]/.test(password)) return '密码必须包含小写字母'
-    if (!/[A-Z]/.test(password)) return '密码必须包含大写字母'
-    if (!/\d/.test(password)) return '密码必须包含数字'
-    if (!confirmPassword) return '请再次输入密码'
-    if (password !== confirmPassword) return '两次输入的密码不一致'
+    if (password.length < 8) return t('errors.passwordMin')
+    if (!/[a-z]/.test(password)) return t('errors.passwordLower')
+    if (!/[A-Z]/.test(password)) return t('errors.passwordUpper')
+    if (!/\d/.test(password)) return t('errors.passwordDigit')
+    if (!confirmPassword) return t('errors.confirmRequired')
+    if (password !== confirmPassword) return t('errors.passwordMismatch')
     return null
   }
 
@@ -60,8 +65,8 @@ export default function LoginView() {
       const cfg = await getLoginConfig()
       const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
       if (!key) {
-        setError('无法获取登录配置')
-        Toast.show({ content: '无法获取登录配置' })
+        setError(t('errors.configFailed'))
+        Toast.show({ content: t('errors.configFailed') })
         captchaRef.current?.reload()
         return
       }
@@ -72,8 +77,8 @@ export default function LoginView() {
         captchaX: payload.captchaX,
       })
       if (res.retCode !== 0 || !res.data) {
-        setError(res.message || '登录失败')
-        Toast.show({ content: res.message || '登录失败' })
+        setError(res.message || t('errors.loginFailed'))
+        Toast.show({ content: res.message || t('errors.loginFailed') })
         captchaRef.current?.reload()
         return
       }
@@ -87,7 +92,7 @@ export default function LoginView() {
         navigate('/bills', { replace: true })
       }
     } catch (e: any) {
-      const message = e?.message || '登录失败'
+      const message = e?.message || t('errors.loginFailed')
       setError(message)
       Toast.show({ content: message })
       captchaRef.current?.reload()
@@ -108,8 +113,8 @@ export default function LoginView() {
       const cfg = await getLoginConfig()
       const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
       if (!key) {
-        setError('无法获取登录配置')
-        Toast.show({ content: '无法获取登录配置' })
+        setError(t('errors.configFailed'))
+        Toast.show({ content: t('errors.configFailed') })
         captchaRef.current?.reload()
         return
       }
@@ -121,8 +126,8 @@ export default function LoginView() {
         captchaX: payload.captchaX,
       })
       if (res.retCode !== 0) {
-        setError(res.message || '注册失败')
-        Toast.show({ content: res.message || '注册失败' })
+        setError(res.message || t('errors.registerFailed'))
+        Toast.show({ content: res.message || t('errors.registerFailed') })
         captchaRef.current?.reload()
         return
       }
@@ -132,9 +137,9 @@ export default function LoginView() {
       setConfirmPassword('')
       setNickName('')
       setMode('login')
-      Toast.show({ content: '注册成功，请登录' })
+      Toast.show({ content: t('registerSuccess') })
     } catch (e: any) {
-      const message = e?.message || '注册失败'
+      const message = e?.message || t('errors.registerFailed')
       setError(message)
       Toast.show({ content: message })
       captchaRef.current?.reload()
@@ -161,7 +166,7 @@ export default function LoginView() {
         return
       }
     } else if (!username.trim() || !password) {
-      Toast.show({ content: '请输入账号和密码' })
+      Toast.show({ content: t('errors.inputRequired') })
       return
     }
     setCaptcha({ captchaId: '', captchaX: 0, ready: false })
@@ -171,42 +176,47 @@ export default function LoginView() {
 
   return (
     <div className="login page">
+      <div className="login__top-bar">
+        <button type="button" className="login__lang-btn" onClick={toggleLang}>
+          {isEn ? '中文' : 'EN'}
+        </button>
+      </div>
       <div className="login__hero">
-        <div className="login__title">记账</div>
+        <div className="login__title">{t('title')}</div>
         <div className="login__sub muted">
-          {mode === 'register' ? '注册账号后即可登录记账' : '使用账号密码登录，也可在本页注册新账号'}
+          {mode === 'register' ? t('subtitleRegister') : t('subtitleLogin')}
         </div>
       </div>
       <Form onFinish={() => void onSubmit()} layout="horizontal">
-        <Form.Item name="username" label="账号">
+        <Form.Item name="username" label={t('username')}>
           <Input
             value={username}
             onChange={setUsername}
-            placeholder={mode === 'register' ? '英文与数字，3～20 位' : '请输入账号'}
+            placeholder={mode === 'register' ? t('usernamePlaceholderRegister') : t('usernamePlaceholderLogin')}
             maxLength={20}
           />
         </Form.Item>
         {mode === 'register' ? (
-          <Form.Item name="nickName" label="昵称">
-            <Input value={nickName} onChange={setNickName} placeholder="选填，默认与账号相同" maxLength={20} />
+          <Form.Item name="nickName" label={t('nickName')}>
+            <Input value={nickName} onChange={setNickName} placeholder={t('nickNamePlaceholder')} maxLength={20} />
           </Form.Item>
         ) : null}
-        <Form.Item name="password" label="密码">
+        <Form.Item name="password" label={t('password')}>
           <Input
             type="password"
             value={password}
             onChange={setPassword}
-            placeholder={mode === 'register' ? '至少 8 位，含大小写与数字' : '请输入密码'}
+            placeholder={mode === 'register' ? t('passwordPlaceholderRegister') : t('passwordPlaceholderLogin')}
             maxLength={64}
           />
         </Form.Item>
         {mode === 'register' ? (
-          <Form.Item name="confirmPassword" label="确认密码">
+          <Form.Item name="confirmPassword" label={t('confirmPassword')}>
             <Input
               type="password"
               value={confirmPassword}
               onChange={setConfirmPassword}
-              placeholder="再次输入密码"
+              placeholder={t('confirmPasswordPlaceholder')}
               maxLength={64}
             />
           </Form.Item>
@@ -215,16 +225,16 @@ export default function LoginView() {
       <div className="login__switch">
         {mode === 'register' ? (
           <>
-            <span className="muted">已有账号？</span>
+            <span className="muted">{t('hasAccount')}</span>
             <button type="button" className="login__link" onClick={() => switchMode('login')}>
-              返回登录
+              {t('backToLogin')}
             </button>
           </>
         ) : (
           <>
-            <span className="muted">还没有账号？</span>
+            <span className="muted">{t('noAccount')}</span>
             <button type="button" className="login__link" onClick={() => switchMode('register')}>
-              注册账号
+              {t('registerAccount')}
             </button>
           </>
         )}
@@ -237,7 +247,7 @@ export default function LoginView() {
           loading={loading}
           onClick={() => void onSubmit()}
         >
-          {mode === 'register' ? '注册' : '登录'}
+          {mode === 'register' ? t('register') : t('login')}
         </Button>
       </div>
       {error ? <p className="login__error">{error}</p> : null}
@@ -252,12 +262,14 @@ export default function LoginView() {
         style={{ '--max-width': 'min(360px, 96vw)', '--min-width': 'min(360px, 96vw)' } as CSSProperties}
         bodyStyle={{ width: '100%', padding: '16px 12px 12px', borderRadius: 12, boxSizing: 'border-box' }}
       >
-        <div className="login__captcha-title">安全验证</div>
+        <div className="login__captcha-title">{t('captchaTitle')}</div>
         {captchaVisible ? <SliderCaptcha ref={captchaRef} onUpdate={onCaptchaUpdate} /> : null}
       </CenterPopup>
 
       <style>{`
-        .login { padding: 48px 0 24px; }
+        .login { padding: 16px 0 24px; }
+        .login__top-bar { display: flex; justify-content: flex-end; padding: 0 20px 12px; }
+        .login__lang-btn { border: 1px solid #d7dcd8; background: #fff; color: #1f6f5b; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 500; cursor: pointer; }
         .login__hero { padding: 0 28px 28px; }
         .login__title { font-size: 28px; font-weight: 600; color: #1f6f5b; }
         .login__sub { margin-top: 8px; }

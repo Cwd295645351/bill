@@ -12,6 +12,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, lte, or,
 import { db, transactions } from '../../database'
 import { listMembers } from '../bill'
 import { readBillRole } from '../access'
+import { loadCatalogNameEnMap, resolveCatalogNameEn } from '../catalog'
 import { attachImagesToList } from './image-service'
 import { buildBelongWhere, toBelongResponse } from './belong-users'
 import dayjs from 'dayjs'
@@ -164,7 +165,16 @@ export const getList = async (
       .offset(Number.isFinite(offset) ? offset : 0)
     const length = await countRows(filterWhere)
     if (found) {
-      const datas = (await attachImagesToList(found as TransactionRecord[], origin)).map(toBelongResponse)
+      const [withImages, nameEnMap] = await Promise.all([
+        attachImagesToList(found as TransactionRecord[], origin),
+        loadCatalogNameEnMap(data.billId)
+      ])
+      const datas = withImages.map((row) => ({
+        ...toBelongResponse(row),
+        costTypeNameEn: resolveCatalogNameEn(nameEnMap.cost, row.costTypeId, row.costTypeName),
+        incomesTypeNameEn: resolveCatalogNameEn(nameEnMap.income, row.incomesTypeId, row.incomesTypeName),
+        payMethodNameEn: resolveCatalogNameEn(nameEnMap.payMethod, row.payMethodId, row.payMethodName)
+      }))
       return [null, { total: length, datas }]
     }
     return ['查询失败', null]
@@ -202,8 +212,17 @@ export const getList = async (
     hasNewer = false
   }
 
-  const total = await countRows(filterWhere)
-  const datas = (await attachImagesToList(pageRows, origin)).map(toBelongResponse)
+  const [total, withImages, nameEnMap] = await Promise.all([
+    countRows(filterWhere),
+    attachImagesToList(pageRows, origin),
+    loadCatalogNameEnMap(data.billId)
+  ])
+  const datas = withImages.map((row) => ({
+    ...toBelongResponse(row),
+    costTypeNameEn: resolveCatalogNameEn(nameEnMap.cost, row.costTypeId, row.costTypeName),
+    incomesTypeNameEn: resolveCatalogNameEn(nameEnMap.income, row.incomesTypeId, row.incomesTypeName),
+    payMethodNameEn: resolveCatalogNameEn(nameEnMap.payMethod, row.payMethodId, row.payMethodName)
+  }))
   const retData: TransactionListResult = { total, datas, hasOlder, hasNewer }
   if (data.withMonthSummary) {
     retData.monthSummaries = await loadMonthSummaries(filterWhere)
@@ -260,8 +279,14 @@ export const getCurrentMonthCost = async (
   const belongCosts: CurrentMonthBelongCost[] = belongRows.map((item) =>
     toBelongResponse({ ...item, money: fixMoney(Number(item.money) || 0) })
   )
+  const nameEnMap = await loadCatalogNameEnMap(data.billId)
   const costTypeCost = typeRows
-    .map((item) => ({ type: item.type, name: item.name, money: fixMoney(Number(item.money) || 0) }))
+    .map((item) => ({
+      type: item.type,
+      name: item.name,
+      nameEn: resolveCatalogNameEn(nameEnMap.cost, item.type, item.name),
+      money: fixMoney(Number(item.money) || 0)
+    }))
     .sort((a, b) => (b.money || 0) - (a.money || 0))
 
   return [null, { totalCost: fixMoney(Number(totalRow?.total) || 0), belongUserCosts: belongCosts, costTypeCost }]
@@ -329,3 +354,4 @@ export const sumListMoney = async (
     .where(filterWhere)
   return [null, fixMoney(Number(row?.money) || 0)]
 }
+

@@ -9,6 +9,7 @@ export interface OverviewIncome {
 export interface OverviewCategory {
   costTypeId: string
   name: string
+  nameEn?: string | null
   money: number
   count: number
   percent: string

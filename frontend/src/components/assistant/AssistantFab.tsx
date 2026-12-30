@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import { Button } from 'antd'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { getQuota } from '@/api/assistant'
 import { AssistantHistory } from './AssistantHistory'
 import { AssistantPrefs } from './AssistantPrefs'
@@ -9,6 +10,7 @@ import { useAssistantChat } from './use-assistant-chat'
 
 /** 仅账本子路由显示 */
 export function AssistantFab() {
+  const { t } = useTranslation('assistant')
   const params = useParams({ strict: false }) as { billId?: string }
   const billId = params.billId || ''
   const [open, setOpen] = useState(false)
@@ -32,23 +34,23 @@ export function AssistantFab() {
   return (
     <div className="assistant-root">
       {open ? (
-        <div className="assistant-panel" role="dialog" aria-label="账本助手">
+        <div className="assistant-panel" role="dialog" aria-label={t('title')}>
           <header className="panel-header">
             <div className="header-main">
-              <span className="brand">账本助手</span>
+              <span className="brand">{t('title')}</span>
               <span className="session-name" title={assistant.sessionTitle}>
                 {assistant.sessionTitle}
               </span>
               {quota ? (
-                <span className="quota-chip">今日还剩 {quota.remaining} / {quota.limit} 次</span>
+                <span className="quota-chip">{t('quotaRemaining', { remaining: quota.remaining, limit: quota.limit })}</span>
               ) : null}
             </div>
             <div className="header-actions">
               <Button type="text" size="small" onClick={() => setShowPrefs((v) => !v)}>
-                {showPrefs ? '对话' : '偏好'}
+                {showPrefs ? t('tabChat') : t('tabPrefs')}
               </Button>
               <Button type="text" size="small" onClick={() => setOpen(false)}>
-                收起
+                {t('collapse')}
               </Button>
             </div>
           </header>
@@ -90,10 +92,10 @@ export function AssistantFab() {
       <button
         type="button"
         className={`assistant-fab${open ? ' open' : ''}`}
-        aria-label="打开账本助手"
+        aria-label={t('openAria')}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="fab-label">{open ? '收起' : '问'}</span>
+        <span className="fab-label">{open ? t('collapse') : t('fabAsk')}</span>
       </button>
     </div>
   )

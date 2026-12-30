@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 /**
  * 结构图（ChartSpec → 固定 Mermaid）。不渲染去页面核对入口。
  */
@@ -116,7 +117,7 @@ function ChartMermaid({ source }: { source: string }) {
       cancelled = true
     }
   }, [source])
-  if (failed) return <div className="assistant-chart-fallback">图暂不可用</div>
+  if (failed) return <div className="assistant-chart-fallback">{i18n.t('assistant:chartUnavailable')}</div>
   return <div ref={ref} className="assistant-chart" />
 }
 

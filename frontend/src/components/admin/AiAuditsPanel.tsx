@@ -1,6 +1,8 @@
 import { LockOutlined } from '@ant-design/icons'
 import { Button, DatePicker, Input, Pagination, Radio, Select, Table, Tag } from 'antd'
 import type { Dayjs } from 'dayjs'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/i18n'
 import { useEffect, useState } from 'react'
 import { exportAdminAiAudits, getAdminAiAudits } from '@/api/admin'
 import { dayEndTs, dayStartTs } from '@/utils/date'
@@ -11,8 +13,8 @@ import type { AdminJump } from './labels'
 type Props = { jump: AdminJump | null; onConsumed: () => void }
 
 function resultText(row: { errorCategory?: string; outcome?: string }) {
-  if (row.errorCategory === 'aborted') return '已停止'
-  return row.outcome === 'success' ? '成功' : '失败'
+  if (row.errorCategory === 'aborted') return i18n.t('admin:aborted')
+  return row.outcome === 'success' ? i18n.t('admin:success') : i18n.t('admin:failed')
 }
 
 function resultColor(row: { errorCategory?: string; outcome?: string }) {
@@ -21,6 +23,7 @@ function resultColor(row: { errorCategory?: string; outcome?: string }) {
 }
 
 export function AiAuditsPanel({ jump, onConsumed }: Props) {
+  const { t } = useTranslation(['admin', 'common'])
   const [keyword, setKeyword] = useState('')
   const [capability, setCapability] = useState('')
   const [result, setResult] = useState('')
@@ -62,7 +65,7 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
     try {
       const res = await getAdminAiAudits(queryParams(true, nextUserId, nextPage))
       if (res.retCode !== 0) {
-        toast.error(res.message || '加载审计失败')
+        toast.error(res.message || t('admin:aiAudits.loadFailed'))
         return
       }
       const data = res.data as { list?: any[]; total?: number }
@@ -97,7 +100,7 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
     try {
       const res = await exportAdminAiAudits(queryParams(false))
       if (res.retCode !== 0 || !(res.data as any)?.blob) {
-        toast.error(res.message || '导出失败')
+        toast.error(res.message || t('admin:aiAudits.exportFailed'))
         return
       }
       const blob: Blob = (res.data as any).blob
@@ -107,9 +110,9 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
         const text = await blob.text()
         try {
           const json = JSON.parse(text)
-          toast.error(json.message || '导出失败')
+          toast.error(json.message || t('admin:aiAudits.exportFailed'))
         } catch {
-          toast.error('导出失败')
+          toast.error(t('admin:aiAudits.exportFailed'))
         }
         return
       }
@@ -123,8 +126,8 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
       a.click()
       document.body.removeChild(a)
       window.URL.revokeObjectURL(href)
-      if (truncated) toast.warning(`导出已截断为最近 5000 条（命中 ${totalHit || '超过上限'} 条）`)
-      else toast.success('导出完成')
+      if (truncated) toast.warning(t('admin:aiAudits.exportTruncated', { total: totalHit || t('admin:aiAudits.exportOverLimit') }))
+      else toast.success(t('admin:aiAudits.exportDone'))
     } finally {
       setExporting(false)
     }
@@ -134,10 +137,10 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
     <div className="admin-panel">
       <div className="admin-filter">
         <div className="admin-filter-main">
-          <Input allowClear placeholder="搜索发起用户" style={{ width: 150 }} value={keyword} onChange={(e) => setKeyword(e.target.value)} onPressEnter={search} />
+          <Input allowClear placeholder={t('admin:aiAudits.userPlaceholder')} style={{ width: 150 }} value={keyword} onChange={(e) => setKeyword(e.target.value)} onPressEnter={search} />
           <Select
             allowClear
-            placeholder="全部能力"
+            placeholder={t('admin:aiAudits.allCapabilities')}
             style={{ width: 140 }}
             value={capability || undefined}
             onChange={(v) => setCapability(v || '')}
@@ -145,39 +148,39 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
           />
           <Select
             allowClear
-            placeholder="全部结果"
+            placeholder={t('admin:aiAudits.allOutcomes')}
             style={{ width: 110 }}
             value={result || undefined}
             onChange={(v) => setResult(v || '')}
             options={[
-              { value: 'success', label: '成功' },
-              { value: 'error', label: '失败' },
-              { value: 'aborted', label: '已停止' },
+              { value: 'success', label: t('admin:success') },
+              { value: 'error', label: t('admin:failed') },
+              { value: 'aborted', label: t('admin:aborted') },
             ]}
           />
-          <Input allowClear placeholder="错误分类" style={{ width: 110 }} value={errorCategory} onChange={(e) => setErrorCategory(e.target.value)} onPressEnter={search} />
-          <Input allowClear placeholder="账本名称" style={{ width: 110 }} value={billKeyword} onChange={(e) => setBillKeyword(e.target.value)} onPressEnter={search} />
+          <Input allowClear placeholder={t('admin:aiAudits.errorCategoryPlaceholder')} style={{ width: 110 }} value={errorCategory} onChange={(e) => setErrorCategory(e.target.value)} onPressEnter={search} />
+          <Input allowClear placeholder={t('admin:aiAudits.billPlaceholder')} style={{ width: 110 }} value={billKeyword} onChange={(e) => setBillKeyword(e.target.value)} onPressEnter={search} />
           <Radio.Group
             value={windowMode}
             optionType="button"
             options={[
-              { label: '不限', value: 'all' },
-              { label: '近 7 日', value: '7' },
-              { label: '近 30 日', value: '30' },
-              { label: '自定义', value: 'custom' },
+              { label: t('admin:ranges.all'), value: 'all' },
+              { label: t('admin:ranges.d7'), value: '7' },
+              { label: t('admin:ranges.d30'), value: '30' },
+              { label: t('admin:ranges.custom'), value: 'custom' },
             ]}
             onChange={(e) => setWindowMode(e.target.value)}
           />
           {windowMode === 'custom' ? (
             <DatePicker.RangePicker value={customRange} onChange={(v) => setCustomRange(v && v[0] && v[1] ? [v[0], v[1]] : null)} />
           ) : null}
-          <Button type="primary" onClick={search}>查询</Button>
-          <Button loading={exporting} onClick={() => void exportCsv()}>导出 CSV</Button>
+          <Button type="primary" onClick={search}>{t('common:actions.search')}</Button>
+          <Button loading={exporting} onClick={() => void exportCsv()}>{t('admin:aiAudits.exportCsv')}</Button>
         </div>
-        <span className="admin-safe-tip"><LockOutlined /> 不含 Prompt / 密钥</span>
+        <span className="admin-safe-tip"><LockOutlined /> {t('admin:aiAudits.safeTip')}</span>
       </div>
       <div className="admin-table-card">
-        <div className="admin-table-title"><div><strong>调用记录</strong><span>共 {total} 条审计记录</span></div></div>
+        <div className="admin-table-title"><div><strong>{t('admin:aiAudits.listTitle')}</strong><span>{t('admin:aiAudits.totalCount', { total })}</span></div></div>
         <div className="admin-table-body">
           <Table
             size="small"
@@ -185,29 +188,29 @@ export function AiAuditsPanel({ jump, onConsumed }: Props) {
             loading={loading}
             pagination={false}
             dataSource={list}
-            scroll={{ x: 1400 }}
+            scroll={{ x: 1480 }}
             columns={[
-              { title: '时间', width: 176, render: (_: unknown, row: any) => fmtCompact(row.createdAt) },
-              { title: '用户', dataIndex: 'userName', ellipsis: true },
-              { title: '账本', dataIndex: 'billName', ellipsis: true },
-              { title: '能力', dataIndex: 'capability', ellipsis: true },
+              { title: t('admin:aiAudits.colTime'), width: 176, render: (_: unknown, row: any) => fmtCompact(row.createdAt) },
+              { title: t('admin:aiAudits.colUser'), dataIndex: 'userName', ellipsis: true },
+              { title: t('admin:aiAudits.colBill'), dataIndex: 'billName', ellipsis: true },
+              { title: t('admin:aiAudits.colCapability'), dataIndex: 'capability', ellipsis: true },
               {
-                title: '结果',
-                width: 80,
+                title: t('admin:aiAudits.colOutcome'),
+                width: 100,
                 render: (_: unknown, row: any) => <Tag color={resultColor(row)}>{resultText(row)}</Tag>,
               },
               { title: 'intent', dataIndex: 'intent', ellipsis: true, render: (v: string) => v || '—' },
-              { title: '错误分类', dataIndex: 'errorCategory', ellipsis: true, render: (v: string) => v || '—' },
-              { title: '耗时', width: 88, render: (_: unknown, row: any) => (row.durationMs == null ? '—' : `${row.durationMs} ms`) },
-              { title: '当日序号', width: 88, render: (_: unknown, row: any) => (row.dailyCount == null || row.dailyCount === '' ? '—' : row.dailyCount) },
+              { title: t('admin:aiAudits.colErrorCategory'), dataIndex: 'errorCategory', ellipsis: true, render: (v: string) => v || '—' },
+              { title: t('admin:aiAudits.colDuration'), width: 96, render: (_: unknown, row: any) => (row.durationMs == null ? '—' : `${row.durationMs} ms`) },
+              { title: t('admin:aiAudits.colDailyCount'), width: 96, render: (_: unknown, row: any) => (row.dailyCount == null || row.dailyCount === '' ? '—' : row.dailyCount) },
               { title: 'Prompt', dataIndex: 'promptTokens', width: 88 },
               { title: 'Completion', dataIndex: 'completionTokens', width: 104 },
               { title: 'Tokens', dataIndex: 'totalTokens', width: 80 },
               {
-                title: '上游',
-                width: 72,
+                title: t('admin:aiAudits.colUpstream'),
+                width: 104,
                 render: (_: unknown, row: any) => (
-                  <span className={`admin-upstream${row.upstreamRequested ? ' active' : ''}`}><i />{row.upstreamRequested ? '是' : '否'}</span>
+                  <span className={`admin-upstream${row.upstreamRequested ? ' active' : ''}`}><i />{row.upstreamRequested ? t('admin:yes') : t('admin:no')}</span>
                 ),
               },
             ]}

@@ -1,10 +1,12 @@
 import type { BillUserRecord, OverviewRuleRecord, OverviewRuleYearRecord, TransactionRecord, UserRecord } from '../../types/entities'
+import type { Locale } from '../../http/locale'
 import type { FiveYearCostResult, SettlementInput, SettlementResult } from './types'
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
 import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions, users } from '../../database'
 import dayjs from 'dayjs'
 import { buildSettlement, mergeSettlementResults, withoutParties } from './settlement'
 import { readBillRole } from '../access'
+import { loadCatalogNameEnMap, resolveCatalogNameEn } from '../catalog'
 import { fixMoney } from '../../utils/money'
 import { INVEST_COST_TYPE_ID } from './invest'
 
@@ -49,7 +51,8 @@ interface SettlementLine {
 
 export const batchDeal = (
   groups: YearGroupInput[],
-  members: { userId: string; name: string }[]
+  members: { userId: string; name: string }[],
+  costNameEnMap?: Parameters<typeof resolveCatalogNameEn>[0]
 ): FiveYearCostResult => {
   // 对一年的支出数据进行汇总
   const deal = (rows: TransactionRecord[] | undefined) => {
@@ -82,6 +85,7 @@ export const batchDeal = (
   // 按 costTypeId 升序排序
   const sortedTypeIds = Array.from(allTypes.keys()).sort((a, b) => Number(a) - Number(b))
   const typeNames = sortedTypeIds.map((id) => allTypes.get(id) || '')
+  const typeEn = sortedTypeIds.map((id) => resolveCatalogNameEn(costNameEnMap || new Map(), id, allTypes.get(id)))
 
   const datas = groups.map((g, idx) => {
     const map = yearlyMaps[idx]
@@ -106,6 +110,7 @@ export const batchDeal = (
 
   return {
     type: typeNames,
+    typeEn,
     members,
     datas
   }
@@ -152,7 +157,8 @@ const normalizeQuantityInputs = (
 /** 多人分账。不改总支出等汇总口径 */
 export const getSettlement = async (
   data: SettlementInput,
-  userId: string | null | undefined
+  userId: string | null | undefined,
+  locale: Locale = 'zh-CN'
 ): Promise<[string, null] | [null, SettlementResult]> => {
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
@@ -293,7 +299,8 @@ export const getSettlement = async (
         rules,
         quantityInputs: quantityInputs || [],
         transactions: expenseRows.map(toSettlementRow),
-        weightTransactions: weightRows.map(toSettlementRow)
+        weightTransactions: weightRows.map(toSettlementRow),
+        locale
       })
     )
   } else {
@@ -320,17 +327,32 @@ export const getSettlement = async (
           members,
           rules,
           quantityInputs: quantityInputs || [],
-          transactions: segmentRows.map(toSettlementRow)
+          transactions: segmentRows.map(toSettlementRow),
+          locale
         })
       )
     }
   }
 
-  const settled = results.length === 1 ? withoutParties(results[0]) : mergeSettlementResults(members, results)
+  const settled = results.length === 1 ? withoutParties(results[0]) : mergeSettlementResults(members, results, locale)
+  const nameEnMap = await loadCatalogNameEnMap(data.billId)
+  const attachSliceNameEn = <T extends { costTypeId: string; name: string; nameEn?: string | null }>(slices: T[]) =>
+    slices.map((s) => ({
+      ...s,
+      nameEn: resolveCatalogNameEn(nameEnMap.cost, s.costTypeId, s.name)
+    }))
+  const pies = {
+    all: attachSliceNameEn(settled.pies.all || []),
+    members: (settled.pies.members || []).map((m) => ({
+      ...m,
+      slices: attachSliceNameEn(m.slices || [])
+    }))
+  }
   return [
     null,
     {
       ...settled,
+      pies,
       expenseBeginDate,
       expenseEndDate,
       incomeBeginDate,
@@ -350,4 +372,5 @@ const yearSegments = (beginTs: number, endTs: number) => {
   }
   return segments
 }
+
 

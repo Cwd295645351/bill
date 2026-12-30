@@ -1,7 +1,8 @@
 import { request } from './http'
 
 export type SessionSummary = { id: string; title: string; updatedAt: number }
-export type SessionGroup = { label: string; sessions: SessionSummary[] }
+export type SessionGroupKey = 'today' | 'yesterday' | 'last7d' | 'last30d'
+export type SessionGroup = { label: string; groupKey?: SessionGroupKey; sessions: SessionSummary[] }
 export type ChatPreferences = {
   answerStyle: 'concise' | 'detailed'
   amountFocus: 'consumption' | 'expense'

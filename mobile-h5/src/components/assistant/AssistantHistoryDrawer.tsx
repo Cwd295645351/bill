@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog, Popup } from 'antd-mobile'
 import type { SessionGroup, SessionSummary } from '@/api/assistant'
@@ -36,6 +37,7 @@ export function AssistantHistoryDrawer({
   onSelect,
   onRemove,
 }: Props) {
+  const { t } = useTranslation('assistant')
   const [menu, setMenu] = useState<FloatingMenu | null>(null)
   const timerRef = useRef<number | null>(null)
   const startPosRef = useRef<{ x: number; y: number } | null>(null)
@@ -137,10 +139,10 @@ export function AssistantHistoryDrawer({
     setMenu(null)
     if (!target) return
     const confirmed = await Dialog.confirm({
-      title: '删除确认',
-      content: '确定删除该对话？删除后无法从列表恢复。',
-      confirmText: '删除',
-      cancelText: '取消',
+      title: t('deleteConfirmTitle'),
+      content: t('deleteConfirmContent'),
+      confirmText: t('common:delete'),
+      cancelText: t('common:cancel'),
     })
     if (confirmed) {
       await onRemove(target.id)
@@ -170,7 +172,7 @@ export function AssistantHistoryDrawer({
               onClose()
             }}
           >
-            + 开启新对话
+            {t('startNewChat')}
           </Button>
         </div>
 
@@ -181,11 +183,11 @@ export function AssistantHistoryDrawer({
             if (menu) setMenu(null)
           }}
         >
-          {!groups.length && !loading ? <div className="assistant-drawer-empty">暂无历史对话</div> : null}
+          {!groups.length && !loading ? <div className="assistant-drawer-empty">{t('noHistory')}</div> : null}
 
           {groups.map((g) => (
-            <div key={g.label} className="assistant-drawer-group">
-              <div className="assistant-drawer-group-label">{g.label}</div>
+            <div key={g.groupKey || g.label} className="assistant-drawer-group">
+              <div className="assistant-drawer-group-label">{g.groupKey ? t(`groups.${g.groupKey}`) : g.label}</div>
               {g.sessions.map((s) => {
                 const isActive = s.id === activeId
                 const isStreaming = streamingIds.includes(s.id)
@@ -231,7 +233,7 @@ export function AssistantHistoryDrawer({
                     }}
                   >
                     <span className="assistant-drawer-row-title">{s.title}</span>
-                    {isStreaming ? <span className="assistant-pulse-dot" aria-label="正在回答" /> : null}
+                    {isStreaming ? <span className="assistant-pulse-dot" aria-label={t('streamingAria')} /> : null}
                   </div>
                 )
               })}
@@ -263,7 +265,7 @@ export function AssistantHistoryDrawer({
                 role="menuitem"
                 onClick={() => void handleDeleteClick()}
               >
-                删除
+                {t('common:delete')}
               </button>
             </div>
           </>

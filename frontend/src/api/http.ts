@@ -1,4 +1,5 @@
 import ky, { HTTPError, type Options } from 'ky'
+import i18n, { getLocale } from '@/i18n'
 import { toast } from '@/utils/toast'
 import {
   accessToken,
@@ -59,6 +60,7 @@ const refreshClient = ky.create({
   hooks: {
     beforeRequest: [
       ({ request }) => {
+        request.headers.set('Accept-Language', getLocale())
         const token = accessToken()
         if (token) request.headers.set('Authorization', `bearer ${token}`)
       },
@@ -106,14 +108,15 @@ const api = ky.create({
   hooks: {
     beforeRequest: [
       async ({ request }) => {
+        request.headers.set('Accept-Language', getLocale())
         const url = request.url
         if (isAuthExempt(url)) return
         const expiresAt = getExpiresAt()
         if (isAuthenticated() && expiresAt && Date.now() >= expiresAt) {
           const ok = await singleFlightRefresh()
           if (!ok) {
-            forceLogin('用户认证失败，请重新登陆')
-            throw new Error('登录已失效')
+            forceLogin(i18n.t('common:http.authFailed'))
+            throw new Error(i18n.t('common:http.sessionExpired'))
           }
         }
         const token = accessToken()
@@ -142,12 +145,14 @@ const api = ky.create({
         if (ok) {
           const token = accessToken()
           const headers = new Headers(request.headers)
+          headers.set('Accept-Language', getLocale())
           if (token) headers.set('Authorization', `bearer ${token}`)
           headers.set('X-Auth-Retry', '1')
           return fetch(new Request(request, { headers }))
         }
-        forceLogin(body?.message || '用户认证失败，请重新登陆')
-        throw Object.assign(new Error(body?.message || '用户认证失败，请重新登陆'), body || { retCode: 401 })
+        const fallbackMsg = i18n.t('common:http.authFailed')
+        forceLogin(body?.message || fallbackMsg)
+        throw Object.assign(new Error(body?.message || fallbackMsg), body || { retCode: 401 })
       },
     ],
   },
@@ -183,8 +188,9 @@ export async function request<T = unknown>(config: RequestConfig): Promise<ResMo
     if (error && typeof error === 'object' && 'retCode' in error) {
       return error as ResModel<T>
     }
+    const netMsg = i18n.t('common:http.networkError')
     if (error instanceof HTTPError) {
-      let message = '网络异常，请检查您的网络情况'
+      let message = netMsg
       try {
         const body = (await error.response.json()) as ResModel
         if (body?.message) message = body.message
@@ -195,8 +201,8 @@ export async function request<T = unknown>(config: RequestConfig): Promise<ResMo
       showNetworkError(message, config.silent)
       return { retCode: -1, message, data: undefined as T }
     }
-    showNetworkError('网络异常，请检查您的网络情况', config.silent)
-    return { retCode: -1, message: '网络异常，请检查您的网络情况', data: undefined as T }
+    showNetworkError(netMsg, config.silent)
+    return { retCode: -1, message: netMsg, data: undefined as T }
   }
 }
 

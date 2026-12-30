@@ -1,3 +1,5 @@
+import i18n, { useLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { App, Button, DatePicker, Form, Input, Modal, Select, Switch } from 'antd'
 import dayjs from 'dayjs'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -6,6 +8,7 @@ import { AssetFormDialog, type AssetFormHandle } from '@/components/asset/AssetF
 import { AssetRecordDialog, type AssetRecordHandle } from '@/components/asset/AssetRecordDialog'
 import {
   TURNAROUND_TYPES,
+  assetTypeLabel,
   changeClass,
   changeText,
   compactDelta,
@@ -19,21 +22,21 @@ import type { AssetMember, AssetRow, LedgerResult } from '@/components/asset/typ
 import { useEChart } from '@/components/asset/use-echart'
 import { notifyFail, reloadAssets, useAssetLedger, useAssetOverview, useAssetStats } from '@/queries/asset'
 
-const TYPE_ORDER = ['流动资金', '投资理财', '固定资产', '应收款', '负债']
-const TURNAROUND_ORDER = TURNAROUND_TYPES.map((item) => item.value)
+const TYPE_ORDER = ['living', 'longterm', 'steady', 'receivable', 'debt'] as const
+const TURNAROUND_ORDER: string[] = TURNAROUND_TYPES.map((item) => item.value)
 const TURNAROUND_CLASSES: Record<string, string> = {
   'T+0': 'cycle-t0',
   'T+1': 'cycle-t1',
   长期: 'cycle-longterm',
   不可提现: 'cycle-nonwithdrawable',
 }
-const FOUR_PIE_COLORS: Record<string, string> = { 活钱: '#1f6f5b', 稳健: '#3d8b74', 长期: '#c4893a' }
+const FOUR_PIE_COLORS: Record<string, string> = { living: '#1f6f5b', steady: '#3d8b74', longterm: '#c4893a' }
 const TYPE_PIE_COLORS: Record<string, string> = {
-  流动资金: '#1f6f5b',
-  投资理财: '#c4893a',
-  固定资产: '#8a6a3b',
-  应收款: '#4d6b62',
-  负债: '#c2413a',
+  living: '#1f6f5b',
+  longterm: '#c4893a',
+  steady: '#8a6a3b',
+  receivable: '#4d6b62',
+  debt: '#c2413a',
 }
 
 type PieSlice = { name: string; amount: number; color: string }
@@ -70,7 +73,7 @@ const percentText = (value: number) => `${((value || 0) * 100).toFixed(1)}%`
 const monthLabel = (value?: string) => {
   if (!value) return ''
   const [yearText, monthText] = value.split('-')
-  return `${yearText}年${Number(monthText)}月底`
+  return i18n.t('asset:overview.monthEnd', { year: yearText, month: Number(monthText) })
 }
 const cycleClass = (row: AssetRow) =>
   row.isDebt ? '' : TURNAROUND_CLASSES[row.turnaroundCycle || 'T+0'] || TURNAROUND_CLASSES['T+0']
@@ -86,6 +89,8 @@ type Props = {
 }
 
 export function AssetOverview({ active, billId, memberId, memberName, members, onOpenMembers, onSwitchTab }: Props) {
+  const { t } = useTranslation(['asset', 'common'])
+  const locale = useLocale()
   const { modal } = App.useApp()
   /** null 表示沿用上一个盘点日 */
   const [manualAsOf, setManualAsOf] = useState<string | null>(null)
@@ -118,9 +123,9 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
   const allGroups = useMemo(() => [...(stats?.assetGroups || []), ...(stats?.debtGroups || [])], [stats])
 
   const fixedAssetAmount = useMemo(() => {
-    const fromChanges = (summary?.categoryChanges || []).find((item) => item.typeName === '固定资产')
+    const fromChanges = (summary?.categoryChanges || []).find((item) => item.type === 'steady')
     if (fromChanges) return Number(fromChanges.current) || 0
-    return Number((stats?.assetGroups || []).find((item) => item.typeName === '固定资产')?.amount) || 0
+    return Number((stats?.assetGroups || []).find((item) => item.type === 'steady')?.amount) || 0
   }, [summary, stats])
   const displayAssetAmount = excludeFixed ? assetAmount - fixedAssetAmount : assetAmount
   const displayNetAmount = excludeFixed ? netAmount - fixedAssetAmount : netAmount
@@ -131,7 +136,7 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
   const orderedChanges = useMemo(() => {
     const rows = summary?.categoryChanges || []
     return TYPE_ORDER.map(
-      (name) => rows.find((item) => item.typeName === name) || { type: name, typeName: name, current: 0, prev: 0, change: 0 },
+      (typeKey) => rows.find((item) => item.type === typeKey) || { type: typeKey, typeName: assetTypeLabel(typeKey), current: 0, prev: 0, change: 0 },
     )
   }, [summary])
   const changeMax = Math.max(...orderedChanges.map((item) => Number(item.current) || 0), 1)
@@ -145,9 +150,9 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
       amount: rows
         .filter((row) => !row.isDebt && row.fourMoneyType === key)
         .reduce((sum, row) => sum + (Number(row.latestAmount) || 0), 0),
-      color: FOUR_PIE_COLORS[fourLabel(key)] || '#1f6f5b',
+      color: FOUR_PIE_COLORS[key] || '#1f6f5b',
     }))
-  }, [allGroups])
+  }, [allGroups, locale])
   const fourTotal = fourSlices.reduce((sum, item) => sum + item.amount, 0)
 
   const fourOption = useMemo(() => pieOption(fourSlices), [fourSlices])
@@ -155,16 +160,16 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
     () =>
       pieOption(
         orderedChanges.map((item) => ({
-          name: item.typeName,
+          name: assetTypeLabel(item.type || item.typeName),
           amount: Number(item.current) || 0,
-          color: TYPE_PIE_COLORS[item.typeName] || '#1f6f5b',
+          color: TYPE_PIE_COLORS[item.type] || '#1f6f5b',
         })),
       ),
     [orderedChanges],
   )
 
   const orderedGroups = useMemo(() => {
-    return TYPE_ORDER.map((name) => allGroups.find((item) => item.typeName === name))
+    return TYPE_ORDER.map((typeKey) => allGroups.find((item) => item.type === typeKey))
       .filter((item) => item !== undefined)
       .map((group) => {
         const base = group.type === 'debt' ? debtAmount : assetAmount
@@ -172,7 +177,7 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
         const shareOfGroup = (amount: number) => (groupTotal > 0 ? amount / groupTotal : 0)
         const buckets = new Map<string, AssetRow[]>()
         for (const row of group.assets) {
-          const key = row.memberId || row.memberName || '未命名'
+          const key = row.memberId || row.memberName || t('asset:unnamed')
           const list = buckets.get(key) || []
           list.push(row)
           buckets.set(key, list)
@@ -184,7 +189,7 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
             const known = assets.filter((row) => row.prevAmount != null)
             return {
               memberId: assets[0]?.memberId || '',
-              memberName: assets[0]?.memberName || '未命名',
+              memberName: assets[0]?.memberName || t('asset:unnamed'),
               amount,
               change: known.length ? known.reduce((sum, row) => sum + (Number(row.change) || 0), 0) : null,
               percent: shareOfGroup(amount),
@@ -201,8 +206,8 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
 
   const toggleGroup = (type: string) => setOpenGroups((current) => ({ ...current, [type]: !current[type] }))
 
-  const focusGroup = (typeName: string) => {
-    const group = orderedGroups.find((item) => item.typeName === typeName)
+  const focusGroup = (typeOrName: string) => {
+    const group = orderedGroups.find((item) => item.type === typeOrName || item.typeName === typeOrName || assetTypeLabel(item.type) === typeOrName)
     if (!group) return
     setOpenGroups((current) => ({ ...current, [group.type]: true }))
     setLocatedType(group.type)
@@ -216,17 +221,17 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
 
   const deleteAsset = (row: AssetRow) => {
     modal.confirm({
-      title: '确认删除',
-      content: '资产项目与历史记录将同时删除，无法恢复，确认要删除吗？',
-      okText: '确定',
-      cancelText: '取消',
+      title: t('common:status.confirmDelete'),
+      content: t('asset:overview.deleteContent'),
+      okText: t('common:actions.confirm'),
+      cancelText: t('common:actions.cancel'),
       centered: true,
       onOk: async () => {
         setDeletingId(row.id)
         const res = await delAsset({ id: row.id })
         setDeletingId('')
         if (res.retCode !== 0) {
-          notifyFail(res, '删除失败')
+          notifyFail(res, t('common:status.deleteFailed'))
           return
         }
         await reloadAssets(billId)
@@ -242,7 +247,7 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
 
   const saveRates = async () => {
     const res = await saveExchangeRate({ billId, hkdRate: hkdInput, usdRate: usdInput })
-    if (res.retCode !== 0) return notifyFail(res, '汇率必须大于0')
+    if (res.retCode !== 0) return notifyFail(res, t('asset:overview.rateInvalid'))
     setRateOpen(false)
     await reloadAssets(billId)
   }
@@ -252,74 +257,74 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
       <div className="top">
         <aside className="summary">
           <div className="summary-head">
-            <h2>家庭资产</h2>
+            <h2>{t('asset:overview.title')}</h2>
             <label className="exclude-fixed">
-              <span>排除固定资产</span>
+              <span>{t('asset:overview.excludeFixed')}</span>
               <Switch size="small" checked={excludeFixed} onChange={setExcludeFixed} />
             </label>
           </div>
           <div className="metric">
-            <div className="label">净资产</div>
+            <div className="label">{t('asset:overview.netWorth')}</div>
             <div className="num up">{formatMoney(displayNetAmount)}</div>
           </div>
           <div className="metric">
-            <div className="label">总资产</div>
+            <div className="label">{t('asset:overview.totalAssets')}</div>
             <div className="num">{formatMoney(displayAssetAmount)}</div>
           </div>
           <div className="metric">
-            <div className="label">总负债</div>
+            <div className="label">{t('asset:overview.totalDebt')}</div>
             <div className="num down">{formatMoney(debtAmount)}</div>
           </div>
           <div className="actions">
             <button type="button" className="asset-btn primary" onClick={() => formDialog.current?.openCreate(memberId)}>
-              登记资产
+              {t('asset:overview.addAsset')}
             </button>
             <button type="button" className="asset-btn" onClick={onOpenMembers}>
-              成员
+              {t('asset:overview.members')}
             </button>
             <button type="button" className="asset-btn" onClick={openRates}>
-              汇率
+              {t('asset:overview.rates')}
             </button>
           </div>
           <div className="fx-line">
-            金额均为人民币，外币按 1 港币 = {formatMoney(summary?.hkdRate ?? 0)} 元 · 1 美元 = {formatMoney(summary?.usdRate ?? 0)} 元 折算
-            {summary?.ratesSaved ? '' : '。当前是尚未保存的初始值'}
+            {t('asset:overview.rateNotice', { hkd: formatMoney(summary?.hkdRate ?? 0), usd: formatMoney(summary?.usdRate ?? 0) })}
+            {summary?.ratesSaved ? '' : t('asset:overview.rateUnsaved')}
           </div>
         </aside>
 
         <div className="chart-card change-card">
           <div className="change-head">
-            <span>总资产</span>
-            <span className={`change-num ${changeClass(shownAssetChange)}`}>{changeText(shownAssetChange)} 元</span>
-            <span className="split">总负债</span>
+            <span>{t('asset:overview.totalAssets')}</span>
+            <span className={`change-num ${changeClass(shownAssetChange)}`}>{changeText(shownAssetChange)} {t('asset:overview.yuan')}</span>
+            <span className="split">{t('asset:overview.totalDebt')}</span>
             <span className={`change-num ${changeClass(halfFen(shownDebtChange) ? 0 : shownDebtChange)}`}>
-              {halfFen(shownDebtChange) ? '没有变化' : `${changeText(shownDebtChange)} 元`}
+              {halfFen(shownDebtChange) ? t('asset:noChange') : `${changeText(shownDebtChange)} ${t('asset:overview.yuan')}`}
             </span>
           </div>
           <div className="change-sub">
-            截至
+            {t('asset:overview.asOf')}
             <DatePicker
               className="compare-date"
               value={asOf ? dayjs(asOf) : null}
               format="YYYY-MM-DD"
-              placeholder="选择日期"
+              placeholder={t('asset:overview.selectDate')}
               allowClear
               onChange={(value) => setManualAsOf(value ? value.format('YYYY-MM-DD') : '')}
             />
-            {!asOf ? <span>还没有上一次登记</span> : null}
+            {!asOf ? <span>{t('asset:overview.noPrevRecord')}</span> : null}
           </div>
           <div className="vchange">
             {orderedChanges.map((item) => (
-              <div key={item.typeName} className="vchange-col" onClick={() => focusGroup(item.typeName)}>
+              <div key={item.type} className="vchange-col" onClick={() => focusGroup(item.type)}>
                 <div className="vchange-plot">
                   <div className={`vchange-label ${halfFen(item.change) ? 'muted' : changeClass(item.change)}`}>
-                    {halfFen(item.change) ? '没有变化' : compactDelta(item.change)}
+                    {halfFen(item.change) ? t('asset:noChange') : compactDelta(item.change)}
                   </div>
                   <div className="vchange-bar" style={{ height: barHeight(item.current) }}>
                     {shortAmount(item.current)}
                   </div>
                 </div>
-                <div className="vchange-name">{item.typeName}</div>
+                <div className="vchange-name">{assetTypeLabel(item.type || item.typeName)}</div>
               </div>
             ))}
           </div>
@@ -327,14 +332,14 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
 
         <div className="pie-col">
           <div className="chart-card pie-card pie-link" onClick={() => onSwitchTab('four')}>
-            <h3>四笔钱</h3>
-            <div className="legend">点击进入四笔钱。活钱、稳健、长期，不含保险，也不含负债</div>
-            {!fourTotal ? <div className="pie-empty">暂无</div> : <div ref={fourHost} className="pie-host" />}
+            <h3>{t('asset:overview.fourTitle')}</h3>
+            <div className="legend">{t('asset:overview.fourLegend')}</div>
+            {!fourTotal ? <div className="pie-empty">{t('asset:four.empty')}</div> : <div ref={fourHost} className="pie-host" />}
           </div>
           <div className="chart-card pie-card">
-            <h3>资产类型</h3>
-            <div className="legend">点击某一类，定位到下方表格并展开</div>
-            {!typePieTotal ? <div className="pie-empty">暂无</div> : <div ref={typeHost} className="pie-host" />}
+            <h3>{t('asset:overview.typeTitle')}</h3>
+            <div className="legend">{t('asset:overview.typeLegend')}</div>
+            {!typePieTotal ? <div className="pie-empty">{t('asset:four.empty')}</div> : <div ref={typeHost} className="pie-host" />}
           </div>
         </div>
       </div>
@@ -342,23 +347,23 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
       <div className="groups">
         {hasOverviewRows ? (
           <div className="sheet-head">
-            <span>名称</span>
-            <span>占本组</span>
-            <span>当前金额</span>
-            <span>换算</span>
-            <span>较上次盘点</span>
+            <span>{t('asset:overview.colName')}</span>
+            <span>{t('asset:overview.colGroupShare')}</span>
+            <span>{t('asset:overview.colCurrent')}</span>
+            <span>{t('asset:overview.colConverted')}</span>
+            <span>{t('asset:overview.colVsPrev')}</span>
             <span />
           </div>
         ) : null}
         {orderedGroups.map((group) => (
           <div key={group.type} id={`group-${group.type}`} className={`group${locatedType === group.type ? ' located' : ''}`}>
-            <div className="group-head" data-fold={group.typeName} onClick={() => toggleGroup(group.type)}>
+            <div className="group-head" data-fold={group.type} onClick={() => toggleGroup(group.type)}>
               <span>
                 <i className="caret">{openGroups[group.type] ? '▾' : '▸'}</i>
-                {group.typeName}
+                {assetTypeLabel(group.type || group.typeName)}
               </span>
               <span>
-                占{group.type === 'debt' ? '负债' : '资产'} {percentText(group.percent)}
+                {group.type === 'debt' ? t('asset:overview.shareOfDebt', { percent: percentText(group.percent) }) : t('asset:overview.shareOfAssets', { percent: percentText(group.percent) })}
               </span>
               <span>{formatMoney(group.amount)}</span>
               <span>{shortAmount(group.amount)}</span>
@@ -402,7 +407,7 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
                               formDialog.current?.openEdit(row)
                             }}
                           >
-                            编辑
+                            {t('common:actions.edit')}
                           </button>
                           <button
                             type="button"
@@ -413,7 +418,7 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
                               deleteAsset(row)
                             }}
                           >
-                            删除
+                            {t('common:actions.delete')}
                           </button>
                         </span>
                       </div>
@@ -431,23 +436,23 @@ export function AssetOverview({ active, billId, memberId, memberName, members, o
       <AssetRecordDialog ref={recordDialog} billId={billId} />
 
       <Modal
-        title="汇率"
+        title={t('asset:overview.rateModalTitle')}
         width={420}
         rootClassName="asset-modal"
         open={rateOpen}
         onCancel={() => setRateOpen(false)}
         footer={
           <Button type="primary" onClick={() => void saveRates()}>
-            保存
+            {t('common:actions.save')}
           </Button>
         }
       >
-        <p className="hint">1 单位外币折合多少人民币。改汇率不会改原币盘点。</p>
+        <p className="hint">{t('asset:overview.rateModalHint')}</p>
         <Form layout="vertical" component="div">
-          <Form.Item label="港币">
+          <Form.Item label={t('asset:currencies.HKD')}>
             <Input value={hkdInput} onChange={(event) => setHkdInput(event.target.value)} />
           </Form.Item>
-          <Form.Item label="美元">
+          <Form.Item label={t('asset:currencies.USD')}>
             <Input value={usdInput} onChange={(event) => setUsdInput(event.target.value)} />
           </Form.Item>
         </Form>
@@ -460,6 +465,7 @@ type LedgerProps = { active: boolean; billId: string; memberId: string; memberNa
 
 /** 年度收支对账 */
 function LedgerCard({ active, billId, memberId, memberName }: LedgerProps) {
+  const { t } = useTranslation(['asset', 'common'])
   const [year, setYear] = useState(() => dayjs().year())
   const result: LedgerResult | undefined = useAssetLedger(billId, memberId, year, active).data
   const listed = (result?.years || []).filter((item) => Number.isFinite(item))
@@ -473,78 +479,78 @@ function LedgerCard({ active, billId, memberId, memberName }: LedgerProps) {
 
   const assetSub =
     !result || result.assetChange == null
-      ? '缺少盘点数据'
+      ? t('asset:overview.missingSnapshot')
       : `${monthLabel(result.endMonth)} ${formatMoney(result.closingAsset)} − ${monthLabel(result.openingMonth)} ${formatMoney(result.openingAsset)}`
 
   return (
     <section className="ledger-card">
       <div className="ledger-head">
-        <h3>年度收支对账</h3>
+        <h3>{t('asset:overview.reconcileTitle')}</h3>
         <Select
           className="ledger-year"
           value={year}
           onChange={setYear}
-          options={years.map((item) => ({ value: item, label: `${item} 年` }))}
+          options={years.map((item) => ({ value: item, label: t('asset:overview.yearOption', { year: item }) }))}
         />
-        <span className="ledger-range">{result?.message ? result.message : `统计至 ${monthLabel(result?.endMonth)}`}</span>
+        <span className="ledger-range">{result?.message ? result.message : t('asset:overview.statsUntil', { month: monthLabel(result?.endMonth) })}</span>
       </div>
       {result?.quantityRules?.length ? (
         <div className="ledger-rules">
           {result.quantityRules.map((rule) => (
             <span key={rule.id} className="rule-tag">
-              {rule.name}：{rule.quantity} {rule.unitName || '单位'} × {formatMoney(rule.unitPrice)} 元/{rule.unitName || '单位'}
-              {rule.belongUserName ? `（归属 ${rule.belongUserName}）` : rule.quantity > 0 ? '（未指定归属人）' : ''}
+              {t('asset:overview.ruleLine', { name: rule.name, qty: rule.quantity, unit: rule.unitName || t('common:currency.unit'), price: formatMoney(rule.unitPrice) })}
+              {rule.belongUserName ? t('asset:overview.ruleBelong', { name: rule.belongUserName }) : rule.quantity > 0 ? t('asset:overview.ruleUnassigned') : ''}
             </span>
           ))}
         </div>
       ) : null}
       <div className="ledger-stats">
         <div>
-          <div className="label">记账总收入</div>
+          <div className="label">{t('asset:overview.ledgerIncome')}</div>
           <div className="num up">{formatMoney(result?.income)}</div>
         </div>
         <div>
-          <div className="label">记账总支出</div>
+          <div className="label">{t('asset:overview.ledgerExpense')}</div>
           <div className="num down">{formatMoney(result?.expense)}</div>
         </div>
         <div>
-          <div className="label">收支结余</div>
+          <div className="label">{t('asset:overview.ledgerSurplus')}</div>
           <div className={`num ${changeClass(result?.surplus)}`}>{changeText(result?.surplus)}</div>
-          <div className="sub">总收入 − 总支出</div>
+          <div className="sub">{t('asset:overview.ledgerSurplusSub')}</div>
         </div>
         <div>
-          <div className="label">总资产变化</div>
+          <div className="label">{t('asset:overview.assetChange')}</div>
           <div className={`num ${changeClass(result?.assetChange)}`}>{changeText(result?.assetChange)}</div>
           <div className="sub">{assetSub}</div>
         </div>
         <div>
           <div className="label">
-            差额{' '}
+            {t('asset:overview.diffLabel')}{' '}
             {result?.equal != null ? (
-              <span className={`ledger-tag ${result.equal ? 'ok' : 'warn'}`}>{result.equal ? '相等' : '不相等'}</span>
+              <span className={`ledger-tag ${result.equal ? 'ok' : 'warn'}`}>{result.equal ? t('asset:overview.equal') : t('asset:overview.notEqual')}</span>
             ) : null}
           </div>
           <div className={`num ${changeClass(result?.diff)}`}>{changeText(result?.diff)}</div>
-          <div className="sub">总资产变化 − 收支结余</div>
+          <div className="sub">{t('asset:overview.diffSub')}</div>
         </div>
       </div>
       <div className="ledger-note">
-        同期净资产变化 {changeText(result?.netChange)}
-        。差额不为 0 时，常见原因是投资或房产估值涨跌、记账漏记或重复、资产没有及时盘点，以及还贷本金没有记成支出。
+        {t('asset:overview.netChangeNote', { change: changeText(result?.netChange) })}
+        {t('asset:overview.reconcileExplain')}
         {!memberId ? (
-          '看全部时，每一笔收入和支出各记一次。'
+          t('asset:overview.reconcileAllNote')
         ) : result?.unmatched ? (
-          result.message || '该成员没有对应的记账账号。收入和支出按 0 计。'
+          result.message || t('asset:overview.reconcileNoAccount')
         ) : (
           <>
-            收入只计归属「{memberName}」的收入。分摊按有效收入，与概览分账一致。
+            {t('asset:overview.reconcileMemberIncome', { name: memberName })}
             {(result?.effectiveIncome || []).map((person, index) => (
               <span key={person.userId}>
                 {index ? '，' : ''}
                 {person.name} {formatMoney(person.effectiveIncome)}
               </span>
             ))}
-            。支出含只归属他的 {formatMoney(result?.exclusive)}，共同支出拆入 {formatMoney(result?.sharedShare)}，公共支出拆入{' '}
+            {t('asset:overview.reconcileMemberExpense', { exclusive: formatMoney(result?.exclusive), shared: formatMoney(result?.sharedShare) })}
             {formatMoney(result?.publicShare)}。
           </>
         )}

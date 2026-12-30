@@ -11,7 +11,7 @@ import {
   users,
   type DbTransaction
 } from '../../database/index'
-import { costTypes, incomesTypes, payMethods } from '../../database/initDatas'
+import { listActiveCatalogDefaults } from '../admin'
 import { writeActionLog } from '../../utils/ops-record'
 import type {
   BillDetailInput,
@@ -115,7 +115,7 @@ export const getBillList = async ({ userId }: BillListInput): Promise<[null, Bil
   return [null, res]
 }
 
-// 创建账本。默认分类复制 initDatas，与账本、成员同一事务提交
+// 创建账本。默认分类读取未删除的 catalog_defaults 模板，与账本、成员同一事务提交
 export const createBill = async ({ userId, name }: CreateBillInput) => {
   const [nickErr, nickName] = await nickNameOfUser(userId)
   if (nickErr || !nickName) return [nickErr || '用户昵称不能为空', null]
@@ -127,7 +127,8 @@ export const createBill = async ({ userId, name }: CreateBillInput) => {
   if (named[0]) {
     return ['该名称的账本已存在', null]
   }
-  if (!costTypes.length || !incomesTypes.length || !payMethods.length) {
+  const defaults = await listActiveCatalogDefaults()
+  if (!defaults.cost.length || !defaults.income.length || !defaults.pay_method.length) {
     return ['默认类型模板未配置完整，无法创建账本', null]
   }
   const billId = randomUUID()
@@ -148,26 +149,29 @@ export const createBill = async ({ userId, name }: CreateBillInput) => {
       })
       await ensureLedgerMember(tx, String(billId), String(userId), nickName)
       await tx.insert(billCostTypes).values(
-        costTypes.map((item) => ({
+        defaults.cost.map((item) => ({
           id: item.id,
           billId,
           name: item.name,
+          nameEn: item.nameEn ?? null,
           isDel: false
         }))
       )
       await tx.insert(billIncomeTypes).values(
-        incomesTypes.map((item) => ({
+        defaults.income.map((item) => ({
           id: item.id,
           billId,
           name: item.name,
+          nameEn: item.nameEn ?? null,
           isDel: false
         }))
       )
       await tx.insert(billPayMethods).values(
-        payMethods.map((item) => ({
+        defaults.pay_method.map((item) => ({
           id: item.id,
           billId,
           name: item.name,
+          nameEn: item.nameEn ?? null,
           isDel: false
         }))
       )
@@ -372,3 +376,4 @@ export const removePerson = async ({ operatorId, userId, id }: RemoveMemberInput
     return ['移除成员失败', null]
   }
 }
+

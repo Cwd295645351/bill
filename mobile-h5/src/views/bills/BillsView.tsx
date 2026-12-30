@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
@@ -34,12 +36,13 @@ type BillItem = {
 function billsErrorText(err: unknown): string {
   if (!err) return ''
   const msg = err instanceof Error ? err.message : ''
-  if (msg === '网络异常' || !msg) return '加载失败，请检查网络'
-  if (msg === '加载账本失败') return '加载失败'
+  if (msg === '网络异常' || msg === i18n.t('common:networkError') || !msg) return i18n.t('bill:loadNetworkError')
+  if (msg === '加载账本失败' || msg === i18n.t('common:errors.loadBills')) return i18n.t('bill:loadFailed')
   return msg
 }
 
 export default function BillsView() {
+  const { t } = useTranslation('bill')
   const navigate = useNavigate()
   const userId = useSessionStore((s) => s.userInfo?.userId || '')
   const currentBillId = useBillContextStore((s) => s.currentBillId)
@@ -80,15 +83,15 @@ export default function BillsView() {
   async function onCreateConfirm() {
     const name = createName.trim()
     if (!NAME_REG.test(name)) {
-      Toast.show({ content: '名称需为 3-10 位中文、字母或数字' })
+      Toast.show({ content: t('nameInvalid') })
       return false
     }
     const ret = await createMut.mutateAsync(name)
     if (ret.retCode !== 0) {
-      Toast.show({ content: ret.message || '创建失败' })
+      Toast.show({ content: ret.message || t('createFailed') })
       return false
     }
-    Toast.show({ content: '已创建' })
+    Toast.show({ content: t('created') })
     return true
   }
 
@@ -97,15 +100,15 @@ export default function BillsView() {
     if (!bill) return true
     const name = editName.trim()
     if (!NAME_REG.test(name)) {
-      Toast.show({ content: '名称需为 3-10 位中文、字母或数字' })
+      Toast.show({ content: t('nameInvalid') })
       return false
     }
     const ret = await editMut.mutateAsync({ id: bill.id, name })
     if (ret.retCode !== 0) {
-      Toast.show({ content: ret.message || '改名失败' })
+      Toast.show({ content: ret.message || t('renameFailed') })
       return false
     }
-    Toast.show({ content: '已改名' })
+    Toast.show({ content: t('renamed') })
     if (currentBillId === bill.id) {
       setCurrentBillId(bill.id, name)
     }
@@ -114,40 +117,40 @@ export default function BillsView() {
 
   async function onDelete(bill: BillItem) {
     const ok = await Dialog.confirm({
-      title: '确定删除吗？',
-      content: '删除后账本相关数据将无法恢复',
-      confirmText: '确认',
-      cancelText: '取消',
+      title: t('deleteTitle'),
+      content: t('deleteContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
       className: 'bills-danger-dialog',
     }).catch(() => false)
     if (!ok) return
     const ret = await deleteMut.mutateAsync(bill.id)
     if (ret.retCode === 0) {
-      Toast.show({ content: '已删除' })
+      Toast.show({ content: t('deleted') })
     } else {
-      Toast.show({ content: ret.message || '删除失败' })
+      Toast.show({ content: ret.message || t('deleteFailed') })
     }
   }
 
   async function onQuit(bill: BillItem) {
     const uid = useSessionStore.getState().userInfo?.userId || ''
     if (!uid) {
-      Toast.show({ content: '请先登录' })
+      Toast.show({ content: t('loginRequired') })
       return
     }
     const ok = await Dialog.confirm({
-      title: '退出账本',
-      content: '退出后将无法再查看该账本，历史记账仍保留在账本中。',
-      confirmText: '确认',
-      cancelText: '取消',
+      title: t('quitTitle'),
+      content: t('quitContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
       className: 'bills-danger-dialog',
     }).catch(() => false)
     if (!ok) return
     const ret = await quitMut.mutateAsync({ billId: bill.id, userId: uid })
     if (ret.retCode === 0) {
-      Toast.show({ content: '已退出' })
+      Toast.show({ content: t('quitted') })
     } else {
-      Toast.show({ content: ret.message || '退出失败' })
+      Toast.show({ content: ret.message || t('quitFailed') })
     }
   }
 
@@ -155,13 +158,13 @@ export default function BillsView() {
     return [
       {
         key: 'edit',
-        text: '改名',
+        text: t('rename'),
         color: '#1f6f5b',
         onClick: () => openEdit(bill),
       },
       {
         key: 'delete',
-        text: '删除',
+        text: t('common:delete'),
         color: 'danger' as const,
         onClick: () => void onDelete(bill),
       },
@@ -172,7 +175,7 @@ export default function BillsView() {
     return [
       {
         key: 'quit',
-        text: '退出',
+        text: t('quit'),
         color: 'danger' as const,
         onClick: () => void onQuit(bill),
       },
@@ -181,7 +184,7 @@ export default function BillsView() {
 
   return (
     <div className="page bills-page">
-      <NavBar back={null}>账本</NavBar>
+      <NavBar back={null}>{t('title')}</NavBar>
       <PullToRefresh onRefresh={() => refetch().then(() => undefined)}>
         <div className="page-pad">
           {loading ? (
@@ -190,10 +193,10 @@ export default function BillsView() {
             </div>
           ) : !bills.length ? (
             <div className="bills-empty">
-              <Empty description="还没有账本，创建一个或让家人邀请你" />
+              <Empty description={t('empty')} />
               <div className="bills-empty-action">
                 <Button size="small" color="primary" onClick={openCreate}>
-                  新建账本
+                  {t('create')}
                 </Button>
               </div>
               {errorText ? (
@@ -206,7 +209,7 @@ export default function BillsView() {
                       void refetch()
                     }}
                   >
-                    重试
+                    {t('common:retry')}
                   </a>
                 </p>
               ) : null}
@@ -227,8 +230,8 @@ export default function BillsView() {
                         <span className="bills-card__body">
                           <span className="bills-card__name">{bill.name}</span>
                           <span className="bills-card__meta">
-                            {mine ? '我创建的' : '已加入'}
-                            {recent ? ' · 最近打开' : ''}
+                            {mine ? t('createdByMe') : t('joined')}
+                            {recent ? t('recent') : ''}
                           </span>
                         </span>
                         <span className="bills-card__arrow" aria-hidden>
@@ -249,7 +252,7 @@ export default function BillsView() {
                       void refetch()
                     }}
                   >
-                    重试
+                    {t('common:retry')}
                   </a>
                 </p>
               ) : null}
@@ -260,13 +263,13 @@ export default function BillsView() {
 
       <div className="bills-footer">
         <Button color="primary" block shape="rounded" onClick={openCreate}>
-          新建账本
+          {t('create')}
         </Button>
       </div>
 
       <Dialog
         visible={createVisible}
-        title="新建账本"
+        title={t('create')}
         closeOnAction={false}
         onClose={() => setCreateVisible(false)}
         content={
@@ -275,15 +278,15 @@ export default function BillsView() {
               value={createName}
               onChange={setCreateName}
               maxLength={10}
-              placeholder="3-10个字，中文、字母或数字"
+              placeholder={t('namePlaceholder')}
               clearable
             />
           </div>
         }
         actions={[
           [
-            { key: 'cancel', text: '取消' },
-            { key: 'confirm', text: '确认', bold: true, style: { color: '#1f6f5b' } },
+            { key: 'cancel', text: t('common:cancel') },
+            { key: 'confirm', text: t('common:confirm'), bold: true, style: { color: '#1f6f5b' } },
           ],
         ]}
         onAction={async (action) => {
@@ -298,7 +301,7 @@ export default function BillsView() {
 
       <Dialog
         visible={editVisible}
-        title="修改账本名称"
+        title={t('renameTitle')}
         closeOnAction={false}
         onClose={() => setEditVisible(false)}
         content={
@@ -307,15 +310,15 @@ export default function BillsView() {
               value={editName}
               onChange={setEditName}
               maxLength={10}
-              placeholder="3-10个字，中文、字母或数字"
+              placeholder={t('namePlaceholder')}
               clearable
             />
           </div>
         }
         actions={[
           [
-            { key: 'cancel', text: '取消' },
-            { key: 'confirm', text: '确认', bold: true, style: { color: '#1f6f5b' } },
+            { key: 'cancel', text: t('common:cancel') },
+            { key: 'confirm', text: t('common:confirm'), bold: true, style: { color: '#1f6f5b' } },
           ],
         ]}
         onAction={async (action) => {

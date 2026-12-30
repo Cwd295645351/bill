@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { UserOutlined } from '@ant-design/icons'
 import { Button, Form, Input, Modal, Tabs } from 'antd'
 import { useRef, useState } from 'react'
@@ -13,6 +14,7 @@ type Props = { open: boolean; onOpenChange: (open: boolean) => void }
 const NICK = /^[\u4e00-\u9fa5A-Za-z0-9_]{1,20}$/
 
 export function ProfileDialog({ open, onOpenChange }: Props) {
+  const { t } = useTranslation(['auth', 'common'])
   const user = getUserInfo()
   const [tab, setTab] = useState('info')
   const [infoForm] = Form.useForm()
@@ -35,11 +37,11 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
     if (!f) return
     const okType = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(f.type)
     if (!okType) {
-      toast.error('请选择 jpeg/png/gif/webp 图片')
+      toast.error(t('auth:profile.invalidImageType'))
       return
     }
     if (f.size > 10 * 1024 * 1024) {
-      toast.error('单张不超过 10MB')
+      toast.error(t('auth:profile.imageTooLarge'))
       return
     }
     setFile(f)
@@ -59,7 +61,7 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
       if (file) {
         const up = await uploadAvatar(file)
         if (up.retCode !== 0) {
-          toast.error(up.message || '头像上传失败')
+          toast.error(up.message || t('auth:profile.avatarUploadFailed'))
           return
         }
         const url = (up.data as { url?: string; avatarUrl?: string } | undefined)?.url
@@ -68,11 +70,11 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
       }
       const res = await updateProfile(name)
       if (res.retCode !== 0) {
-        toast.error(res.message || '保存失败')
+        toast.error(res.message || t('common:status.saveFailed'))
         return
       }
       patchUserInfo({ nickName: name })
-      toast.success('已保存')
+      toast.success(t('common:status.saved'))
       onOpenChange(false)
     } finally {
       setLoading(false)
@@ -94,15 +96,15 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
       const cfg = await getLoginConfig()
       const key = cfg.data?.publicKey
       if (cfg.retCode !== 0 || !key) {
-        toast.error('无法获取登录配置')
+        toast.error(t('auth:login.configFailed'))
         return
       }
       const res = await changePassword(await encryptPassword(oldPassword, key), await encryptPassword(newPassword, key))
       if (res.retCode !== 0) {
-        toast.error(res.message || '改密失败')
+        toast.error(res.message || t('auth:profile.changePasswordFailed'))
         return
       }
-      toast.success('请重新登录')
+      toast.success(t('auth:profile.reloginNotice'))
       queryClient.clear()
       const redirect = currentPathForRedirect()
       clearSession()
@@ -114,7 +116,7 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
 
   return (
     <Modal
-      title="修改个人信息"
+      title={t('auth:profile.title')}
       className="profile-dialog"
       open={open}
       onCancel={() => {
@@ -133,23 +135,23 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
         items={[
           {
             key: 'info',
-            label: '个人资料',
+            label: t('auth:profile.tabInfo'),
             children: (
               <>
                 <Form form={infoForm} layout="horizontal" labelCol={{ flex: '88px' }} wrapperCol={{ flex: '1' }} colon={false} initialValues={{ nickName: user?.nickName || '' }}>
-                  <Form.Item label="头像">
+                  <Form.Item label={t('auth:profile.avatar')}>
                     <div className="profile-avatar-row">
                       <button
                         type="button"
                         className="profile-avatar-preview"
-                        title="点击也可选择图片"
+                        title={t('auth:profile.avatarClickTitle')}
                         onClick={() => inputRef.current?.click()}
                       >
-                        {preview ? <img src={preview} alt="头像预览" /> : <UserOutlined className="avatar-fallback" />}
+                        {preview ? <img src={preview} alt={t('auth:profile.avatarPreviewAlt')} /> : <UserOutlined className="avatar-fallback" />}
                       </button>
                       <div className="profile-avatar-actions">
-                        <Button size="small" onClick={() => inputRef.current?.click()}>选择图片</Button>
-                        <div className="profile-avatar-hint">未上传时显示默认头像；选图后可预览，点下方保存生效</div>
+                        <Button size="small" onClick={() => inputRef.current?.click()}>{t('auth:profile.chooseImage')}</Button>
+                        <div className="profile-avatar-hint">{t('auth:profile.avatarHint')}</div>
                       </div>
                     </div>
                   </Form.Item>
@@ -162,12 +164,12 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
                   />
                   <Form.Item
                     name="nickName"
-                    label="昵称"
+                    label={t('auth:profile.nickname')}
                     rules={[
                       {
                         validator(_, value) {
                           const name = String(value || '').trim()
-                          if (!NICK.test(name)) return Promise.reject(new Error('昵称 trim 后 1～20 位，中文/英文/数字/下划线'))
+                          if (!NICK.test(name)) return Promise.reject(new Error(t('auth:profile.nicknameRule')))
                           return Promise.resolve()
                         },
                       },
@@ -176,65 +178,65 @@ export function ProfileDialog({ open, onOpenChange }: Props) {
                     <Input
                       maxLength={20}
                       autoComplete="off"
-                      placeholder="1～20 位中文、英文、数字或下划线"
+                      placeholder={t('auth:profile.nicknamePlaceholder')}
                     />
                   </Form.Item>
                 </Form>
                 <div className="tab-footer">
-                  <Button type="primary" size="small" loading={loading} onClick={() => void saveInfo()}>保存资料</Button>
-                  <Button size="small" disabled={loading} onClick={() => onOpenChange(false)}>取消</Button>
+                  <Button type="primary" size="small" loading={loading} onClick={() => void saveInfo()}>{t('auth:profile.saveProfile')}</Button>
+                  <Button size="small" disabled={loading} onClick={() => onOpenChange(false)}>{t('common:actions.cancel')}</Button>
                 </div>
               </>
             ),
           },
           {
             key: 'password',
-            label: '修改密码',
+            label: t('auth:profile.tabPassword'),
             children: (
               <>
                 <Form form={pwdForm} layout="horizontal" labelCol={{ flex: '88px' }} wrapperCol={{ flex: '1' }} colon={false}>
-                  <Form.Item name="oldPassword" label="旧密码" rules={[{ required: true, message: '请输入当前密码' }]}>
-                    <Input.Password placeholder="请输入当前密码" autoComplete="off" />
+                  <Form.Item name="oldPassword" label={t('auth:profile.oldPassword')} rules={[{ required: true, message: t('auth:profile.oldPasswordRequired') }]}>
+                    <Input.Password placeholder={t('auth:profile.oldPasswordPlaceholder')} autoComplete="off" />
                   </Form.Item>
                   <Form.Item
                     name="newPassword"
-                    label="新密码"
+                    label={t('auth:profile.newPassword')}
                     rules={[
-                      { required: true, message: '请输入新密码' },
+                      { required: true, message: t('auth:profile.newPasswordRequired') },
                       {
                         validator(_, value) {
                           const pwd = String(value || '')
                           if (!pwd) return Promise.resolve()
                           if (pwd.length < 8 || !/[a-z]/.test(pwd) || !/[A-Z]/.test(pwd) || !/\d/.test(pwd)) {
-                            return Promise.reject(new Error('新密码至少8位且必须同时包含小写字母、大写字母和数字'))
+                            return Promise.reject(new Error(t('auth:profile.newPasswordRule')))
                           }
                           return Promise.resolve()
                         },
                       },
                     ]}
                   >
-                    <Input.Password placeholder="至少8位，含大小写与数字" autoComplete="off" />
+                    <Input.Password placeholder={t('auth:profile.newPasswordPlaceholder')} autoComplete="off" />
                   </Form.Item>
                   <Form.Item
                     name="confirmPassword"
-                    label="确认密码"
+                    label={t('auth:profile.confirmPassword')}
                     dependencies={['newPassword']}
                     rules={[
-                      { required: true, message: '请再次输入新密码' },
+                      { required: true, message: t('auth:profile.confirmPasswordRequired') },
                       ({ getFieldValue }) => ({
                         validator(_, value) {
                           if (!value || getFieldValue('newPassword') === value) return Promise.resolve()
-                          return Promise.reject(new Error('两次输入的密码不一致'))
+                          return Promise.reject(new Error(t('auth:profile.passwordMismatch')))
                         },
                       }),
                     ]}
                   >
-                    <Input.Password placeholder="再次输入新密码" autoComplete="off" />
+                    <Input.Password placeholder={t('auth:profile.confirmPasswordPlaceholder')} autoComplete="off" />
                   </Form.Item>
                 </Form>
                 <div className="tab-footer">
-                  <Button type="primary" size="small" loading={loading} onClick={() => void savePassword()}>保存密码</Button>
-                  <Button size="small" disabled={loading} onClick={() => onOpenChange(false)}>取消</Button>
+                  <Button type="primary" size="small" loading={loading} onClick={() => void savePassword()}>{t('auth:profile.savePassword')}</Button>
+                  <Button size="small" disabled={loading} onClick={() => onOpenChange(false)}>{t('common:actions.cancel')}</Button>
                 </div>
               </>
             ),

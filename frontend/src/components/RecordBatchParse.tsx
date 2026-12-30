@@ -1,6 +1,9 @@
 import { Button, DatePicker, Input, InputNumber, Modal, Select, Table } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocale } from '@/i18n'
+import { displayCatalogName } from '@/i18n/preset-catalog'
 import { toast } from '@/utils/toast'
 import { batchAddTransaction, parseBatchTransactions } from '@/api/transaction'
 import { queryClient } from '@/queries/client'
@@ -16,7 +19,7 @@ export type BatchDraftRow = {
 }
 
 type Member = { id: string; name?: string; nickName?: string }
-type TypeItem = { id: string; name: string }
+type TypeItem = { id: string; name: string; nameEn?: string | null }
 
 type Props = {
   open: boolean
@@ -59,6 +62,8 @@ export function RecordBatchParse({
   onOpenChange,
   onSaved,
 }: Props) {
+  const { t } = useTranslation(['record', 'common'])
+  const locale = useLocale()
   const [text, setText] = useState('')
   const [rows, setRows] = useState<BatchDraftRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -101,11 +106,11 @@ export function RecordBatchParse({
   async function parse() {
     const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
     if (!lines.length) {
-      toast.warning('请输入内容')
+      toast.warning(t('record:batch.emptyInputWarning'))
       return
     }
     if (!billId) {
-      toast.warning('请选择账本')
+      toast.warning(t('record:batch.selectBillWarning'))
       return
     }
     setLoading(true)
@@ -113,7 +118,7 @@ export function RecordBatchParse({
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
       const res = await parseBatchTransactions({ text, billId, timezone })
       if (res.retCode !== 0 || !Array.isArray(res.data)) {
-        toast.error(res.message || '批量解析失败')
+        toast.error(res.message || t('record:batch.parseFailed'))
         setRows(normalizeBatchRows(fallbackRows(lines), selfId, members[0]?.id || ''))
         return
       }
@@ -136,7 +141,7 @@ export function RecordBatchParse({
       })
       setRows(normalizeBatchRows(mapped, selfId, members[0]?.id || ''))
     } catch {
-      toast.error('批量解析失败')
+      toast.error(t('record:batch.parseFailed'))
       setRows(normalizeBatchRows(fallbackRows(lines), selfId, members[0]?.id || ''))
     } finally {
       setLoading(false)
@@ -145,7 +150,7 @@ export function RecordBatchParse({
 
   async function save() {
     if (rows.some((row) => row.type === 2 && !row.belongUserId)) {
-      toast.warning('收入行只能归属一名成员')
+      toast.warning(t('record:batch.incomeSingleBelongWarning'))
       return
     }
     setSaving(true)
@@ -168,10 +173,10 @@ export function RecordBatchParse({
         }),
       })
       if (res.retCode !== 0) {
-        toast.error(res.message ? `批量新增失败，${res.message}` : '批量新增失败')
+        toast.error(res.message ? t('record:batch.batchAddFailedWithMsg', { message: res.message }) : t('record:batch.batchAddFailed'))
         return
       }
-      toast.success('批量新增成功')
+      toast.success(t('record:batch.batchAddSuccess'))
       void queryClient.invalidateQueries({ queryKey: ['transactions', billId] })
       setRows([])
       setText('')
@@ -189,7 +194,7 @@ export function RecordBatchParse({
   return (
     <Modal
       className="batch-parse-dialog"
-      title="批量解析"
+      title={t('record:batch.title')}
       open={open}
       onCancel={close}
       maskClosable={false}
@@ -197,14 +202,14 @@ export function RecordBatchParse({
       destroyOnHidden
       footer={(
         <>
-          <Button type="primary" loading={saving} disabled={!rows.length} onClick={() => void save()}>批量保存</Button>
-          <Button onClick={close}>取消</Button>
+          <Button type="primary" loading={saving} disabled={!rows.length} onClick={() => void save()}>{t('record:batch.batchSave')}</Button>
+          <Button onClick={close}>{t('common:actions.cancel')}</Button>
         </>
       )}
     >
       <div className="batch-input-area">
-        <Input.TextArea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="请输入内容，每行一条记录..." />
-        <Button type="primary" block loading={loading} style={{ marginTop: 10 }} onClick={() => void parse()}>解析</Button>
+        <Input.TextArea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('record:batch.placeholder')} />
+        <Button type="primary" block loading={loading} style={{ marginTop: 10 }} onClick={() => void parse()}>{t('record:batch.parse')}</Button>
       </div>
       {rows.length ? (
         <Table
@@ -218,14 +223,14 @@ export function RecordBatchParse({
           scroll={rows.length > 10 ? { y: 480 } : undefined}
           columns={[
             {
-              title: '内容',
+              title: t('record:batch.colRemark'),
               width: 180,
               render: (_: unknown, row, i) => (
                 <Input size="small" value={row.remark} onChange={(e) => patch(i, { remark: e.target.value })} />
               ),
             },
             {
-              title: '收支',
+              title: t('record:batch.colType'),
               width: 90,
               render: (_: unknown, row, i) => (
                 <Select
@@ -233,12 +238,12 @@ export function RecordBatchParse({
                   className="w-full"
                   value={row.type}
                   onChange={(v) => onTypeChange(i, v)}
-                  options={[{ value: 1, label: '支出' }, { value: 2, label: '收入' }]}
+                  options={[{ value: 1, label: t('record:expense') }, { value: 2, label: t('record:income') }]}
                 />
               ),
             },
             {
-              title: '类型',
+              title: t('record:batch.colCategory'),
               width: 150,
               render: (_: unknown, row, i) => (
                 row.type === 2 ? (
@@ -247,10 +252,10 @@ export function RecordBatchParse({
                     className="w-full"
                     showSearch
                     optionFilterProp="label"
-                    placeholder="请选择"
+                    placeholder={t('common:status.selectPlaceholder')}
                     value={row.incomesTypeId || undefined}
                     onChange={(v) => patch(i, { incomesTypeId: v || '' })}
-                    options={visibleIncome.map((t) => ({ value: t.id, label: t.name }))}
+                    options={visibleIncome.map((it) => ({ value: it.id, label: displayCatalogName(it, locale) }))}
                   />
                 ) : (
                   <Select
@@ -258,16 +263,16 @@ export function RecordBatchParse({
                     className="w-full"
                     showSearch
                     optionFilterProp="label"
-                    placeholder="请选择"
+                    placeholder={t('common:status.selectPlaceholder')}
                     value={row.costTypeId || undefined}
                     onChange={(v) => patch(i, { costTypeId: v || '' })}
-                    options={visibleCost.map((t) => ({ value: t.id, label: t.name }))}
+                    options={visibleCost.map((ct) => ({ value: ct.id, label: displayCatalogName(ct, locale) }))}
                   />
                 )
               ),
             },
             {
-              title: '金额',
+              title: t('record:batch.colAmount'),
               width: 110,
               render: (_: unknown, row, i) => (
                 <InputNumber
@@ -284,7 +289,7 @@ export function RecordBatchParse({
               ),
             },
             {
-              title: '日期',
+              title: t('record:batch.colDate'),
               width: 180,
               render: (_: unknown, row, i) => (
                 <DatePicker
@@ -292,13 +297,13 @@ export function RecordBatchParse({
                   className="w-full"
                   value={row.date ? dayjs(row.date) : null}
                   onChange={(d) => patch(i, { date: d ? d.startOf('day').valueOf() : todayTs() })}
-                  placeholder="请选择"
+                  placeholder={t('common:status.selectPlaceholder')}
                   allowClear={false}
                 />
               ),
             },
             {
-              title: '归属人',
+              title: t('record:batch.colBelong'),
               width: 140,
               render: (_: unknown, row, i) => (
                 <Select
@@ -307,15 +312,15 @@ export function RecordBatchParse({
                   showSearch
                   allowClear={row.type !== 2}
                   optionFilterProp="label"
-                  placeholder="请选择"
+                  placeholder={t('common:status.selectPlaceholder')}
                   value={row.type === 2 ? (row.belongUserId || undefined) : (row.belongUserId || '__all__')}
                   onChange={(v) => patch(i, { belongUserId: !v || v === '__all__' ? '' : v })}
-                  options={row.type === 2 ? memberOptions : [{ value: '__all__', label: '全部' }, ...memberOptions]}
+                  options={row.type === 2 ? memberOptions : [{ value: '__all__', label: t('record:filters.all') }, ...memberOptions]}
                 />
               ),
             },
             {
-              title: '操作',
+              title: t('record:batch.colAction'),
               width: 70,
               align: 'center',
               render: (_: unknown, _row, i) => (
@@ -325,15 +330,15 @@ export function RecordBatchParse({
                   size="small"
                   onClick={() => {
                     Modal.confirm({
-                      title: '删除确认',
-                      content: '确定删除该行解析结果？',
-                      okText: '确定',
-                      cancelText: '取消',
+                      title: t('record:batch.deleteRowTitle'),
+                      content: t('record:batch.deleteRowContent'),
+                      okText: t('common:actions.confirm'),
+                      cancelText: t('common:actions.cancel'),
                       onOk: () => setRows((prev) => prev.filter((_, j) => j !== i)),
                     })
                   }}
                 >
-                  删除
+                  {t('common:actions.delete')}
                 </Button>
               ),
             },

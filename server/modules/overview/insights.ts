@@ -12,6 +12,7 @@ import { fixMoney } from '../../utils/money'
 import type { ReportClock } from '../../utils/timezone'
 import type { ExpenseSample } from './annual-report'
 import { isInvestCost } from './invest'
+import type { Locale } from '../../http/locale'
 
 /** 总消费同比达到这个比率（绝对值）时出现消费同比 */
 export const YOY_RATIO_THRESHOLD = 0.15
@@ -77,6 +78,8 @@ export interface InsightInput {
   clock: ReportClock
   /** 所选年是否有任何未删除记账。为 false 时七条新规则整体不出现 */
   currentHasRecords: boolean
+  /** 请求语言，缺省 zh-CN */
+  locale?: Locale
 }
 
 /** 洞察证据字段的取值类型 */
@@ -158,93 +161,104 @@ const insightLevel = (parts: AnnualInsightSegment[]): AnnualInsight['level'] => 
  * @param evidence 得出结论的原始数字
  * @returns 洞察
  */
-const composeInsight = (code: AnnualInsightCode, parts: AnnualInsightSegment[], evidence: InsightEvidence): AnnualInsight => ({
+const composeInsight = (
+  code: AnnualInsightCode,
+  parts: AnnualInsightSegment[],
+  evidence: InsightEvidence,
+  meta?: { name?: string; nameEn?: string | null }
+): AnnualInsight => ({
   code,
   level: insightLevel(parts),
+  ...(meta?.name !== undefined ? { name: meta.name } : {}),
+  ...(meta?.nameEn !== undefined ? { nameEn: meta.nameEn } : {}),
   text: parts.map((part) => part.text).join(''),
   segments: parts,
   evidence
 })
 
-/**
- * 生成一个变化数字片段。
- * @param text 片段文字
- * @param delta 变化量，决定上升还是下降
- * @param side 指标所属的侧
- * @returns 带方向和指标侧的片段
- */
+const moneyEn = (value: number) => `¥${fixMoney(value).toFixed(2)}`
+
+const monthEn = (month: number) => {
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  return names[month - 1] || `Month ${month}`
+}
+
+const displayCategoryEn = (name: string | null | undefined, nameEn: string | null | undefined, costTypeId: string | null | undefined) => {
+  const base = safeLabel(nameEn || name || 'Uncategorized')
+  return isInvestCost(costTypeId) ? `"${base}" (investment, excluded from daily consumption)` : `"${base}"`
+}
+
 const changePart = (text: string, delta: number, side: 'expense' | 'income'): AnnualInsightSegment => ({
   text,
   trend: delta > 0 ? 'up' : 'down',
   side
 })
 
-/**
- * 消费同比：总消费同比比率的绝对值达到阈值，且比率存在。
- * @param report 年报
- * @returns 0 或 1 条洞察
- */
-const consumptionYoyInsight = (report: AnnualReportResult): AnnualInsight[] => {
+const consumptionYoyInsight = (report: AnnualReportResult, locale: Locale): AnnualInsight[] => {
   const { delta, ratio } = report.yoy.totalConsumption
   if (ratio === null || delta === null || Math.abs(ratio) < YOY_RATIO_THRESHOLD) return []
   const up = delta > 0
+  const parts: AnnualInsightSegment[] =
+    locale === 'en-US'
+      ? [
+          { text: `Total consumption in ${report.year} was ${moneyEn(report.totalConsumption)}, ` },
+          changePart(`${up ? 'up' : 'down'} ${moneyEn(Math.abs(delta))} (${percentOfRatio(ratio)})`, delta, 'expense'),
+          { text: ' year-over-year.' }
+        ]
+      : [
+          { text: `${report.year} 年总消费 ${yuan(report.totalConsumption)}，比上年` },
+          changePart(`${up ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, 'expense'),
+          { text: '。' }
+        ]
   return [
-    composeInsight(
-      'consumption_yoy',
-      [
-        { text: `${report.year} 年总消费 ${yuan(report.totalConsumption)}，比上年` },
-        changePart(`${up ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, 'expense'),
-        { text: '。' }
-      ],
-      {
-        year: report.year,
-        totalConsumption: report.totalConsumption,
-        previousTotalConsumption: fixMoney(report.totalConsumption - delta),
-        delta,
-        ratio
-      }
-    )
+    composeInsight('consumption_yoy', parts, {
+      year: report.year,
+      totalConsumption: report.totalConsumption,
+      previousTotalConsumption: fixMoney(report.totalConsumption - delta),
+      delta,
+      ratio
+    })
   ]
 }
 
-/**
- * 结构漂移：某分类占总支出的比例变化达到阈值。编号 1015 必须写明是投资。
- * @param report 年报
- * @returns 每个达到阈值的分类一条，变化大的在前
- */
-const shareShiftInsights = (report: AnnualReportResult): AnnualInsight[] =>
+const shareShiftInsights = (report: AnnualReportResult, locale: Locale): AnnualInsight[] =>
   report.categories
     .filter((item) => item.shareDelta !== null && Math.abs(item.shareDelta) >= SHARE_SHIFT_THRESHOLD)
     .sort((a, b) => Math.abs(b.shareDelta as number) - Math.abs(a.shareDelta as number))
     .map((item) => {
       const delta = item.shareDelta as number
       const previousShare = fixMoney(item.share - delta)
-      const label = item.invest ? `「${item.name}」（投资，不计入日常消费）` : `「${item.name}」`
+      const parts: AnnualInsightSegment[] =
+        locale === 'en-US'
+          ? [
+              {
+                text: `${displayCategoryEn(item.name, item.nameEn, item.costTypeId)} share of total expenses ${delta > 0 ? 'rose' : 'fell'} from ${previousShare.toFixed(2)}% to ${item.share.toFixed(2)}% (`
+              },
+              changePart(`${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(2)} pp`, delta, 'expense'),
+              { text: ').' }
+            ]
+          : [
+              {
+                text: `${item.invest ? `「${item.name}」（投资，不计入日常消费）` : `「${item.name}」`}占总支出的比例由 ${previousShare.toFixed(2)}% ${delta > 0 ? '升至' : '降至'} ${item.share.toFixed(2)}%，`
+              },
+              changePart(`变化 ${Math.abs(delta).toFixed(2)} 个百分点`, delta, 'expense'),
+              { text: '。' }
+            ]
       return composeInsight(
         'share_shift',
-        [
-          {
-            text: `${label}占总支出的比例由 ${previousShare.toFixed(2)}% ${delta > 0 ? '升至' : '降至'} ${item.share.toFixed(2)}%，`
-          },
-          changePart(`变化 ${Math.abs(delta).toFixed(2)} 个百分点`, delta, 'expense'),
-          { text: '。' }
-        ],
+        parts,
         {
           costTypeId: item.costTypeId,
           money: item.money,
           share: item.share,
           previousShare,
           shareDelta: delta
-        }
+        },
+        { name: item.name, nameEn: item.nameEn ?? null }
       )
     })
 
-/**
- * 预算偏紧：预算大于 0 且已花费超过预算的 90%。数字直接取预算明细，与预算页一致。
- * @param details 所选年预算明细
- * @returns 每个达到阈值的分类一条
- */
-const budgetTightInsights = (details: BudgetDetailResult[]): AnnualInsight[] =>
+const budgetTightInsights = (details: BudgetDetailResult[], locale: Locale): AnnualInsight[] =>
   details
     .filter((item) => Number(item.budget) > 0 && Number(item.cost) / Number(item.budget) > BUDGET_TIGHT_THRESHOLD)
     .map((item) => {
@@ -252,21 +266,24 @@ const budgetTightInsights = (details: BudgetDetailResult[]): AnnualInsight[] =>
       const cost = Number(item.cost)
       const ratio = Number((cost / budget).toFixed(4))
       const name = item.costTypeName || '未分类'
+      const nameEn = item.costTypeNameEn ?? null
+      const parts: AnnualInsightSegment[] =
+        locale === 'en-US'
+          ? [
+              {
+                text: `"${safeLabel(nameEn || name)}" spent ${moneyEn(cost)} of its ${moneyEn(budget)} budget (${(ratio * 100).toFixed(2)}%).`
+              }
+            ]
+          : [{ text: `「${name}」预算 ${yuan(budget)}，已花费 ${yuan(cost)}，达到预算的 ${(ratio * 100).toFixed(2)}%。` }]
       return composeInsight(
         'budget_tight',
-        [{ text: `「${name}」预算 ${yuan(budget)}，已花费 ${yuan(cost)}，达到预算的 ${(ratio * 100).toFixed(2)}%。` }],
-        { costTypeId: String(item.costTypeId ?? ''), budget, cost, ratio }
+        parts,
+        { costTypeId: String(item.costTypeId ?? ''), budget, cost, ratio },
+        { name, nameEn }
       )
     })
 
-/**
- * 异常月：有消费的月份不少于 3 个，且某月总消费达到这些月份平均值的 1.5 倍。
- * 附该月计入总支出的金额最大的最多 3 笔。
- * @param report 年报
- * @param expenseRows 所选年计入总支出的流水
- * @returns 每个异常月一条
- */
-const abnormalMonthInsights = (report: AnnualReportResult, expenseRows: ExpenseSample[]): AnnualInsight[] => {
+const abnormalMonthInsights = (report: AnnualReportResult, expenseRows: ExpenseSample[], locale: Locale): AnnualInsight[] => {
   const active = report.months.filter((item) => item.totalConsumption > 0)
   if (active.length < ABNORMAL_MONTH_MIN_COUNT) return []
   const average = active.reduce((sum, item) => sum + item.totalConsumption, 0) / active.length
@@ -277,29 +294,35 @@ const abnormalMonthInsights = (report: AnnualReportResult, expenseRows: ExpenseS
         .filter((row) => dayjs(row.date).month() + 1 === item.month)
         .sort((a, b) => b.money - a.money || b.date - a.date)
         .slice(0, ABNORMAL_MONTH_SAMPLE_LIMIT)
-        .map((row) => ({ date: dayjs(row.date).format('YYYY-MM-DD'), typeName: row.typeName, money: fixMoney(row.money) }))
+        .map((row) => ({
+          date: dayjs(row.date).format('YYYY-MM-DD'),
+          typeName: locale === 'en-US' ? (row.typeNameEn || row.typeName) : row.typeName,
+          money: fixMoney(row.money)
+        }))
       const multiple = Number((item.totalConsumption / average).toFixed(2))
-      return composeInsight(
-        'abnormal_month',
-        [{ text: `${item.month} 月总消费 ${yuan(item.totalConsumption)}，是有消费月份平均值（${yuan(average)}）的 ${multiple.toFixed(2)} 倍。` }],
-        {
-          month: item.month,
-          totalConsumption: item.totalConsumption,
-          average: fixMoney(average),
-          multiple,
-          samples
-        }
-      )
+      const parts: AnnualInsightSegment[] =
+        locale === 'en-US'
+          ? [
+              {
+                text: `Consumption in ${monthEn(item.month)} reached ${moneyEn(item.totalConsumption)}, which is ${multiple.toFixed(2)}x the active-month average (${moneyEn(average)}).`
+              }
+            ]
+          : [
+              {
+                text: `${item.month} 月总消费 ${yuan(item.totalConsumption)}，是有消费月份平均值（${yuan(average)}）的 ${multiple.toFixed(2)} 倍。`
+              }
+            ]
+      return composeInsight('abnormal_month', parts, {
+        month: item.month,
+        totalConsumption: item.totalConsumption,
+        average: fixMoney(average),
+        multiple,
+        samples
+      })
     })
 }
 
-/**
- * 收支剪刀差：总消费同比比率减总收入同比比率，达到或超过 10 个百分点。
- * 任一比率为空（上年不可比或上年该项为 0）时不出现，不把缺失当作 0。
- * @param report 年报
- * @returns 0 或 1 条洞察
- */
-const scissorsGapInsights = (report: AnnualReportResult): AnnualInsight[] => {
+const scissorsGapInsights = (report: AnnualReportResult, locale: Locale): AnnualInsight[] => {
   const consumption = report.yoy.totalConsumption
   const income = report.yoy.totalIncome
   if (consumption.ratio === null || income.ratio === null) return []
@@ -307,47 +330,51 @@ const scissorsGapInsights = (report: AnnualReportResult): AnnualInsight[] => {
   const gapPoints = roundPoints((consumption.ratio - income.ratio) * 100)
   if (gapPoints < SCISSORS_GAP_POINTS) return []
 
-  /** 一个总量相对上年的变化片段，差额为 0 时写「与上年持平」且不着色 */
-  const changeParts = (delta: number, ratio: number, side: 'expense' | 'income'): AnnualInsightSegment[] =>
+  const changePartsZh = (delta: number, ratio: number, side: 'expense' | 'income'): AnnualInsightSegment[] =>
     delta === 0
       ? [{ text: '与上年持平' }]
       : [{ text: '比上年' }, changePart(`${delta > 0 ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, side)]
 
+  const changePartsEn = (delta: number, ratio: number, side: 'expense' | 'income'): AnnualInsightSegment[] =>
+    delta === 0
+      ? [{ text: 'was flat YoY' }]
+      : [changePart(`${delta > 0 ? 'rose' : 'fell'} ${moneyEn(Math.abs(delta))} (${percentOfRatio(ratio)})`, delta, side)]
+
+  const parts: AnnualInsightSegment[] =
+    locale === 'en-US'
+      ? [
+          { text: `In ${report.year}, consumption ` },
+          ...changePartsEn(consumption.delta, consumption.ratio, 'expense'),
+          { text: ' while income ' },
+          ...changePartsEn(income.delta, income.ratio, 'income'),
+          { text: `, a ${gapPoints.toFixed(2)} pp gap.` }
+        ]
+      : [
+          { text: `${report.year} 年总消费` },
+          ...changePartsZh(consumption.delta, consumption.ratio, 'expense'),
+          { text: '，总收入' },
+          ...changePartsZh(income.delta, income.ratio, 'income'),
+          { text: `，消费变化比收入变化高 ${gapPoints.toFixed(2)} 个百分点。` }
+        ]
+
   return [
-    composeInsight(
-      'scissors_gap',
-      [
-        { text: `${report.year} 年总消费` },
-        ...changeParts(consumption.delta, consumption.ratio, 'expense'),
-        { text: '，总收入' },
-        ...changeParts(income.delta, income.ratio, 'income'),
-        { text: `，消费变化比收入变化高 ${gapPoints.toFixed(2)} 个百分点。` }
-      ],
-      {
-        year: report.year,
-        consumptionDelta: consumption.delta,
-        consumptionRatio: consumption.ratio,
-        incomeDelta: income.delta,
-        incomeRatio: income.ratio,
-        gapPoints
-      }
-    )
+    composeInsight('scissors_gap', parts, {
+      year: report.year,
+      consumptionDelta: consumption.delta,
+      consumptionRatio: consumption.ratio,
+      incomeDelta: income.delta,
+      incomeRatio: income.ratio,
+      gapPoints
+    })
   ]
 }
 
-/**
- * 结余率明显变差：粗算结余率比上年下降达到或超过 10 个百分点，或结余由正转负。
- * 两个条件同时满足时只出一条，按「由结余转为入不敷出」写。
- * 粗算结余是总收入减总消费，不是家庭资产的变化。
- * @param report 年报
- * @param previous 上一年摘要
- * @returns 0 或 1 条洞察
- */
-const surplusRateDropInsights = (report: AnnualReportResult, previous: InsightPrevious): AnnualInsight[] => {
+const surplusRateDropInsights = (report: AnnualReportResult, previous: InsightPrevious, locale: Locale): AnnualInsight[] => {
   if (!previous.hasRecords) return []
   const previousSurplus = fixMoney(previous.totalIncome - previous.totalConsumption)
   const delta = fixMoney(report.surplus - previousSurplus)
-  const note = '粗算结余是总收入减总消费，不是家庭资产的变化。'
+  const noteZh = '粗算结余是总收入减总消费，不是家庭资产的变化。'
+  const noteEn = 'Estimated surplus equals total income minus total consumption, not net asset change.'
   const base = {
     year: report.year,
     surplus: report.surplus,
@@ -357,50 +384,46 @@ const surplusRateDropInsights = (report: AnnualReportResult, previous: InsightPr
     previousTotalIncome: previous.totalIncome
   }
 
-  // 条件（b）：结余由正转负，所选年总收入为 0 时也成立
   if (previousSurplus >= 0 && report.surplus < 0) {
-    return [
-      composeInsight(
-        'surplus_rate_drop',
-        [
-          { text: `${report.year} 年粗算结余 ${yuan(report.surplus)}，比上年的 ${yuan(previousSurplus)}` },
-          changePart(`减少 ${yuan(Math.abs(delta))}`, -1, 'income'),
-          { text: `，由结余转为入不敷出。${note}` }
-        ],
-        base
-      )
-    ]
+    const parts: AnnualInsightSegment[] =
+      locale === 'en-US'
+        ? [
+            { text: `Estimated surplus in ${report.year} was ${moneyEn(report.surplus)}, ` },
+            changePart(`down ${moneyEn(Math.abs(delta))}`, -1, 'income'),
+            { text: ` from ${moneyEn(previousSurplus)} last year, turning from surplus to deficit. ${noteEn}` }
+          ]
+        : [
+            { text: `${report.year} 年粗算结余 ${yuan(report.surplus)}，比上年的 ${yuan(previousSurplus)}` },
+            changePart(`减少 ${yuan(Math.abs(delta))}`, -1, 'income'),
+            { text: `，由结余转为入不敷出。${noteZh}` }
+          ]
+    return [composeInsight('surplus_rate_drop', parts, base)]
   }
 
-  // 条件（a）：两年总收入都大于 0，结余率下降达到阈值
   if (report.totalIncome > 0 && previous.totalIncome > 0) {
     const rate = roundPoints((report.surplus / report.totalIncome) * 100)
     const previousRate = roundPoints((previousSurplus / previous.totalIncome) * 100)
     const dropPoints = roundPoints(previousRate - rate)
     if (dropPoints >= SURPLUS_RATE_DROP_POINTS) {
-      return [
-        composeInsight(
-          'surplus_rate_drop',
-          [
-            { text: `${report.year} 年粗算结余率由上年的 ${previousRate.toFixed(2)}% 降到 ${rate.toFixed(2)}%，` },
-            changePart(`下降 ${dropPoints.toFixed(2)} 个百分点`, -1, 'income'),
-            { text: `。${note}` }
-          ],
-          { ...base, rate, previousRate, dropPoints }
-        )
-      ]
+      const parts: AnnualInsightSegment[] =
+        locale === 'en-US'
+          ? [
+              { text: `Estimated surplus rate in ${report.year} dropped from ${previousRate.toFixed(2)}% to ${rate.toFixed(2)}% (` },
+              changePart(`-${dropPoints.toFixed(2)} pp`, -1, 'income'),
+              { text: `). ${noteEn}` }
+            ]
+          : [
+              { text: `${report.year} 年粗算结余率由上年的 ${previousRate.toFixed(2)}% 降到 ${rate.toFixed(2)}%，` },
+              changePart(`下降 ${dropPoints.toFixed(2)} 个百分点`, -1, 'income'),
+              { text: `。${noteZh}` }
+            ]
+      return [composeInsight('surplus_rate_drop', parts, { ...base, rate, previousRate, dropPoints })]
     }
   }
   return []
 }
 
-/**
- * 分类金额同比：某分类金额同比比率的绝对值达到 10%，且所选年与上一年金额里较大的一个达到或超过金额下限。
- * 两年金额都不足下限时不出现。上年该分类为 0 或上一年没有记账时比率为空，不出现；只在上年出现且上年金额达到下限的分类按 -100% 出现。
- * @param report 年报
- * @returns 每个分类一条，变化绝对值大的在前
- */
-const categoryYoyInsights = (report: AnnualReportResult): AnnualInsight[] =>
+const categoryYoyInsights = (report: AnnualReportResult, locale: Locale): AnnualInsight[] =>
   report.categories
     .filter(
       (item) =>
@@ -420,26 +443,34 @@ const categoryYoyInsights = (report: AnnualReportResult): AnnualInsight[] =>
       const delta = item.yoy.delta as number
       const ratio = item.yoy.ratio as number
       const previousMoney = item.previousMoney as number
+      const parts: AnnualInsightSegment[] =
+        locale === 'en-US'
+          ? [
+              {
+                text: `${displayCategoryEn(item.name, item.nameEn, item.costTypeId)} totaled ${moneyEn(item.money)} in ${report.year}, `
+              },
+              changePart(`${delta > 0 ? 'up' : 'down'} ${moneyEn(Math.abs(delta))} (${percentOfRatio(ratio)})`, delta, 'expense'),
+              { text: ` from ${moneyEn(previousMoney)} last year.` }
+            ]
+          : [
+              { text: `${categoryLabel(item.name, item.costTypeId)}${report.year} 年金额 ${yuan(item.money)}，比上年的 ${yuan(previousMoney)}` },
+              changePart(`${delta > 0 ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, 'expense'),
+              { text: '。' }
+            ]
       return composeInsight(
         'category_yoy',
-        [
-          { text: `${categoryLabel(item.name, item.costTypeId)}${report.year} 年金额 ${yuan(item.money)}，比上年的 ${yuan(previousMoney)}` },
-          changePart(`${delta > 0 ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, 'expense'),
-          { text: '。' }
-        ],
-        { costTypeId: item.costTypeId, money: item.money, previousMoney, delta, ratio }
+        parts,
+        { costTypeId: item.costTypeId, money: item.money, previousMoney, delta, ratio },
+        { name: item.name, nameEn: item.nameEn ?? null }
       )
     })
 
-/**
- * 预算花得比时间快：所选年是今年且已过至少 30 天，已花费大于「预算乘时间进度」的 1.2 倍。
- * 同一分类已满足预算偏紧时跳过。预算和已花费直接取预算明细，与预算页一致。
- * @param report 年报
- * @param details 所选年预算明细
- * @param clock 本次时区的时钟
- * @returns 每个分类一条，按预算明细原顺序
- */
-const budgetFastInsights = (report: AnnualReportResult, details: BudgetDetailResult[], clock: ReportClock): AnnualInsight[] => {
+const budgetFastInsights = (
+  report: AnnualReportResult,
+  details: BudgetDetailResult[],
+  clock: ReportClock,
+  locale: Locale
+): AnnualInsight[] => {
   if (clock.year !== report.year || clock.dayOfYear < BUDGET_FAST_MIN_DAYS) return []
   const progress = clock.dayOfYear / clock.daysInYear
   const progressPercent = Number((progress * 100).toFixed(2))
@@ -448,20 +479,29 @@ const budgetFastInsights = (report: AnnualReportResult, details: BudgetDetailRes
     const budget = Number(item.budget)
     const cost = Number(item.cost)
     if (!(budget > 0)) return
-    // 已经是预算偏紧的分类只保留预算偏紧
     if (cost / budget > BUDGET_TIGHT_THRESHOLD) return
     const expected = fixMoney(budget * progress)
     if (!(expected > 0)) return
     const multiple = roundRatio(cost / (budget * progress))
     if (!(multiple > BUDGET_FAST_MULTIPLE)) return
+    const name = item.costTypeName || '未分类'
+    const nameEn = item.costTypeNameEn ?? null
+    const parts: AnnualInsightSegment[] =
+      locale === 'en-US'
+        ? [
+            {
+              text: `${displayCategoryEn(name, nameEn, item.costTypeId)} has spent ${moneyEn(cost)} of its ${moneyEn(budget)} budget; with ${progressPercent.toFixed(2)}% of the year elapsed, spending is ${multiple.toFixed(2)}x the expected pace (${moneyEn(expected)}).`
+            }
+          ]
+        : [
+            {
+              text: `${categoryLabel(item.costTypeName, item.costTypeId)}预算 ${yuan(budget)}，已花费 ${yuan(cost)}；全年已过去 ${progressPercent.toFixed(2)}%，预期花费 ${yuan(expected)}，已花费是预期的 ${multiple.toFixed(2)} 倍。`
+            }
+          ]
     insights.push(
       composeInsight(
         'budget_fast',
-        [
-          {
-            text: `${categoryLabel(item.costTypeName, item.costTypeId)}预算 ${yuan(budget)}，已花费 ${yuan(cost)}；全年已过去 ${progressPercent.toFixed(2)}%，预期花费 ${yuan(expected)}，已花费是预期的 ${multiple.toFixed(2)} 倍。`
-          }
-        ],
+        parts,
         {
           costTypeId: String(item.costTypeId ?? ''),
           budget,
@@ -471,22 +511,20 @@ const budgetFastInsights = (report: AnnualReportResult, details: BudgetDetailRes
           progress: progressPercent,
           elapsedDays: clock.dayOfYear,
           daysInYear: clock.daysInYear
-        }
+        },
+        { name, nameEn }
       )
     )
   })
   return insights
 }
 
-/**
- * 预算远高于实际：所选年早于今年，某分类预算大于 0，已花费小于预算的 50%。
- * 没有预算或没有大于 0 的预算时不出现。只陈述事实，不建议调整预算。
- * @param report 年报
- * @param details 所选年预算明细
- * @param clock 本次时区的时钟
- * @returns 每个分类一条，按预算明细原顺序
- */
-const budgetSlackInsights = (report: AnnualReportResult, details: BudgetDetailResult[], clock: ReportClock): AnnualInsight[] => {
+const budgetSlackInsights = (
+  report: AnnualReportResult,
+  details: BudgetDetailResult[],
+  clock: ReportClock,
+  locale: Locale
+): AnnualInsight[] => {
   if (report.year >= clock.year) return []
   const insights: AnnualInsight[] = []
   details.forEach((item) => {
@@ -495,29 +533,33 @@ const budgetSlackInsights = (report: AnnualReportResult, details: BudgetDetailRe
     if (!(budget > 0)) return
     const ratio = roundRatio(cost / budget)
     if (!(ratio < BUDGET_SLACK_RATIO)) return
+    const name = item.costTypeName || '未分类'
+    const nameEn = item.costTypeNameEn ?? null
+    const parts: AnnualInsightSegment[] =
+      locale === 'en-US'
+        ? [
+            {
+              text: `${displayCategoryEn(name, nameEn, item.costTypeId)} used only ${moneyEn(cost)} of its ${report.year} budget of ${moneyEn(budget)} (${(ratio * 100).toFixed(2)}%).`
+            }
+          ]
+        : [
+            {
+              text: `${categoryLabel(item.costTypeName, item.costTypeId)}${report.year} 年预算 ${yuan(budget)}，只花了 ${yuan(cost)}，是预算的 ${(ratio * 100).toFixed(2)}%。`
+            }
+          ]
     insights.push(
       composeInsight(
         'budget_slack',
-        [
-          {
-            text: `${categoryLabel(item.costTypeName, item.costTypeId)}${report.year} 年预算 ${yuan(budget)}，只花了 ${yuan(cost)}，是预算的 ${(ratio * 100).toFixed(2)}%。`
-          }
-        ],
-        { costTypeId: String(item.costTypeId ?? ''), budget, cost, ratio }
+        parts,
+        { costTypeId: String(item.costTypeId ?? ''), budget, cost, ratio },
+        { name, nameEn }
       )
     )
   })
   return insights
 }
 
-/**
- * 单笔过大：计入总消费的记账不少于 10 笔，某一笔金额达到全年总消费的 10%。
- * 类型编号 1015 的投资不计入。最多 3 条，金额大的在前，金额相同日期晚的在前。
- * @param report 年报
- * @param expenseRows 所选年计入总支出的流水
- * @returns 每笔一条，不含备注原文
- */
-const largeExpenseInsights = (report: AnnualReportResult, expenseRows: ExpenseSample[]): AnnualInsight[] => {
+const largeExpenseInsights = (report: AnnualReportResult, expenseRows: ExpenseSample[], locale: Locale): AnnualInsight[] => {
   const consumptionRows = expenseRows.filter((row) => !isInvestCost(row.costTypeId))
   if (consumptionRows.length < LARGE_EXPENSE_MIN_COUNT || !(report.totalConsumption > 0)) return []
   return consumptionRows
@@ -527,24 +569,27 @@ const largeExpenseInsights = (report: AnnualReportResult, expenseRows: ExpenseSa
     .map((row) => {
       const date = dayjs(row.date).format('YYYY-MM-DD')
       const typeName = safeLabel(row.typeName)
+      const typeNameEn = row.typeNameEn ?? null
       const money = fixMoney(row.money)
       const share = fixMoney((row.money / report.totalConsumption) * 100)
+      const parts: AnnualInsightSegment[] =
+        locale === 'en-US'
+          ? [
+              {
+                text: `A single "${safeLabel(typeNameEn || typeName)}" expense of ${moneyEn(money)} on ${date} accounted for ${share.toFixed(2)}% of ${report.year} total consumption.`
+              }
+            ]
+          : [{ text: `${date}「${typeName}」一笔 ${yuan(money)}，占 ${report.year} 年总消费的 ${share.toFixed(2)}%。` }]
       return composeInsight(
         'large_expense',
-        [{ text: `${date}「${typeName}」一笔 ${yuan(money)}，占 ${report.year} 年总消费的 ${share.toFixed(2)}%。` }],
-        { date, typeName, money, share, totalConsumption: report.totalConsumption }
+        parts,
+        { date, typeName, money, share, totalConsumption: report.totalConsumption },
+        { name: typeName, nameEn: typeNameEn }
       )
     })
 }
 
-/**
- * 同比同月：某月总消费与上年同月比较，变化比率绝对值达到 50%，且金额差达到所选年总消费的 3%。
- * 上年同月为 0、上一年没有记账、所选年总消费为 0 时不出现。上升和下降都适用。
- * @param report 年报
- * @param previous 上一年摘要
- * @returns 每月一条，月份升序
- */
-const sameMonthYoyInsights = (report: AnnualReportResult, previous: InsightPrevious): AnnualInsight[] => {
+const sameMonthYoyInsights = (report: AnnualReportResult, previous: InsightPrevious, locale: Locale): AnnualInsight[] => {
   if (!previous.hasRecords || !(report.totalConsumption > 0)) return []
   const insights: AnnualInsight[] = []
   report.months.forEach((item, index) => {
@@ -554,51 +599,50 @@ const sameMonthYoyInsights = (report: AnnualReportResult, previous: InsightPrevi
     const ratio = roundRatio(delta / before)
     if (Math.abs(ratio) < SAME_MONTH_RATIO_THRESHOLD) return
     if (!centsAtLeastPercent(Math.abs(delta), report.totalConsumption, SAME_MONTH_MIN_GAP_PERCENT)) return
+    const parts: AnnualInsightSegment[] =
+      locale === 'en-US'
+        ? [
+            { text: `Consumption in ${monthEn(item.month)} was ${moneyEn(item.totalConsumption)}, ` },
+            changePart(`${delta > 0 ? 'up' : 'down'} ${moneyEn(Math.abs(delta))} (${percentOfRatio(ratio)})`, delta, 'expense'),
+            { text: ` vs ${moneyEn(before)} in the same month last year.` }
+          ]
+        : [
+            { text: `${item.month} 月总消费 ${yuan(item.totalConsumption)}，比上年同月的 ${yuan(before)}` },
+            changePart(`${delta > 0 ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, 'expense'),
+            { text: '。' }
+          ]
     insights.push(
-      composeInsight(
-        'same_month_yoy',
-        [
-          { text: `${item.month} 月总消费 ${yuan(item.totalConsumption)}，比上年同月的 ${yuan(before)}` },
-          changePart(`${delta > 0 ? '增加' : '减少'} ${yuan(Math.abs(delta))}（${percentOfRatio(ratio)}）`, delta, 'expense'),
-          { text: '。' }
-        ],
-        {
-          // 不能叫 month，年度文字的金额核对会跳过这个键
-          monthNumber: item.month,
-          totalConsumption: item.totalConsumption,
-          previousTotalConsumption: before,
-          delta,
-          ratio
-        }
-      )
+      composeInsight('same_month_yoy', parts, {
+        // 不能叫 month，年度文字的金额核对会跳过这个键
+        monthNumber: item.month,
+        totalConsumption: item.totalConsumption,
+        previousTotalConsumption: before,
+        delta,
+        ratio
+      })
     )
   })
   return insights
 }
 
-/**
- * 按固定阈值生成年度洞察。没有达到阈值时返回空数组，不用「正常」凑数。
- * 原有四条在前，新增七条在后；所选年没有任何记账时七条新规则整体不出现。
- * @param input 年报、该年支出流水、预算明细、上一年摘要和时钟
- * @returns 洞察列表，顺序为消费同比、结构漂移、预算偏紧、异常月，其后是收支剪刀差、结余率明显变差、分类金额同比、预算花得比时间快、预算远高于实际、单笔过大、同比同月
- */
 export const buildInsights = (input: InsightInput): AnnualInsight[] => {
   const { report, expenseRows, budgetDetails, previous, clock, currentHasRecords } = input
+  const locale: Locale = input.locale === 'en-US' ? 'en-US' : 'zh-CN'
   const base = [
-    ...consumptionYoyInsight(report),
-    ...shareShiftInsights(report),
-    ...budgetTightInsights(budgetDetails),
-    ...abnormalMonthInsights(report, expenseRows)
+    ...consumptionYoyInsight(report, locale),
+    ...shareShiftInsights(report, locale),
+    ...budgetTightInsights(budgetDetails, locale),
+    ...abnormalMonthInsights(report, expenseRows, locale)
   ]
   if (!currentHasRecords) return base
   return [
     ...base,
-    ...scissorsGapInsights(report),
-    ...surplusRateDropInsights(report, previous),
-    ...categoryYoyInsights(report),
-    ...budgetFastInsights(report, budgetDetails, clock),
-    ...budgetSlackInsights(report, budgetDetails, clock),
-    ...largeExpenseInsights(report, expenseRows),
-    ...sameMonthYoyInsights(report, previous)
+    ...scissorsGapInsights(report, locale),
+    ...surplusRateDropInsights(report, previous, locale),
+    ...categoryYoyInsights(report, locale),
+    ...budgetFastInsights(report, budgetDetails, clock, locale),
+    ...budgetSlackInsights(report, budgetDetails, clock, locale),
+    ...largeExpenseInsights(report, expenseRows, locale),
+    ...sameMonthYoyInsights(report, previous, locale)
   ]
 }

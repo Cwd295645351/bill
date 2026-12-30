@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ChatPreferences } from '@/api/assistant'
 import { Button, Form, Input, Radio } from 'antd'
 import { toast } from '@/utils/toast'
@@ -17,6 +18,7 @@ const DEFAULT: ChatPreferences = {
 }
 
 export function AssistantPrefs({ preferences, saving, onSave, onClear }: Props) {
+  const { t } = useTranslation(['assistant', 'common'])
   const source = preferences || DEFAULT
   const [answerStyle, setAnswerStyle] = useState(source.answerStyle)
   const [amountFocus, setAmountFocus] = useState(source.amountFocus)
@@ -31,7 +33,7 @@ export function AssistantPrefs({ preferences, saving, onSave, onClear }: Props) 
   function save() {
     const text = note.trim()
     if (text.length > 100) {
-      toast.warning('备注不能超过 100 字')
+      toast.warning(t('assistant:prefs.noteTooLong'))
       return
     }
     onSave({ answerStyle, amountFocus, note: text || null })
@@ -39,36 +41,36 @@ export function AssistantPrefs({ preferences, saving, onSave, onClear }: Props) 
 
   return (
     <div className="assistant-prefs">
-      <div className="prefs-title">回答偏好</div>
+      <div className="prefs-title">{t('assistant:prefs.title')}</div>
       <Form layout="vertical" size="small">
-        <Form.Item label="风格">
+        <Form.Item label={t('assistant:prefs.style')}>
           <Radio.Group value={answerStyle} onChange={(e) => setAnswerStyle(e.target.value)} optionType="button" buttonStyle="solid">
-            <Radio.Button value="concise">简洁</Radio.Button>
-            <Radio.Button value="detailed">详细</Radio.Button>
+            <Radio.Button value="concise">{t('assistant:prefs.concise')}</Radio.Button>
+            <Radio.Button value="detailed">{t('assistant:prefs.detailed')}</Radio.Button>
           </Radio.Group>
         </Form.Item>
-        <Form.Item label="金额侧重点">
+        <Form.Item label={t('assistant:prefs.amountFocus')}>
           <Radio.Group value={amountFocus} onChange={(e) => setAmountFocus(e.target.value)} optionType="button" buttonStyle="solid">
-            <Radio.Button value="consumption">总消费</Radio.Button>
-            <Radio.Button value="expense">总支出</Radio.Button>
+            <Radio.Button value="consumption">{t('assistant:prefs.consumption')}</Radio.Button>
+            <Radio.Button value="expense">{t('assistant:prefs.expense')}</Radio.Button>
           </Radio.Group>
         </Form.Item>
-        <Form.Item label="备注（可选，最多 100 字）">
+        <Form.Item label={t('assistant:prefs.noteLabel')}>
           <Input.TextArea
             value={note}
             rows={2}
             maxLength={100}
             showCount
-            placeholder="例如：回答尽量用列表"
+            placeholder={t('assistant:prefs.notePlaceholder')}
             onChange={(e) => setNote(e.target.value.slice(0, 100))}
           />
         </Form.Item>
         <div className="prefs-actions">
           <Button type="primary" size="small" loading={saving} onClick={save}>
-            保存
+            {t('common:actions.save')}
           </Button>
           <Button size="small" disabled={saving} onClick={onClear}>
-            清空偏好
+            {t('assistant:prefs.clear')}
           </Button>
         </div>
       </Form>

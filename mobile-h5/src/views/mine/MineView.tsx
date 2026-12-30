@@ -1,3 +1,5 @@
+import { changeLocale, getCurrentLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Dialog, Input, NavBar, Popup, Tabs, Toast } from 'antd-mobile'
@@ -13,10 +15,13 @@ const NICK_REG = /^[\u4E00-\u9FA5A-Za-z0-9_]{1,20}$/
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
 export default function MineView() {
+  const { t, i18n } = useTranslation('mine')
+  const isEn = i18n.language === 'en-US'
+  const toggleLang = () => changeLocale(getCurrentLocale() === 'en-US' ? 'zh-CN' : 'en-US')
   const navigate = useNavigate()
   const session = useSessionStore()
   const clearBillContext = useBillContextStore((s) => s.clearBillContext)
-  const nickName = session.userInfo?.nickName || '未命名'
+  const nickName = session.userInfo?.nickName || t('common:unnamed')
   const avatarUrl = session.userInfo?.avatarUrl || ''
   const incomes = moneyText(session.userInfo?.incomes)
   const expenses = moneyText(session.userInfo?.expenses)
@@ -66,11 +71,11 @@ export default function MineView() {
     input.value = ''
     if (!file) return
     if (file.size > 10 * 1024 * 1024) {
-      Toast.show({ content: '单张照片不能超过 10MB' })
+      Toast.show({ content: t('errors.avatarSize') })
       return
     }
     if (file.type && !AVATAR_TYPES.includes(file.type)) {
-      Toast.show({ content: '头像仅支持 jpeg/png/gif/webp' })
+      Toast.show({ content: t('errors.avatarType') })
       return
     }
     if (sheetAvatarPreview && sheetAvatarPreview.startsWith('blob:')) {
@@ -89,19 +94,19 @@ export default function MineView() {
     if (res.retCode === 0 && res.data?.publicKey) {
       return res.data.publicKey
     }
-    Toast.show({ content: '无法获取登录配置' })
+    Toast.show({ content: t('errors.configFailed') })
     return ''
   }
 
   async function saveProfileInfo() {
     const nick = editNick.trim()
     if (!NICK_REG.test(nick)) {
-      Toast.show({ content: '昵称格式不正确' })
+      Toast.show({ content: t('errors.nickNameFormat') })
       return
     }
     const nickChanged = nick !== (session.userInfo?.nickName || '')
     if (!pendingAvatarFile && !nickChanged) {
-      Toast.show({ content: '没有需要保存的变更' })
+      Toast.show({ content: t('errors.noChanges') })
       return
     }
 
@@ -110,7 +115,7 @@ export default function MineView() {
       if (pendingAvatarFile) {
         const body = await uploadAvatar(pendingAvatarFile)
         if (body?.retCode !== 0 || !body.data) {
-          Toast.show({ content: body?.message || '头像上传失败' })
+          Toast.show({ content: body?.message || t('errors.avatarUploadFailed') })
           return
         }
         const data = body.data as { nickName?: string; avatarUrl?: string; incomes?: number; expenses?: number }
@@ -127,7 +132,7 @@ export default function MineView() {
       if (nickChanged) {
         const res = await updateProfile(nick)
         if (res.retCode !== 0) {
-          Toast.show({ content: res.message || '昵称更新失败' })
+          Toast.show({ content: res.message || t('errors.nickNameUpdateFailed') })
           return
         }
         const data = (res.data || {}) as { nickName?: string; avatarUrl?: string; incomes?: number; expenses?: number }
@@ -139,9 +144,9 @@ export default function MineView() {
         })
       }
 
-      Toast.show({ content: '个人资料已更新' })
+      Toast.show({ content: t('profileUpdated') })
     } catch {
-      Toast.show({ content: '保存失败' })
+      Toast.show({ content: t('errors.saveFailed') })
     } finally {
       setSavingInfo(false)
     }
@@ -152,15 +157,15 @@ export default function MineView() {
     const newPwd = newPassword.trim()
     const confirmPwd = confirmPassword.trim()
     if (!oldPwd || !newPwd) {
-      Toast.show({ content: '请填写旧密码和新密码' })
+      Toast.show({ content: t('errors.passwordRequired') })
       return
     }
     if (newPwd !== confirmPwd) {
-      Toast.show({ content: '两次新密码不一致' })
+      Toast.show({ content: t('errors.passwordMismatch') })
       return
     }
     if (newPwd.length < 8 || !/[a-z]/.test(newPwd) || !/[A-Z]/.test(newPwd) || !/\d/.test(newPwd)) {
-      Toast.show({ content: '新密码至少8位且含大小写与数字' })
+      Toast.show({ content: t('errors.passwordStrength') })
       return
     }
 
@@ -170,11 +175,11 @@ export default function MineView() {
       if (!key) return
       const resPwd = await changePassword(await encryptPassword(oldPwd, key), await encryptPassword(newPwd, key))
       if (resPwd.retCode !== 0) {
-        Toast.show({ content: resPwd.message || '修改密码失败' })
+        Toast.show({ content: resPwd.message || t('errors.passwordUpdateFailed') })
         return
       }
       setProfileVisible(false)
-      Toast.show({ content: '密码已更新，请重新登录' })
+      Toast.show({ content: t('passwordUpdated') })
       try {
         await logout()
       } catch {
@@ -190,14 +195,13 @@ export default function MineView() {
   }
 
   async function onLogout() {
-    try {
-      await Dialog.confirm({
-        title: '退出登录',
-        content: '退出后需要重新登录才能查看账本',
-      })
-    } catch {
-      return
-    }
+    const ok = await Dialog.confirm({
+      title: t('logoutTitle'),
+      content: t('logoutContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
+    })
+    if (!ok) return
     try {
       await logout()
     } catch {
@@ -206,26 +210,26 @@ export default function MineView() {
     session.clearSession()
     clearBillContext()
     queryClient.clear()
-    Toast.show({ content: '已退出' })
+    Toast.show({ content: t('loggedOut') })
     navigate('/login', { replace: true })
   }
 
   return (
     <div className="page mine-page">
-      <NavBar back={null}>我的</NavBar>
+      <NavBar back={null}>{t('title')}</NavBar>
       <section className="mine-hero">
         <button type="button" className="mine-avatar" onClick={onPickAvatar}>
           {avatarUrl ? <img src={avatarUrl} alt="" /> : mineTabIcon()}
         </button>
         <div className="mine-name">{nickName}</div>
-        <div className="mine-sub">账号登录 · 与电脑端同一账号</div>
+        <div className="mine-sub">{t('subAccount')}</div>
         <div className="mine-split">
           <div>
-            <div className="k">总收入</div>
+            <div className="k">{t('totalIncome')}</div>
             <div className="v in">{incomes}</div>
           </div>
           <div>
-            <div className="k">总支出</div>
+            <div className="k">{t('totalExpense')}</div>
             <div className="v out">{expenses}</div>
           </div>
         </div>
@@ -233,21 +237,25 @@ export default function MineView() {
 
       <div className="mine-actions">
         <button type="button" className="mine-row" onClick={openProfile}>
-          <span className="mine-row__title">修改个人信息</span>
+          <span className="mine-row__title">{t('editProfile')}</span>
           <span className="mine-row__arrow" aria-hidden>
             ›
           </span>
         </button>
         <button type="button" className="mine-row" onClick={() => navigate('/join')}>
-          <span className="mine-row__title">通过邀请码加入</span>
+          <span className="mine-row__title">{t('joinByInvite')}</span>
           <span className="mine-row__arrow" aria-hidden>
             ›
           </span>
         </button>
+        <button type="button" className="mine-row" onClick={toggleLang}>
+          <span className="mine-row__title">{t('language')}</span>
+          <span className="mine-row__value">{isEn ? 'English' : '简体中文'}</span>
+        </button>
       </div>
       <div className="mine-actions">
         <button type="button" className="mine-row danger" onClick={() => void onLogout()}>
-          <span className="mine-row__title">退出登录</span>
+          <span className="mine-row__title">{t('logout')}</span>
           <span className="mine-row__arrow" aria-hidden>
             ›
           </span>
@@ -270,43 +278,43 @@ export default function MineView() {
       >
         <div className="mine-sheet">
           <Tabs activeKey={profileTab} onChange={setProfileTab}>
-            <Tabs.Tab title="个人资料" key="info">
+            <Tabs.Tab title={t('tabInfo')} key="info">
               <div className="mine-sheet-avatar" onClick={onPickAvatar}>
                 {sheetAvatarPreview ? <img src={sheetAvatarPreview} alt="" /> : mineTabIcon()}
               </div>
-              <div className="mine-sheet-avatar-tip">未上传时显示默认头像；点击可更换，点下方保存资料</div>
+              <div className="mine-sheet-avatar-tip">{t('avatarTip')}</div>
               <div className="mine-field">
-                <span>昵称</span>
-                <Input value={editNick} maxLength={20} placeholder="1～20 位中文、英文、数字或下划线" onChange={setEditNick} />
+                <span>{t('nickName')}</span>
+                <Input value={editNick} maxLength={20} placeholder={t('nickNamePlaceholder')} onChange={setEditNick} />
               </div>
               <div className="mine-sheet-actions">
                 <Button size="small" onClick={() => setProfileVisible(false)}>
-                  取消
+                  {t('common:cancel')}
                 </Button>
                 <Button size="small" color="primary" loading={savingInfo} onClick={() => void saveProfileInfo()}>
-                  保存资料
+                  {t('saveProfile')}
                 </Button>
               </div>
             </Tabs.Tab>
-            <Tabs.Tab title="修改密码" key="password">
+            <Tabs.Tab title={t('tabPassword')} key="password">
               <div className="mine-field">
-                <span>旧密码</span>
-                <Input type="password" value={oldPassword} placeholder="请输入当前密码" onChange={setOldPassword} />
+                <span>{t('oldPassword')}</span>
+                <Input type="password" value={oldPassword} placeholder={t('oldPasswordPlaceholder')} onChange={setOldPassword} />
               </div>
               <div className="mine-field">
-                <span>新密码</span>
-                <Input type="password" value={newPassword} placeholder="至少8位，含大小写与数字" onChange={setNewPassword} />
+                <span>{t('newPassword')}</span>
+                <Input type="password" value={newPassword} placeholder={t('newPasswordPlaceholder')} onChange={setNewPassword} />
               </div>
               <div className="mine-field">
-                <span>确认密码</span>
-                <Input type="password" value={confirmPassword} placeholder="再次输入新密码" onChange={setConfirmPassword} />
+                <span>{t('confirmPassword')}</span>
+                <Input type="password" value={confirmPassword} placeholder={t('confirmPasswordPlaceholder')} onChange={setConfirmPassword} />
               </div>
               <div className="mine-sheet-actions">
                 <Button size="small" onClick={() => setProfileVisible(false)}>
-                  取消
+                  {t('common:cancel')}
                 </Button>
                 <Button size="small" color="primary" loading={savingPwd} onClick={() => void savePassword()}>
-                  保存密码
+                  {t('savePassword')}
                 </Button>
               </div>
             </Tabs.Tab>
@@ -381,6 +389,7 @@ export default function MineView() {
         }
         .mine-row:last-child { border-bottom: 0; }
         .mine-row__title { flex: 1; font-size: 15px; }
+        .mine-row__value { color: #1f6f5b; font-size: 13px; font-weight: 500; }
         .mine-row__arrow { color: #c8cdc6; font-size: 22px; line-height: 1; font-weight: 300; }
         .mine-row.danger .mine-row__title { color: #c2413a; }
         .mine-hidden-file { display: none; }

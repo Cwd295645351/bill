@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Dialog, Empty, NavBar, SpinLoading, Toast } from 'antd-mobile'
@@ -10,6 +11,7 @@ import { hideSaveLoading, showSaveLoading, uploadPendingPhotos } from '@/utils/u
 import { useDeleteTransactionMutation, useEditTransactionMutation } from '@/queries/transactions'
 
 export default function RecordEditView() {
+  const { t } = useTranslation('record')
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const userId = useSessionStore((s) => s.userInfo?.userId)
@@ -40,7 +42,7 @@ export default function RecordEditView() {
     try {
       const raw = sessionStorage.getItem('editingRecord')
       if (!raw) {
-        Toast.show({ content: '记录不存在' })
+        Toast.show({ content: t('entry.recordNotFound') })
         navigate(-1)
         return
       }
@@ -49,7 +51,7 @@ export default function RecordEditView() {
       const billId = String(searchParams.get('billId') || parsed.billId || currentBillId || '')
       const res = await getBillDetail(billId)
       if (res.retCode !== 0 || !res.data) {
-        Toast.show({ content: res.message || '加载账本失败' })
+        Toast.show({ content: res.message || t('common:errors.loadBills') })
         return
       }
       setBill(res.data)
@@ -63,7 +65,7 @@ export default function RecordEditView() {
         const members = res.data.users || []
         return !members.some((item: { id: string }) => String(item.id) === String(parsed.userId || ''))
       })()
-      if (!editable) Toast.show({ content: '只能编辑自己记的账单' })
+      if (!editable) Toast.show({ content: t('detail.onlyEditOwn') })
     } finally {
       setLoading(false)
     }
@@ -87,18 +89,18 @@ export default function RecordEditView() {
       if (serverIds == null) return
 
       const existingIds = (formRef.current?.images || []).map((img) => img.id)
-      showSaveLoading('保存中')
+      showSaveLoading()
       const res = await editMutation.mutateAsync({
         ...payload,
         imageIds: existingIds.concat(serverIds),
       })
       if (res.retCode !== 0) {
-        Toast.show({ content: res.message || '保存失败' })
+        Toast.show({ content: res.message || t('entry.saveFailed') })
         return
       }
       setLastPref(pref)
       hideSaveLoading()
-      Toast.show({ content: '已保存' })
+      Toast.show({ content: t('entry.saved') })
       sessionStorage.removeItem('editingRecord')
       navigate(-1)
     } finally {
@@ -108,35 +110,34 @@ export default function RecordEditView() {
   }
 
   async function onDelete(id: string) {
-    try {
-      await Dialog.confirm({
-        title: '确定删除吗？',
-        content: '删除后无法恢复',
-      })
-    } catch {
-      return
-    }
+    const ok = await Dialog.confirm({
+      title: t('detail.deleteTitle'),
+      content: t('detail.deleteContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
+    })
+    if (!ok) return
     const res = await deleteMutation.mutateAsync(id)
     if (res.retCode !== 0) {
-      Toast.show({ content: res.message || '删除失败' })
+      Toast.show({ content: res.message || t('detail.deleteFailed') })
       return
     }
-    Toast.show({ content: '已删除' })
+    Toast.show({ content: t('detail.deleted') })
     sessionStorage.removeItem('editingRecord')
     navigate(-1)
   }
 
   return (
     <div className="record-edit">
-      <NavBar onBack={() => navigate(-1)}>编辑记账</NavBar>
+      <NavBar onBack={() => navigate(-1)}>{t('entry.editTitle')}</NavBar>
       {loading ? (
         <div className="record-edit__center">
           <SpinLoading color="primary" />
         </div>
       ) : !canEdit ? (
-        <Empty description="只能编辑自己记的账单" />
+        <Empty description={t('detail.onlyEditOwn')} />
       ) : !bill || !initial ? (
-        <Empty description="记录不存在" />
+        <Empty description={t('entry.recordNotFound')} />
       ) : (
         <RecordForm
           ref={formRef}

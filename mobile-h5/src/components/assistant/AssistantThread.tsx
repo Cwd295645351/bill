@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { Button, TextArea, Toast } from 'antd-mobile'
 import type { UIMessage } from 'ai'
@@ -23,12 +24,7 @@ type Props = {
   onRetry: () => void
 }
 
-const SAMPLE_QUESTIONS = [
-  '这个月花了多少',
-  '本月餐饮支出明细',
-  '今年预算还剩多少',
-  '这个月谁该转给谁',
-]
+
 
 const MAX_CHARS = 2000
 const COUNTER_THRESHOLD = 1800
@@ -51,7 +47,9 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
   const messages = chat.messages || []
   const last = messages[messages.length - 1]
   const lastText = last ? textOf(last) : ''
-  const statusLabel = busy ? '正在查询…' : ''
+  const { t } = useTranslation('assistant')
+  const SAMPLE_QUESTIONS = t('prompts', { returnObjects: true }) as string[]
+  const statusLabel = busy ? t('querying') : ''
   const charCount = [...draft].length
   const showCounter = charCount >= COUNTER_THRESHOLD
 
@@ -72,11 +70,11 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
     const text = raw.trim()
     if (!text || submitting || loading || accessError) return
     if (busy) {
-      Toast.show({ content: '本轮回答还在进行，请稍候' })
+      Toast.show({ content: t('busyWait') })
       return
     }
     if ([...text].length > MAX_CHARS) {
-      Toast.show({ content: '问题不能超过 2000 字' })
+      Toast.show({ content: t('questionTooLong') })
       return
     }
     stickToBottomRef.current = true
@@ -96,21 +94,21 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
       <div ref={scrollRef} className="assistant-scroll" onScroll={handleScroll}>
         {accessError ? (
           <div className="assistant-welcome">
-            <p className="assistant-welcome-title">账本助手</p>
+            <p className="assistant-welcome-title">{t('title')}</p>
             <div className="assistant-error-line">
               <span className="assistant-error-msg">{accessError}</span>
             </div>
           </div>
         ) : !messages.length ? (
           <div className="assistant-welcome">
-            <p className="assistant-welcome-title">{loading ? '正在载入…' : '账本助手'}</p>
+            <p className="assistant-welcome-title">{loading ? t('loadingTitle') : t('title')}</p>
             <p className="assistant-welcome-text">
               {loading
-                ? '正在载入这段对话'
-                : '想查本账本的花销、预算或年度数据，直接问我。助手只读，不会改账。'}
+                ? t('loadingDesc')
+                : t('welcomeDesc')}
             </p>
             {quota ? (
-              <p className="assistant-welcome-quota">今日还剩 {quota.remaining} / {quota.limit} 次</p>
+              <p className="assistant-welcome-quota">{t('quotaText', { remaining: quota.remaining, limit: quota.limit })}</p>
             ) : null}
             {!loading ? (
               <div className="assistant-samples">
@@ -153,9 +151,9 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
 
         {chat.error ? (
           <div className="assistant-error-line">
-            <span className="assistant-error-msg">{chat.error.message || '请求失败'}</span>
+            <span className="assistant-error-msg">{chat.error.message || t('requestFailed')}</span>
             <button type="button" className="assistant-retry-btn" onClick={onRetry}>
-              重试
+              {t('common:retry')}
             </button>
           </div>
         ) : null}
@@ -167,7 +165,7 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
             value={draft}
             rows={1}
             autoSize={{ minRows: 1, maxRows: 4 }}
-            placeholder="例如：这个月花了多少？预算还剩多少？"
+            placeholder={t('inputPlaceholder')}
             disabled={busy || submitting || loading || Boolean(accessError)}
             onChange={(val) => setDraft(val)}
           />
@@ -179,7 +177,7 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
         </div>
         {busy ? (
           <Button className="assistant-action-btn assistant-stop-btn" size="small" onClick={onStop}>
-            停止
+            {t('stop')}
           </Button>
         ) : (
           <Button
@@ -189,7 +187,7 @@ export function AssistantThread({ chat, loading, quota, accessError, onSend, onS
             disabled={!draft.trim() || submitting || loading || Boolean(accessError)}
             onClick={() => void triggerSend(draft, true)}
           >
-            发送
+            {t('send')}
           </Button>
         )}
       </div>

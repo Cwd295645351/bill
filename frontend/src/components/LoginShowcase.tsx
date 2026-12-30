@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 const SLIDES = [
   `${import.meta.env.BASE_URL}images/img1.jpg`,
@@ -9,6 +10,7 @@ const SLIDES = [
 
 /** 登录页左侧轮播，对照现网 el-carousel（5 秒、悬停箭头、无指示点） */
 export function LoginShowcase() {
+  const { t } = useTranslation('auth')
   const [index, setIndex] = useState(0)
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export function LoginShowcase() {
         type="button"
         className="absolute top-1/2 left-3 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/92 text-lg text-muted-foreground group-hover:flex hover:bg-white"
         onClick={() => setIndex((prev) => (prev + SLIDES.length - 1) % SLIDES.length)}
-        aria-label="上一张"
+        aria-label={t('login.prevSlide')}
       >
         ‹
       </button>
@@ -39,7 +41,7 @@ export function LoginShowcase() {
         type="button"
         className="absolute top-1/2 right-3 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/92 text-lg text-muted-foreground group-hover:flex hover:bg-white"
         onClick={() => setIndex((prev) => (prev + 1) % SLIDES.length)}
-        aria-label="下一张"
+        aria-label={t('login.nextSlide')}
       >
         ›
       </button>

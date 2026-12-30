@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as api from '@/api/bill'
+import i18n from '@/i18n'
 import { queryClient } from './client'
 
 export function useBillList() {
@@ -7,7 +8,7 @@ export function useBillList() {
     queryKey: ['bills'],
     queryFn: async () => {
       const res = await api.getBillList()
-      if (res.retCode !== 0) throw new Error(res.message || '加载账本失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:queries.loadBillsFailed'))
       return res.data
     },
   })
@@ -19,7 +20,7 @@ export function useBillDetail(id: string) {
     enabled: Boolean(id),
     queryFn: async () => {
       const res = await api.getBillDetail(id)
-      if (res.retCode !== 0) throw new Error(res.message || '加载账本失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:queries.loadBillsFailed'))
       return res.data
     },
   })

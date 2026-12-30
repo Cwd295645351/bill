@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { fetchCaptcha } from '@/api/common'
 
@@ -9,6 +10,7 @@ type Props = {
 
 /** 拼图滑块，对照现网 SliderCaptcha.vue */
 const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCaptcha({ onUpdate }, ref) {
+  const { t } = useTranslation('auth')
   const [captchaId, setCaptchaId] = useState('')
   const [backgroundImage, setBackgroundImage] = useState('')
   const [puzzleImage, setPuzzleImage] = useState('')
@@ -57,7 +59,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
     emitState(false, '', 0)
     const res = await fetchCaptcha()
     if (res.retCode !== 0 || !res.data) {
-      setError(res.message || '获取滑块失败')
+      setError(res.message || t('captcha.loadFailed'))
       return
     }
     const d = res.data
@@ -82,7 +84,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
     setDragging(false)
     if (slideXRef.current < 8) {
       setReady(false)
-      setError('请拖动滑块')
+      setError(t('captcha.dragRequired'))
       emitState(false, captchaIdRef.current, slideXRef.current)
       return
     }
@@ -129,14 +131,14 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
               style={{ transform: `translateX(${slideX}px)`, top: y, width: puzzleSize, height: puzzleSize }}
             />
           ) : null}
-          <button type="button" className="sc__refresh" onClick={() => void reload()} title="刷新">
+          <button type="button" className="sc__refresh" onClick={() => void reload()} title={t('captcha.refresh')}>
             ↻
           </button>
         </div>
         <div
           className="sc__track"
           role="slider"
-          aria-label="滑块轨道"
+          aria-label={t('captcha.trackAria')}
           aria-valuemin={0}
           aria-valuemax={Math.max(0, width - puzzleSize)}
           aria-valuenow={slideX}
@@ -149,7 +151,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
           <div className={`sc__knob${ready ? ' ok' : ''}${error && !ready ? ' fail' : ''}`} style={{ transform: `translateX(${slideX}px)` }}>
             {ready ? '✓' : '→'}
           </div>
-          {!dragging && slideX < 4 ? <span className="sc__hint">向右拖动滑块完成拼图</span> : null}
+          {!dragging && slideX < 4 ? <span className="sc__hint">{t('captcha.hint')}</span> : null}
         </div>
       </div>
       {error ? <p className="sc__error">{error}</p> : null}

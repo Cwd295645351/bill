@@ -1,34 +1,33 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
-import { moduleTitle, topLegend } from '@/components/charts/chart-theme'
+import { CHART_COLORS, moduleTitle, topLegend } from '@/components/charts/chart-theme'
 
-const COLORS = ['#1f6f5b', '#c4893a', '#3a6ea8']
-
-type MonthRow = { month: number; totalConsumption: number; investCost: number; totalIncome: number }
+export type MonthPoint = { month: number; totalConsumption: number; investCost: number; totalIncome: number }
 
 /** 十二个月消费 / 投资 / 收入分组柱 */
-export function MonthChart({ year, months }: { year: number; months: MonthRow[] }) {
+export function MonthChart({ year, months: rows }: { year: number; months: MonthPoint[] }) {
+  const { t } = useTranslation('annual')
   const ref = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     if (!ref.current) return
     const chart = echarts.init(ref.current)
-    if (!months?.length) {
-      chart.clear()
-      return () => chart.dispose()
-    }
-    const rows = months
+    const consumptionLabel = t('totalConsumption')
+    const investLabel = t('totalInvest')
+    const incomeLabel = t('totalIncome')
     chart.setOption({
-      title: moduleTitle(`${year} 年各月收支`),
-      color: COLORS,
-      tooltip: { trigger: 'axis' },
-      legend: topLegend({ data: ['总消费', '总投资', '总收入'] }),
-      grid: { top: 56, left: '1%', right: '1%', bottom: '0%', containLabel: true },
-      xAxis: { type: 'category', data: rows.map((item) => `${item.month} 月`), axisLabel: { color: '#6b7280' } },
+      color: CHART_COLORS,
+      title: moduleTitle(t('monthChartTitle', { year })),
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      grid: { top: 48, left: '1%', right: '1%', bottom: 8, containLabel: true },
+      legend: topLegend({ data: [consumptionLabel, investLabel, incomeLabel] }),
+      xAxis: { type: 'category', data: rows.map((item) => t('monthAxis', { month: item.month })), axisLabel: { color: '#6b7280' } },
       yAxis: { type: 'value', axisLabel: { color: '#6b7280' } },
       series: [
-        { name: '总消费', type: 'bar', data: rows.map((item) => item.totalConsumption) },
-        { name: '总投资', type: 'bar', data: rows.map((item) => item.investCost) },
-        { name: '总收入', type: 'bar', data: rows.map((item) => item.totalIncome) },
+        { name: consumptionLabel, type: 'bar', data: rows.map((item) => item.totalConsumption) },
+        { name: investLabel, type: 'bar', data: rows.map((item) => item.investCost) },
+        { name: incomeLabel, type: 'bar', data: rows.map((item) => item.totalIncome) },
       ],
     }, true)
     const onResize = () => chart.resize()
@@ -37,6 +36,7 @@ export function MonthChart({ year, months }: { year: number; months: MonthRow[] 
       window.removeEventListener('resize', onResize)
       chart.dispose()
     }
-  }, [year, months])
+  }, [year, rows, t])
+
   return <div ref={ref} className="month-chart" />
 }

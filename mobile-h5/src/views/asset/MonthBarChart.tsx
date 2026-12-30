@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useEffect, useRef } from 'react'
 import * as echarts from 'echarts/core'
 import { BarChart } from 'echarts/charts'
@@ -36,8 +37,8 @@ export default function MonthBarChart({
           formatter: (params: unknown) => {
             const row = (Array.isArray(params) ? params[0] : params) as { name?: string; value?: number | null }
             const value = row?.value
-            const text = value == null ? '没有盘点' : moneyText(Number(value), hidden)
-            return `${row?.name}月<br/>${text}`
+            const text = value == null ? i18n.t('asset:month.noCheckin') : moneyText(Number(value), hidden)
+            return `${i18n.t('asset:month.monthTooltip', { month: row?.name })}<br/>${text}`
           },
         },
         xAxis: {

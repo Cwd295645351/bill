@@ -1,3 +1,4 @@
+import i18n, { getCurrentLocale } from '@/i18n'
 /**
  * 会话级 Chat 实例：每个会话独立一份 Chat + transport，
  * 实现多会话并发、流式写回目标隔离、离开助手页或切账本后台续跑。
@@ -23,8 +24,9 @@ import { registerAssistantResetHandler, setStreamingBills } from './streaming-in
 
 export { hasBillStreaming, resetAssistantRuntime, subscribeAssistantRegistry } from './streaming-indicator'
 
-const STOPPED_MARK = '> 已停止生成'
-const STOPPED_SUFFIX = `\n\n${STOPPED_MARK}`
+const isTodayGroup = (g: SessionGroup) => (g.groupKey ? g.groupKey === 'today' : g.label === '今天')
+const getStoppedMark = () => i18n.t('assistant:stoppedMark')
+const STOPPED_SUFFIX = `\n\n${getStoppedMark()}`
 const DEFAULT_PREFS: ChatPreferences = {
   answerStyle: 'concise',
   amountFocus: 'consumption',
@@ -155,7 +157,7 @@ function withStoppedMark(msgs: UIMessage[]): UIMessage[] {
   if (!msgs.length) return msgs
   const last = msgs[msgs.length - 1]
   if (last.role !== 'assistant') return msgs
-  if (textOfMessage(last).includes(STOPPED_MARK)) return msgs
+  if (textOfMessage(last).includes(getStoppedMark())) return msgs
   let lastTextIdx = -1
   const parts = Array.isArray(last.parts) ? last.parts : []
   parts.forEach((p, i) => {
@@ -190,6 +192,7 @@ function createLiveEntry(sid: string, targetBillId: string, seed: UIMessage[]): 
         billId: targetBillId,
         sessionId: sid,
         timezone: resolveTimeZone(),
+        locale: getCurrentLocale(),
       }),
     }),
     onFinish: () => {
@@ -313,16 +316,16 @@ function mergeLiveSessions(setGroups: Dispatch<SetStateAction<SessionGroup[]>>) 
     const additions: { id: string; title: string; updatedAt: number }[] = []
     for (const [sid, entry] of chatRegistry) {
       if (known.has(sid)) continue
-      const title = optimisticTitles.get(sid) || entry.title || '正在回答…'
+      const title = optimisticTitles.get(sid) || entry.title || i18n.t('assistant:answering')
       optimisticTitles.set(sid, title)
       additions.push({ id: sid, title, updatedAt: Date.now() })
     }
     if (!additions.length) return prev
-    const today = prev.find((g) => g.label === '今天')
+    const today = prev.find(isTodayGroup)
     if (today) {
-      return prev.map((g) => (g.label === '今天' ? { ...g, sessions: [...additions, ...g.sessions] } : g))
+      return prev.map((g) => (isTodayGroup(g) ? { ...g, sessions: [...additions, ...g.sessions] } : g))
     }
-    return [{ label: '今天', sessions: additions }, ...prev]
+    return [{ label: i18n.t('assistant:groups.today'), groupKey: 'today', sessions: additions }, ...prev]
   })
 }
 
@@ -355,7 +358,7 @@ export function useAssistantChat(billId: string) {
         mergeLiveSessions(setGroups)
       } else {
         setGroups([])
-        setAccessError(String(res.message || '无法打开账本助手'))
+        setAccessError(String(res.message || i18n.t('assistant:cannotOpen')))
       }
     } finally {
       setHistoryLoading(false)
@@ -367,11 +370,11 @@ export function useAssistantChat(billId: string) {
     setGroups((prev) => {
       if (prev.flatMap((g) => g.sessions).some((s) => s.id === id)) return prev
       const entry = { id, title, updatedAt: Date.now() }
-      const today = prev.find((g) => g.label === '今天')
+      const today = prev.find(isTodayGroup)
       if (today) {
-        return prev.map((g) => (g.label === '今天' ? { ...g, sessions: [entry, ...g.sessions] } : g))
+        return prev.map((g) => (isTodayGroup(g) ? { ...g, sessions: [entry, ...g.sessions] } : g))
       }
-      return [{ label: '今天', sessions: [entry] }, ...prev]
+      return [{ label: i18n.t('assistant:groups.today'), groupKey: 'today', sessions: [entry] }, ...prev]
     })
   }
 
@@ -412,7 +415,7 @@ export function useAssistantChat(billId: string) {
           setGroups(loadedGroups)
           setAccessError('')
         } else {
-          setAccessError(String(res.message || '无法打开账本助手'))
+          setAccessError(String(res.message || i18n.t('assistant:cannotOpen')))
           return
         }
       } finally {
@@ -467,7 +470,7 @@ export function useAssistantChat(billId: string) {
     const res = await createChatSession({ billId })
     const id = res.data?.sessionId || ''
     if (res.retCode !== 0 || !id) {
-      Toast.show({ content: res.message || '无法创建会话' })
+      Toast.show({ content: res.message || i18n.t('assistant:createSessionFailed') })
       return ''
     }
     setSessionId(id)
@@ -484,14 +487,14 @@ export function useAssistantChat(billId: string) {
       return false
     }
     if ([...trimmed].length > 2000) {
-      Toast.show({ content: '问题不能超过 2000 字' })
+      Toast.show({ content: i18n.t('assistant:questionTooLong') })
       return false
     }
     // 同会话串行：只拦当前正在看的这一路，其它会话互不影响
     const viewingId = sessionRef.current
     const viewingEntry = viewingId ? chatRegistry.get(viewingId) : undefined
     if (viewingEntry && isStreamingStatus(viewingEntry.chat.status)) {
-      Toast.show({ content: '本轮回答还在进行，请稍候' })
+      Toast.show({ content: i18n.t('assistant:busyWait') })
       return false
     }
     const sid = await ensureSession()
@@ -584,7 +587,7 @@ export function useAssistantChat(billId: string) {
     await abortChatStream({ sessionId: id, billId }).catch(() => undefined)
     const res = await deleteChatSession(id, { billId })
     if (res.retCode !== 0) {
-      Toast.show({ content: res.message || '删除失败' })
+      Toast.show({ content: res.message || i18n.t('assistant:deleteFailed') })
       return
     }
     if (entry) {
@@ -614,23 +617,23 @@ export function useAssistantChat(billId: string) {
   async function savePrefs(next: ChatPreferences) {
     const res = await putChatPreferences({ billId, ...next })
     if (res.retCode !== 0) {
-      Toast.show({ content: res.message || '保存偏好失败' })
+      Toast.show({ content: res.message || i18n.t('assistant:savePrefsFailed') })
       return false
     }
     const saved = res.data?.preferences
     setPrefs(saved || next)
-    Toast.show({ content: '偏好已保存' })
+    Toast.show({ content: i18n.t('assistant:prefsSaved') })
     return true
   }
 
   async function clearPrefs() {
     const res = await deleteChatPreferences({ billId })
     if (res.retCode !== 0) {
-      Toast.show({ content: res.message || '清空偏好失败' })
+      Toast.show({ content: res.message || i18n.t('assistant:clearPrefsFailed') })
       return
     }
     setPrefs(DEFAULT_PREFS)
-    Toast.show({ content: '已清空偏好' })
+    Toast.show({ content: i18n.t('assistant:prefsCleared') })
   }
 
   const activeEntry = sessionId ? chatRegistry.get(sessionId) : undefined
@@ -645,8 +648,8 @@ export function useAssistantChat(billId: string) {
     ? optimisticTitles.get(sessionId) ||
       groups.flatMap((g) => g.sessions).find((s) => s.id === sessionId)?.title ||
       chatRegistry.get(sessionId)?.title ||
-      '新对话'
-    : '新对话'
+      i18n.t('assistant:newChat')
+    : i18n.t('assistant:newChat')
   const streamingIds = [...chatRegistry.entries()]
     .filter(([, entry]) => !entry.finished && isStreamingStatus(entry.chat.status))
     .map(([sid]) => sid)
@@ -661,7 +664,7 @@ export function useAssistantChat(billId: string) {
     sessionTitle,
     groups,
     prefs,
-    STOPPED_MARK,
+    STOPPED_MARK: getStoppedMark(),
     historyLoading,
     viewLoading,
     accessError,

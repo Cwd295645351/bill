@@ -12,6 +12,7 @@ import { billOverviewRules, billOverviewRuleYears, billUsers, db, transactions }
 import dayjs from 'dayjs'
 import { buildSettlement } from './settlement'
 import { readBillRole } from '../access'
+import { loadCatalogNameEnMap, resolveCatalogNameEn } from '../catalog'
 import { loadOrderedMembers, PUBLIC_BELONG_NAME, splitBelongIds, toBelongResponse } from '../transaction'
 
 
@@ -23,6 +24,7 @@ import { isInvestCost } from './invest'
 interface RankItem {
   type?: string | number | null
   name?: string | null
+  nameEn?: string | null
   money: number
   belongUserId?: string | null
   belongUserName?: string | null
@@ -67,7 +69,7 @@ export const getBlance = async (
 ): Promise<[string, null] | [null, BalanceRangeResult]> => {
   const member = await readBillRole(userId, data.billId)
   if (member.kind !== 'member') return ['不是该账本成员', null]
-  const [res, members] = await Promise.all([
+  const [res, members, nameEnMap] = await Promise.all([
     db
       .select({
         type: transactions.type,
@@ -86,7 +88,8 @@ export const getBlance = async (
         lte(transactions.date, data.endDate),
         eq(transactions.isDel, false)
       )),
-    loadOrderedMembers(data.billId)
+    loadOrderedMembers(data.billId),
+    loadCatalogNameEnMap(data.billId)
   ])
   let totalCost = 0,
     totalIncomes = 0,
@@ -177,6 +180,7 @@ export const getBlance = async (
   Object.keys(costTypeRank).forEach((key) => {
     costTypeRank[key].forEach((item) => {
       item.money = fixMoney(item.money)
+      item.nameEn = resolveCatalogNameEn(nameEnMap.cost, item.type != null ? String(item.type) : null, item.name)
     })
   })
 
@@ -189,6 +193,7 @@ export const getBlance = async (
       slices: [...group.slices.values()].map((slice) => ({
         costTypeId: slice.costTypeId,
         name: slice.name,
+        nameEn: resolveCatalogNameEn(nameEnMap.cost, slice.costTypeId, slice.name),
         money: fixMoney(slice.money)
       }))
     }))
@@ -369,6 +374,8 @@ export const getCosts = async (
     })
   }
 
-  const result = batchDeal(groups, memberList)
+  const nameEnMap = await loadCatalogNameEnMap(data.billId)
+  const result = batchDeal(groups, memberList, nameEnMap.cost)
   return [null, result]
 }
+

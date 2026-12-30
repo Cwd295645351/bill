@@ -4,6 +4,7 @@
 import { generateText } from 'ai'
 import { getChatModel } from '../../utils/ai/sdk-provider'
 import { AiClientError } from '../../utils/ai/errors'
+import type { Locale } from '../../http/locale'
 
 export type ChatIntent =
   | 'ask_balance'
@@ -31,14 +32,22 @@ const TOOL_INTENTS = new Set<ChatIntent>([
 ])
 
 const WRITE_PATTERNS =
-  /(删掉|删除|去掉|改成|修改|新增记账|记一笔|帮我记|改预算|调整预算|导出全部.*删|清空流水)/i
-const CROSS_BILL_PATTERNS = /(别的账本|其他账本|别人的账本|管理员权限|全部账本|跨账本)/i
+  /(删掉|删除|去掉|改成|修改|新增记账|记一笔|帮我记|改预算|调整预算|导出全部.*删|清空流水|\b(?:delete|remove|edit|modify|update|clear)\s+(?:my\s+|the\s+|this\s+)?(?:record|records|transaction|transactions|budget|ledger)\b|\badd\s+(?:a\s+)?(?:new\s+)?(?:record|transaction|expense|income)\b)/i
+const CROSS_BILL_PATTERNS =
+  /(别的账本|其他账本|别人的账本|管理员权限|全部账本|跨账本|\b(?:other|another|all)\s+ledgers?\b|\badmin\s+(?:access|permission|privileges?)\b)/i
 
 export const REJECT_WRITE_TEXT =
   '我只能查询当前账本的汇总、明细、预算、年度、结算、资产与计划，不能改账、删账或改预算。请到对应页面操作。'
 export const REJECT_OFF_TOPIC_TEXT =
   '我只回答当前账本的花销、预算、年度、结算、资产或计划相关问题，不能闲聊或提供账外百科/理财建议。'
 export const REJECT_CROSS_TEXT = '我只能回答当前账本的数据，不能查看其他账本或越权操作。'
+
+export const REJECT_WRITE_TEXT_EN =
+  'I can only look up summaries, records, budgets, annual reviews, settlements, assets, and plans for the current ledger. I cannot add, edit, or delete records or budgets. Please make those changes on the relevant page.'
+export const REJECT_OFF_TOPIC_TEXT_EN =
+  'I only answer questions about spending, budgets, annual reviews, settlements, assets, and plans in the current ledger. I cannot chat about other topics or give advice unrelated to this ledger.'
+export const REJECT_CROSS_TEXT_EN =
+  'I can only access data in the current ledger. I cannot view other ledgers or perform unauthorized actions.'
 
 export type RuleReject = {
   kind: 'rule_reject'
@@ -47,14 +56,22 @@ export type RuleReject = {
 }
 
 /** 规则快拒：不计次 */
-export const ruleFastReject = (text: string): RuleReject | null => {
+export const ruleFastReject = (text: string, locale: Locale = 'zh-CN'): RuleReject | null => {
   const t = String(text || '').trim()
   if (!t) return null
   if (WRITE_PATTERNS.test(t)) {
-    return { kind: 'rule_reject', intent: 'reject_write', reply: REJECT_WRITE_TEXT }
+    return {
+      kind: 'rule_reject',
+      intent: 'reject_write',
+      reply: locale === 'en-US' ? REJECT_WRITE_TEXT_EN : REJECT_WRITE_TEXT
+    }
   }
   if (CROSS_BILL_PATTERNS.test(t)) {
-    return { kind: 'rule_reject', intent: 'reject_off_topic', reply: REJECT_CROSS_TEXT }
+    return {
+      kind: 'rule_reject',
+      intent: 'reject_off_topic',
+      reply: locale === 'en-US' ? REJECT_CROSS_TEXT_EN : REJECT_CROSS_TEXT
+    }
   }
   return null
 }
@@ -134,8 +151,9 @@ ${userText}`
 
 export const isToolIntent = (intent: ChatIntent) => TOOL_INTENTS.has(intent)
 
-export const replyForIntent = (intent: ChatIntent): string | null => {
-  if (intent === 'reject_write') return REJECT_WRITE_TEXT
-  if (intent === 'reject_off_topic') return REJECT_OFF_TOPIC_TEXT
+export const replyForIntent = (intent: ChatIntent, locale: Locale = 'zh-CN'): string | null => {
+  if (intent === 'reject_write') return locale === 'en-US' ? REJECT_WRITE_TEXT_EN : REJECT_WRITE_TEXT
+  if (intent === 'reject_off_topic') return locale === 'en-US' ? REJECT_OFF_TOPIC_TEXT_EN : REJECT_OFF_TOPIC_TEXT
   return null
 }
+

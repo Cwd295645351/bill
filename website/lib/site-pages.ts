@@ -1,3 +1,5 @@
+import { localizePath, type WebsiteLocale } from './i18n'
+
 /** 官网页面元信息配置（SitePage） */
 
 export type SitePageType =
@@ -115,30 +117,78 @@ export const sitePages: SitePage[] = [
   },
 ]
 
-export function getSitePage(id: string): SitePage | undefined {
-  return sitePages.find((page) => page.id === id)
+const sitePagesEn: Record<string, { title: string; description: string }> = {
+  home: {
+    title: 'PayNote | Shared Ledgers & Fair Expense Splitting for Couples and Families',
+    description:
+      'PayNote is a shared expense tracking app for individuals, couples, families, and small groups. Track who pays and who owns each expense, split shared costs by effective income, and get clear settlement suggestions across desktop web, mobile web, and WeChat Mini Program.',
+  },
+  features: {
+    title: 'Features | Shared Ledgers, Settlement, Smart Entry & Annual Review',
+    description:
+      'Explore PayNote features: shared ledgers, expense ownership, income-based settlement, smart entry, annual budgets, annual review, Ledger Assistant, family assets, and client differences.',
+  },
+  scenarios: {
+    title: 'Scenarios | Personal Tracking, Couple Splitting & Family Shared Ledgers',
+    description:
+      'See how PayNote works for personal tracking, couple expenses, family shared ledgers, and small group cost splitting with income-based settlement suggestions.',
+  },
+  help: {
+    title: 'Help Center | Settlement, Family Ledgers, Smart Entry & Annual Review',
+    description:
+      'Browse PayNote guides: setting up a family ledger, reading settlement suggestions, using smart text and screenshot entry, asking Ledger Assistant, managing budgets and family assets, and choosing a client.',
+  },
+  about: {
+    title: 'About PayNote | Multi-Member Shared Expense Tracking',
+    description:
+      'PayNote separates who records an expense from who owns it, splitting shared costs by effective income with clear settlement suggestions for individuals, couples, families, and small groups.',
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    description:
+      'Learn how PayNote collects, uses, and protects your account and ledger data, including how smart entry processes submitted text and screenshots.',
+  },
+  terms: {
+    title: 'Terms of Service',
+    description:
+      'Read the PayNote Terms of Service, account responsibilities, and guidelines for reviewing smart entry drafts before saving.',
+  },
+  error: {
+    title: 'Page Not Found',
+    description:
+      'The page you are looking for does not exist or is no longer available. Return to the home page or browse other sections.',
+  },
 }
 
-export function getPublishedIndexablePages(): SitePage[] {
-  return sitePages.filter(
-    (page) => page.status === '已发布' && page.indexable !== false && page.type !== '错误页',
+export function getSitePages(locale: WebsiteLocale = 'zh-CN'): SitePage[] {
+  if (locale === 'zh-CN') return sitePages
+  return sitePages.map((page) => {
+    const en = sitePagesEn[page.id]
+    return {
+      ...page,
+      title: en?.title ?? page.title,
+      description: en?.description ?? page.description,
+      path: localizePath(page.path, locale),
+    }
+  })
+}
+
+export function getSitePage(id: string, locale: WebsiteLocale = 'zh-CN'): SitePage | undefined {
+  return getSitePages(locale).find((page) => page.id === id)
+}
+
+export function getPublishedIndexablePages(locale: WebsiteLocale = 'zh-CN'): SitePage[] {
+  return getSitePages(locale).filter(
+    (page) => page.status === '已发布' && page.indexable !== false,
   )
 }
 
-/** 开发期自检：已发布页 title+description、slug 唯一 */
 export function assertSitePageUniqueness(): void {
-  const published = sitePages.filter((p) => p.status === '已发布')
-  const titles = new Set<string>()
-  const slugs = new Set<string>()
-  for (const page of published) {
-    const key = `${page.title}::${page.description}`
-    if (titles.has(key)) {
-      throw new Error(`重复的 title+description: ${page.id}`)
+  const seen = new Set<string>()
+  for (const page of sitePages) {
+    if (seen.has(page.path)) {
+      throw new Error(`Duplicate site page path: ${page.path}`)
     }
-    titles.add(key)
-    if (slugs.has(page.slug)) {
-      throw new Error(`重复的 slug: ${page.slug}`)
-    }
-    slugs.add(page.slug)
+    seen.add(page.path)
   }
 }

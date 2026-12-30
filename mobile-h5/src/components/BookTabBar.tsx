@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { TabBar } from 'antd-mobile'
+import { useTranslation } from 'react-i18next'
 import {
   assetTabIcon,
   billsTabIcon,
@@ -11,15 +12,16 @@ import {
 
 type TabKey = 'detail' | 'overview' | 'budget' | 'plan' | 'asset'
 
-const TABS: { key: TabKey; title: string; icon: () => ReactNode }[] = [
-  { key: 'detail', title: '记账', icon: billsTabIcon },
-  { key: 'overview', title: '概览', icon: overviewTabIcon },
-  { key: 'budget', title: '预算', icon: budgetTabIcon },
-  { key: 'plan', title: '计划', icon: planTabIcon },
-  { key: 'asset', title: '资产', icon: assetTabIcon },
+const TABS: { key: TabKey; titleKey: string; icon: () => ReactNode }[] = [
+  { key: 'detail', titleKey: 'bookTabs.detail', icon: billsTabIcon },
+  { key: 'overview', titleKey: 'bookTabs.overview', icon: overviewTabIcon },
+  { key: 'budget', titleKey: 'bookTabs.budget', icon: budgetTabIcon },
+  { key: 'plan', titleKey: 'bookTabs.plan', icon: planTabIcon },
+  { key: 'asset', titleKey: 'bookTabs.asset', icon: assetTabIcon },
 ]
 
 export default function BookTabBar({ billId, active }: { billId: string; active: TabKey }) {
+  const { t } = useTranslation('common')
   const navigate = useNavigate()
 
   function onChange(key: string) {
@@ -35,7 +37,7 @@ export default function BookTabBar({ billId, active }: { billId: string; active:
     <>
       <TabBar activeKey={active} onChange={onChange} safeArea>
         {TABS.map((item) => (
-          <TabBar.Item key={item.key} icon={item.icon} title={item.title} />
+          <TabBar.Item key={item.key} icon={item.icon} title={t(item.titleKey)} />
         ))}
       </TabBar>
       <style>{`

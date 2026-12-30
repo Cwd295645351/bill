@@ -25,13 +25,15 @@ export const createGetAnnualReportTool = (ctx: ToolBillContext) =>
       }
       const [err, res] = await getAnnualReport(
         { billId: ctx.billId, year, timezone: ctx.timeZone || DEFAULT_TZ },
-        ctx.userId
+        ctx.userId,
+        ctx.locale || 'zh-CN'
       )
       if (err || !res) return { ok: false, error: err || '查询失败', year }
+      const isEn = ctx.locale === 'en-US'
       const categoriesAll = res.categories || []
       const membersAll = res.members || []
       const categories = categoriesAll.slice(0, TOP).map((c) => ({
-        name: c.name,
+        name: isEn ? (c.nameEn || c.name) : c.name,
         money: c.money,
         share: c.share,
         invest: c.invest
@@ -64,3 +66,4 @@ export const createGetAnnualReportTool = (ctx: ToolBillContext) =>
       }
     }
   })
+

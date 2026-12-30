@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { assetApi, type AssetPayload } from '@/api/asset'
 
@@ -16,7 +17,7 @@ export function useAssetMembersQuery(billId: string) {
     enabled: !!billId,
     queryFn: async () => {
       const res = await assetApi.members(billId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载成员失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadMembers'))
       return res.data || []
     },
   })
@@ -28,7 +29,7 @@ export function useAssetStatsQuery(billId: string, memberId?: string) {
     enabled: !!billId,
     queryFn: async () => {
       const res = await assetApi.listStats(billId, memberId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载资产失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadAssets'))
       return res.data
     },
   })
@@ -40,7 +41,7 @@ export function useAssetOverviewQuery(billId: string, memberId?: string, asOf?: 
     enabled: !!billId,
     queryFn: async () => {
       const res = await assetApi.overview(billId, memberId, asOf)
-      if (res.retCode !== 0) throw new Error(res.message || '加载总览失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadAssetOverview'))
       return res.data
     },
   })
@@ -52,7 +53,7 @@ export function useAssetRecordsQuery(assetId: string, page: number) {
     enabled: !!assetId,
     queryFn: async () => {
       const res = await assetApi.records(assetId, page)
-      if (res.retCode !== 0) throw new Error(res.message || '加载盘点失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadCheckins'))
       return res.data
     },
   })
@@ -64,7 +65,7 @@ export function useExchangeRateQuery(billId: string) {
     enabled: !!billId,
     queryFn: async () => {
       const res = await assetApi.exchangeRate(billId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载汇率失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadRates'))
       return res.data
     },
   })
@@ -76,7 +77,7 @@ export function useFourMoneyQuery(billId: string, memberId?: string) {
     enabled: !!billId,
     queryFn: async () => {
       const res = await assetApi.fourMoney(billId, memberId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载四笔钱失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadFour'))
       return res.data
     },
   })
@@ -88,7 +89,7 @@ export function useMonthlyReportQuery(billId: string, year: number, memberId?: s
     enabled: !!billId,
     queryFn: async () => {
       const res = await assetApi.monthlyReport(billId, year, memberId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载月历失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadMonth'))
       return res.data
     },
   })
@@ -107,7 +108,7 @@ export function useAssetTrendQuery(params: {
     enabled: !!params.billId && !!params.startMonth && !!params.endMonth,
     queryFn: async () => {
       const res = await assetApi.trend(params)
-      if (res.retCode !== 0) throw new Error(res.message || '加载趋势失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadTrend'))
       return res.data
     },
   })
@@ -119,7 +120,7 @@ export function useLedgerQuery(billId: string, year: number, memberId?: string) 
     enabled: !!billId && !!year,
     queryFn: async () => {
       const res = await assetApi.ledger(billId, year, memberId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载对账失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadLedger'))
       return res.data
     },
   })
@@ -137,7 +138,7 @@ export function useRetirePlanQuery(params: {
     enabled: !!params.billId,
     queryFn: async () => {
       const res = await assetApi.retirePlan(params)
-      if (res.retCode !== 0) throw new Error(res.message || '加载养老计划失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadRetire'))
       return res.data
     },
   })

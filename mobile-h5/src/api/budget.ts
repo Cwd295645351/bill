@@ -4,6 +4,7 @@ export interface BudgetDetail {
   id: string
   costTypeId: string
   costTypeName: string
+  costTypeNameEn?: string | null
   budget: number
   cost: number
 }

@@ -1,3 +1,4 @@
+import i18n, { getCurrentLocale } from '@/i18n'
 import { forceLogin, refreshAccessToken, type ResModel } from '@/api/http'
 import { useSessionStore } from '@/stores/session'
 
@@ -9,6 +10,7 @@ function buildHeaders(initHeaders?: HeadersInit): Headers {
   } else {
     headers.delete('Authorization')
   }
+  headers.set('Accept-Language', getCurrentLocale())
   return headers
 }
 
@@ -50,7 +52,7 @@ export const chatFetch: typeof fetch = async (input, init) => {
   if (is401) {
     const refreshed = await refreshAccessToken()
     if (!refreshed) {
-      const msg = jsonBody?.message || '登录已失效，请重新登录'
+      const msg = jsonBody?.message || i18n.t('common:sessionExpired')
       forceLogin(msg)
       throw new Error(msg)
     }
@@ -62,7 +64,7 @@ export const chatFetch: typeof fetch = async (input, init) => {
     }
 
     if (response.status === 401 || jsonBody?.retCode === 401) {
-      const msg = jsonBody?.message || '登录已失效，请重新登录'
+      const msg = jsonBody?.message || i18n.t('common:sessionExpired')
       forceLogin(msg)
       throw new Error(msg)
     }
@@ -70,7 +72,7 @@ export const chatFetch: typeof fetch = async (input, init) => {
 
   if (jsonBody) {
     if (jsonBody.retCode !== 0 || !response.ok) {
-      throw new Error(jsonBody.message || '请求失败')
+      throw new Error(jsonBody.message || i18n.t('assistant:requestFailed'))
     }
     return new Response(JSON.stringify(jsonBody), {
       status: response.status,
@@ -80,7 +82,7 @@ export const chatFetch: typeof fetch = async (input, init) => {
   }
 
   if (!response.ok) {
-    let message = '请求失败'
+    let message = i18n.t('assistant:requestFailed')
     try {
       const text = (await response.text()).trim()
       if (text) message = text

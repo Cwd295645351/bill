@@ -1,5 +1,6 @@
 import { formatDayLabel, weekLabel } from './date'
 import { resolveCategoryIcon } from './category-icon'
+import i18n, { displayCatalogText } from '@/i18n'
 
 export interface RecordImage {
   id: string
@@ -19,8 +20,13 @@ export interface RecordItem {
   belongUserName: string
   costTypeId: string
   costTypeName: string
+  costTypeNameEn?: string | null
   incomesTypeId: string
   incomesTypeName: string
+  incomesTypeNameEn?: string | null
+  payMethodId?: string
+  payMethodName?: string
+  payMethodNameEn?: string | null
   reimbursement: number
   userId?: string
   category?: string
@@ -86,7 +92,6 @@ export function groupRecords(
   const memberIds = new Set(users.map((item) => String(item.id)))
   const isCreator = !!creatorId && String(creatorId) === String(userId || '')
   list.forEach((raw) => {
-    // 浅拷贝，避免直接改写列表源对象
     const item: RecordItem = { ...raw, images: raw.images }
     const key = formatDayLabel(item.date)
     if (!map[key]) {
@@ -102,10 +107,10 @@ export function groupRecords(
       order.push(key)
     }
     const row = map[key]
-    item.category = item.type === 1 ? item.costTypeName || '未分类' : item.incomesTypeName || '未分类'
-    const catIcon = resolveCategoryIcon(
-      item.type === 1 ? item.costTypeName || '' : item.incomesTypeName || '',
-    )
+    const rawCatName = item.type === 1 ? item.costTypeName || '' : item.incomesTypeName || ''
+    const rawCatNameEn = item.type === 1 ? item.costTypeNameEn : item.incomesTypeNameEn
+    item.category = displayCatalogText(rawCatName, rawCatNameEn) || i18n.t('record:uncategorized')
+    const catIcon = resolveCategoryIcon(rawCatName)
     item.categoryIconClass = catIcon.iconClass
     item.categoryShort = catIcon.short
     item.moneyText = moneyText(item.money)

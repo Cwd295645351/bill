@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createBill,
@@ -21,7 +22,7 @@ export function useBillsQuery() {
     queryKey: billKeys.list(),
     queryFn: async () => {
       const res = await getBillList()
-      if (res.retCode !== 0) throw new Error(res.message || '加载账本失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadBills'))
       return res.data || []
     },
   })
@@ -33,7 +34,7 @@ export function useBillDetailQuery(id: string, enabled = true) {
     enabled: !!id && enabled,
     queryFn: async () => {
       const res = await getBillDetail(id)
-      if (res.retCode !== 0 || !res.data) throw new Error(res.message || '无权查看或账本不存在')
+      if (res.retCode !== 0 || !res.data) throw new Error(res.message || i18n.t('common:errors.billForbidden'))
       return res.data
     },
   })

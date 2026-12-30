@@ -14,6 +14,8 @@ import {
 } from '../../database/index'
 import { listMembers } from '../bill'
 import { lockBill, readBillRole } from '../access'
+import { resolveCatalogNameEn, type CatalogNameEntry } from './name-en'
+export { resolveCatalogNameEn, type CatalogNameEntry }
 import type {
   CreateCostTypeInput,
   CreatedCostType,
@@ -107,6 +109,48 @@ const overviewRuleColumns = {
 }
 
 /** 读取本账本未删除的支出、收入、支付方式。供记账和账本详情使用 */
+export interface CatalogNameEnMaps {
+  cost: Map<string, CatalogNameEntry>
+  income: Map<string, CatalogNameEntry>
+  payMethod: Map<string, CatalogNameEntry>
+}
+
+/** 批量读取账本分类名称映射（含已软删除行），供流水、预算、概览与年度报告附加英文默认名 */
+export async function loadCatalogNameEnMap(
+  billId: string | null | undefined,
+  tx?: DbTransaction | null
+): Promise<CatalogNameEnMaps> {
+  const client = clientOf(tx)
+  const id = billId || ''
+  const [costs, incomes, pays] = await Promise.all([
+    client
+      .select({ id: billCostTypes.id, name: billCostTypes.name, nameEn: billCostTypes.nameEn })
+      .from(billCostTypes)
+      .where(eq(billCostTypes.billId, id)),
+    client
+      .select({ id: billIncomeTypes.id, name: billIncomeTypes.name, nameEn: billIncomeTypes.nameEn })
+      .from(billIncomeTypes)
+      .where(eq(billIncomeTypes.billId, id)),
+    client
+      .select({ id: billPayMethods.id, name: billPayMethods.name, nameEn: billPayMethods.nameEn })
+      .from(billPayMethods)
+      .where(eq(billPayMethods.billId, id))
+  ])
+  const toMap = (rows: { id: string; name: string; nameEn: string | null }[]) => {
+    const map = new Map<string, CatalogNameEntry>()
+    for (const row of rows) {
+      map.set(String(row.id), { name: String(row.name || ''), nameEn: row.nameEn ?? null })
+    }
+    return map
+  }
+  return {
+    cost: toMap(costs),
+    income: toMap(incomes),
+    payMethod: toMap(pays)
+  }
+}
+
+/** 读取本账本未删除的支出、收入、支付方式。供记账和账本详情使用 */
 export async function loadTypeLists(billId: string | null | undefined, tx?: DbTransaction | null): Promise<TypeListsResult> {
   const client = clientOf(tx)
   const id = billId || ''
@@ -115,6 +159,7 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
       .select({
         id: billCostTypes.id,
         name: billCostTypes.name,
+        nameEn: billCostTypes.nameEn,
         isDel: billCostTypes.isDel,
         hidden: billCostTypes.hidden
       })
@@ -124,6 +169,7 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
       .select({
         id: billIncomeTypes.id,
         name: billIncomeTypes.name,
+        nameEn: billIncomeTypes.nameEn,
         isDel: billIncomeTypes.isDel,
         hidden: billIncomeTypes.hidden
       })
@@ -133,6 +179,7 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
       .select({
         id: billPayMethods.id,
         name: billPayMethods.name,
+        nameEn: billPayMethods.nameEn,
         isDel: billPayMethods.isDel
       })
       .from(billPayMethods)
@@ -142,18 +189,21 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
     costTypes: costTypes.map((plain) => ({
       id: plain.id,
       name: plain.name,
+      nameEn: plain.nameEn ?? null,
       isDel: plain.isDel,
       hidden: plain.hidden
     })),
     incomesTypes: incomesTypes.map((plain) => ({
       id: plain.id,
       name: plain.name,
+      nameEn: plain.nameEn ?? null,
       isDel: plain.isDel,
       hidden: plain.hidden
     })),
     payMethods: payMethods.map((plain) => ({
       id: plain.id,
       name: plain.name,
+      nameEn: plain.nameEn ?? null,
       isDel: plain.isDel
     }))
   }
@@ -207,8 +257,8 @@ const createCostType = async ({ billId, name, userId }: CreateCostTypeInput): Pr
     if (denied) return [denied, null]
     // 生成短 ID，避免与系统默认的数字 ID 冲突
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-    await db.insert(billCostTypes).values({ id, billId, name, isDel: false })
-    return [null, { id, name }]
+    await db.insert(billCostTypes).values({ id, billId, name, nameEn: null, isDel: false })
+    return [null, { id, name, nameEn: null }]
   } catch (err: unknown) {
     console.error(err)
     return [failureMessage(err, '新增支出类型失败'), null]
@@ -232,7 +282,7 @@ const editCostType = async ({ id, billId, name, userId }: EditCostTypeInput) => 
       if (String(current.name || '') !== name) {
         await tx
           .update(billCostTypes)
-          .set({ name })
+          .set({ name, nameEn: null })
           .where(and(eq(billCostTypes.id, id), eq(billCostTypes.billId, billId), eq(billCostTypes.isDel, false)))
       }
       // 类型名称变更后，流水和预算明细上的名称一并改掉
@@ -285,8 +335,8 @@ const createIncomeType = async ({ billId, name, userId }: CreateIncomeTypeInput)
     const denied = await creatorDenial(billId, userId, '只有账本创建者才能管理类型')
     if (denied) return [denied, null]
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-    await db.insert(billIncomeTypes).values({ id, billId, name, isDel: false })
-    return [null, { id, name }]
+    await db.insert(billIncomeTypes).values({ id, billId, name, nameEn: null, isDel: false })
+    return [null, { id, name, nameEn: null }]
   } catch (err: unknown) {
     console.error(err)
     return [failureMessage(err, '新增收入类型失败'), null]
@@ -310,7 +360,7 @@ const editIncomeType = async ({ id, billId, name, userId }: EditIncomeTypeInput)
       if (String(current.name || '') !== name) {
         await tx
           .update(billIncomeTypes)
-          .set({ name })
+          .set({ name, nameEn: null })
           .where(and(eq(billIncomeTypes.id, id), eq(billIncomeTypes.billId, billId), eq(billIncomeTypes.isDel, false)))
       }
       // 收入类型名称同步到未删除流水
@@ -745,3 +795,5 @@ export {
   saveOverviewRuleYearly,
   deleteOverviewRuleYearly
 }
+
+

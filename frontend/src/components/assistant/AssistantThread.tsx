@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Input } from 'antd'
 import { ASSISTANT_CUSTOM_ID, ASSISTANT_RENDER_OPTIONS, MarkdownRender } from './assistant-markdown'
 import { AssistantCitations, citationsFromMessage } from './assistant-citations'
@@ -20,12 +21,6 @@ type Props = {
   onRetry: () => void
 }
 
-const SAMPLE_QUESTIONS = [
-  '这个月花了多少',
-  '本月餐饮支出明细',
-  '今年预算还剩多少',
-  '这个月谁该转给谁',
-]
 
 function textOf(m: any) {
   const parts = Array.isArray(m.parts) ? m.parts : []
@@ -33,12 +28,13 @@ function textOf(m: any) {
 }
 
 export function AssistantThread({ chat, loading, quota, onSend, onStop, onRetry }: Props) {
-  const [draft, setDraft] = useState('')
+  const { t } = useTranslation('assistant')
+    const [draft, setDraft] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = chat.status === 'submitted' || chat.status === 'streaming'
   const messages = chat.messages || []
   const last = messages[messages.length - 1]
-  const statusLabel = busy ? '正在查询…' : chat.status === 'error' ? '出错了，可重试' : ''
+  const statusLabel = busy ? t('thread.statusBusy') : chat.status === 'error' ? t('thread.statusError') : ''
 
   useEffect(() => {
     const el = scrollRef.current
@@ -57,14 +53,14 @@ export function AssistantThread({ chat, loading, quota, onSend, onStop, onRetry 
       <div ref={scrollRef} className="thread-scroll">
         {!messages.length ? (
           <div className="welcome">
-            <p className="welcome-title">{loading ? '正在载入…' : '账本助手'}</p>
-            <p className="welcome-text">{loading ? '正在载入这段对话' : '想查本账本的花销、预算或年度数据，直接问我。'}</p>
+            <p className="welcome-title">{loading ? t('thread.loadingTitle') : t('title')}</p>
+            <p className="welcome-text">{loading ? t('thread.loadingText') : t('thread.welcomeText')}</p>
             {quota ? (
-              <p className="welcome-quota">今日还剩 {quota.remaining} / {quota.limit} 次</p>
+              <p className="welcome-quota">{t('quotaRemaining', { remaining: quota.remaining, limit: quota.limit })}</p>
             ) : null}
             {!loading ? (
               <div className="assistant-samples">
-                {SAMPLE_QUESTIONS.map((q) => (
+                {(t('thread.starters', { returnObjects: true }) as string[]).map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -100,9 +96,9 @@ export function AssistantThread({ chat, loading, quota, onSend, onStop, onRetry 
         {statusLabel ? <div className="status-line">{statusLabel}</div> : null}
         {chat.error ? (
           <div className="error-line">
-            <span>{chat.error.message || '请求失败'}</span>
+            <span>{chat.error.message || t('thread.requestFailed')}</span>
             <button type="button" className="retry-btn" onClick={onRetry}>
-              重试
+              {t('thread.retry')}
             </button>
           </div>
         ) : null}
@@ -119,7 +115,7 @@ export function AssistantThread({ chat, loading, quota, onSend, onStop, onRetry 
             value={draft}
             rows={2}
             maxLength={2000}
-            placeholder="例如：这个月花了多少？预算还剩多少？"
+            placeholder={t('thread.inputPlaceholder')}
             disabled={busy}
             onChange={(e) => setDraft(e.target.value.slice(0, 2000))}
             onKeyDown={(e) => {
@@ -134,11 +130,11 @@ export function AssistantThread({ chat, loading, quota, onSend, onStop, onRetry 
         {busy ? (
           <Button className="composer-action stop-btn" htmlType="button" onClick={onStop}>
             <span className="stop-icon" aria-hidden />
-            停止
+            {t('thread.stop')}
           </Button>
         ) : (
           <Button className="composer-action" type="primary" disabled={!draft.trim()} htmlType="submit">
-            发送
+            {t('thread.send')}
           </Button>
         )}
       </form>

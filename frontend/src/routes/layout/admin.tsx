@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import {
   AppstoreOutlined,
   BarChartOutlined,
@@ -14,7 +15,8 @@ import { ActionLogsPanel } from '@/components/admin/ActionLogsPanel'
 import { AiAuditsPanel } from '@/components/admin/AiAuditsPanel'
 import { BillsPanel } from '@/components/admin/BillsPanel'
 import { CatalogDefaultsPanel } from '@/components/admin/CatalogDefaultsPanel'
-import { ADMIN_NAV, type AdminJump, type AdminTab } from '@/components/admin/labels'
+import { useTranslation } from 'react-i18next'
+import { getAdminNav, type AdminJump, type AdminTab } from '@/components/admin/labels'
 import { OverviewPanel } from '@/components/admin/OverviewPanel'
 import { SecurityEventsPanel } from '@/components/admin/SecurityEventsPanel'
 import { UsersPanel } from '@/components/admin/UsersPanel'
@@ -25,7 +27,7 @@ import '@/styles/admin.css'
 export const Route = createFileRoute('/layout/admin')({
   beforeLoad: () => {
     if (getUserInfo()?.isAdmin !== true) {
-      toast.warning('非管理员没有权限')
+      toast.warning(i18n.t('admin:noPermission'))
       throw redirect({ to: '/layout/bill' })
     }
   },
@@ -43,6 +45,8 @@ const NAV_ICON: Record<AdminTab, typeof BarChartOutlined> = {
 }
 
 function AdminPage() {
+  const { t } = useTranslation('admin')
+  const ADMIN_NAV = getAdminNav()
   const [tab, setTab] = useState<AdminTab>('overview')
   const [jump, setJump] = useState<AdminJump | null>(null)
   const current = ADMIN_NAV.find((item) => item.value === tab) || ADMIN_NAV[0]
@@ -56,10 +60,10 @@ function AdminPage() {
     <div className="admin-page">
       <aside className="admin-sidebar">
         <div className="admin-brand">
-          <div className="admin-brand-mark">运</div>
+          <div className="admin-brand-mark">{t('brandMark')}</div>
           <div>
-            <div className="admin-brand-title">运营后台</div>
-            <div className="admin-brand-subtitle">Operations</div>
+            <div className="admin-brand-title">{t('brandTitle')}</div>
+            <div className="admin-brand-subtitle">{t('brandSubtitle')}</div>
           </div>
         </div>
         <nav className="admin-nav">
@@ -80,7 +84,7 @@ function AdminPage() {
         </nav>
         <div className="admin-sidebar-tip">
           <LockOutlined />
-          <span>仅指定管理员可访问</span>
+          <span>{t('sidebarTip')}</span>
         </div>
       </aside>
       <main className="admin-main">

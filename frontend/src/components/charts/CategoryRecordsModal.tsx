@@ -1,5 +1,8 @@
 import { Modal, Table } from 'antd'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocale } from '@/i18n'
+import { displayBelongName } from '@/i18n/preset-catalog'
 import { getCategoryRecords } from '@/api/overview'
 import { formatDate } from '@/utils/date'
 import { toast } from '@/utils/toast'
@@ -24,11 +27,13 @@ type Props = {
 
 /** 概览饼图 / 堆叠柱下钻的分类明细 */
 export function CategoryRecordsModal({ billId, payload, onClose }: Props) {
+  const { t } = useTranslation('overview')
+  const locale = useLocale()
   const [rows, setRows] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
 
   const title = payload
-    ? `${payload.belongName ? `${payload.categoryName} · ${payload.belongName}` : payload.categoryName} - 消费明细 (共 ${payload.money} 元)`
+    ? t('charts.categoryModalTitle', { title: payload.belongName ? `${payload.categoryName} · ${payload.belongName}` : payload.categoryName, money: payload.money })
     : ''
 
   useEffect(() => {
@@ -59,7 +64,7 @@ export function CategoryRecordsModal({ billId, payload, onClose }: Props) {
       if (cancelled) return
       setLoading(false)
       if (res.retCode !== 0) {
-        toast.error(res.message || '查询明细失败')
+        toast.error(res.message || t('charts.categoryQueryFailed'))
         onClose()
         return
       }
@@ -82,17 +87,17 @@ export function CategoryRecordsModal({ billId, payload, onClose }: Props) {
         pagination={false}
         scroll={{ y: 500 }}
         columns={[
-          { title: '日期', dataIndex: 'date', width: 120, sorter: (a, b) => String(a.date).localeCompare(String(b.date)) },
-          { title: '记账人', dataIndex: 'payerName', width: 100 },
-          { title: '归属人', dataIndex: 'belongName', width: 140 },
+          { title: t('charts.colDate'), dataIndex: 'date', width: 120, sorter: (a, b) => String(a.date).localeCompare(String(b.date)) },
+          { title: t('charts.colPayer'), dataIndex: 'payerName', width: 100 },
+          { title: t('charts.colBelong'), dataIndex: 'belongName', width: 140, render: (v: string) => displayBelongName(v, locale) },
           {
-            title: '金额',
+            title: t('charts.colMoney'),
             dataIndex: 'money',
             width: 140,
             sorter: (a, b) => Number(a.money) - Number(b.money),
             render: (v: number) => <span className="color-red">{Number(v || 0).toFixed(2)}</span>,
           },
-          { title: '备注', dataIndex: 'remark' },
+          { title: t('charts.colRemark'), dataIndex: 'remark' },
         ]}
       />
     </Modal>

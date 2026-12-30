@@ -1,3 +1,5 @@
+import type { WebsiteLocale } from './i18n'
+
 /** 首页常见问题：页面展示与 FAQ 结构化数据共用 */
 
 export interface HomeFaqItem {
@@ -43,3 +45,46 @@ export const homeFaqItems: HomeFaqItem[] = [
     a: '进入电脑端登录页。已有账号可以直接登录，也可以在同一页注册。手机浏览器请打开 /mobile/，微信里使用小程序。',
   },
 ]
+
+export const homeFaqItemsEn: HomeFaqItem[] = [
+  {
+    q: 'What is PayNote?',
+    a: 'PayNote is a shared expense tracker for individuals, couples, families, and small groups. Members share a ledger, track who owns each expense, split shared costs by effective income, and get clear settlement suggestions.',
+  },
+  {
+    q: 'Do I need to log in to browse the website?',
+    a: 'No. All product guides and Help Center articles are publicly accessible. You only need to log in or sign up when you want to create a ledger and record transactions.',
+  },
+  {
+    q: 'Can I use PayNote on desktop, mobile web, and WeChat Mini Program?',
+    a: 'Yes, all three clients share the same account rules. Desktop web offers the full feature set, including category and settlement rules, 5-year trends, ownership breakdown, Annual Review, Excel export, batch parsing, and bill screenshots. Both desktop and mobile web support Ledger Assistant (not yet available in the WeChat Mini Program). Mobile web and the Mini Program cover everyday recording, Overview, current-year Budgets, Plans, Family Assets, and one-sentence or screenshot pre-fill.',
+  },
+  {
+    q: 'Does smart text or screenshot parsing save records automatically?',
+    a: 'No. Parsing only creates drafts so you can verify the amount, date, category, and owner before saving. On desktop you review a table and save in batch; on mobile it pre-fills the form and only writes to the ledger after you confirm.',
+  },
+  {
+    q: 'Can Ledger Assistant edit or delete my records?',
+    a: 'No. Inside a ledger, click "Ask" at the bottom-right on desktop or "Assistant" at the top of mobile web pages to ask read-only questions about spending, records, budgets, annual data, settlement, assets, and plans, complete with breakdown charts matching Overview and Budget colors. It cannot edit records or budgets. Not yet available in the WeChat Mini Program.',
+  },
+  {
+    q: 'Are shared expenses always split 50/50?',
+    a: 'Shared expenses ("All") are split proportionally by each member\'s effective income. When incomes are equal and no deduction rules apply, the split is equal. When only certain members participate, select just those members and others will not be charged. Overview outputs explicit transfer suggestions such as "Member B → Member A: ¥100.00".',
+  },
+  {
+    q: 'Are Family Assets mixed with daily income and expenses?',
+    a: 'No, they are tracked separately. Family Assets track the current value of savings, investments, property, and liabilities, while Records track daily cash flow. Assets never automatically create expense records or affect settlement.',
+  },
+  {
+    q: 'Can I still record expenses after exceeding a budget? Do Plans auto-record?',
+    a: 'Budgets are reminders only—going over budget never blocks new records. Plans are memos for upcoming purchases or to-dos; when you actually spend money, add an expense in Records.',
+  },
+  {
+    q: 'Where does "Get Started" take me?',
+    a: 'It opens the desktop web login page, where you can log in or sign up. On a phone browser, open /mobile/ (Mobile Web), or use the WeChat Mini Program inside WeChat.',
+  },
+]
+
+export function getHomeFaqItems(locale: WebsiteLocale = 'zh-CN'): HomeFaqItem[] {
+  return locale === 'en-US' ? homeFaqItemsEn : homeFaqItems
+}

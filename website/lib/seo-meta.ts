@@ -1,3 +1,5 @@
+import type { WebsiteLocale } from './i18n'
+
 /** SEO 元信息配置（SeoMeta） */
 
 export type RobotsPolicy = '允许' | '限制'
@@ -70,6 +72,72 @@ export const seoMetaByPageId: Record<string, SeoMeta> = {
   },
 }
 
-export function getSeoMeta(pageId: string): SeoMeta | undefined {
-  return seoMetaByPageId[pageId]
+const seoMetaEnByPageId: Record<string, SeoMeta> = {
+  home: {
+    pageId: 'home',
+    ogTitle: 'PayNote | Shared Ledgers & Fair Expense Splitting',
+    ogDescription:
+      'Track who pays and who owns each expense, split shared costs by effective income, and get clear settlement suggestions across desktop web, mobile web, and WeChat Mini Program.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  features: {
+    pageId: 'features',
+    ogTitle: 'Features | Shared Ledgers, Settlement & Smart Entry · PayNote',
+    ogDescription:
+      'Explore shared ledgers, expense ownership, income-based settlement, smart entry, annual review, Ledger Assistant, family assets, and client differences.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  scenarios: {
+    pageId: 'scenarios',
+    ogTitle: 'Scenarios | Personal, Couple & Family Shared Ledgers · PayNote',
+    ogDescription:
+      'PayNote fits personal tracking, couple expenses, family shared ledgers, and small group cost splitting with clear settlement suggestions.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  help: {
+    pageId: 'help',
+    ogTitle: 'Help Center | Settlement, Smart Entry & Annual Review · PayNote',
+    ogDescription:
+      'Guides on expense splitting, family shared ledgers, text and screenshot smart entry, Ledger Assistant, budgets, family assets, and choosing a client.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  about: {
+    pageId: 'about',
+    ogTitle: 'About PayNote | Shared Expense Tracking',
+    ogDescription:
+      'PayNote separates who records an expense from who owns it, splitting shared costs by effective income for individuals, couples, families, and small groups.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  privacy: {
+    pageId: 'privacy',
+    ogTitle: 'Privacy Policy · PayNote',
+    ogDescription:
+      'Learn how PayNote collects, uses, and protects your account and ledger data, including smart entry text and screenshots.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  terms: {
+    pageId: 'terms',
+    ogTitle: 'Terms of Service · PayNote',
+    ogDescription:
+      'Read the PayNote Terms of Service, account responsibilities, and smart entry usage guidelines.',
+    robotsPolicy: '允许',
+    indexable: true,
+  },
+  error: {
+    pageId: 'error',
+    ogTitle: 'Page Not Found · PayNote',
+    ogDescription: 'The page does not exist or is no longer available. Return home to continue browsing.',
+    robotsPolicy: '限制',
+    indexable: false,
+  },
+}
+
+export function getSeoMeta(pageId: string, locale: WebsiteLocale = 'zh-CN'): SeoMeta | undefined {
+  return locale === 'en-US' ? seoMetaEnByPageId[pageId] : seoMetaByPageId[pageId]
 }

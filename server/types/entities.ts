@@ -153,6 +153,8 @@ export interface CostTypeRecord {
   billId: string
   /** 类型名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn?: string | null
   /** 是否已删除留档 */
   isDel: boolean
   /** 是否对记账隐藏 */
@@ -167,6 +169,8 @@ export interface IncomeTypeRecord {
   billId: string
   /** 类型名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn?: string | null
   /** 是否已删除留档 */
   isDel: boolean
   /** 是否对记账隐藏 */
@@ -181,6 +185,8 @@ export interface PayMethodRecord {
   billId: string
   /** 支付方式名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn?: string | null
   /** 是否已删除留档 */
   isDel: boolean
 }
@@ -373,6 +379,8 @@ export interface CatalogDefaultRecord {
   id: string
   /** 默认分类名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn?: string | null
   /** 是否已停用 */
   isDel: boolean
 }
@@ -406,3 +414,4 @@ export interface AiAuditRecord {
   /** 记录时间 */
   createdAt: number
 }
+

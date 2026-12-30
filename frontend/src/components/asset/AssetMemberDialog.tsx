@@ -1,5 +1,6 @@
 import { App, Button, Input, Modal } from 'antd'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { addMember, delMember, editMember } from '@/api/asset'
 import type { AssetMember } from '@/components/asset/types'
 import { notifyFail, reloadAssets } from '@/queries/asset'
@@ -15,6 +16,7 @@ type Props = {
 
 /** 资产成员：新增、改名、隐藏。隐藏不改动名下资产 */
 export function AssetMemberDialog({ open, billId, members, onClose, onHidden }: Props) {
+  const { t } = useTranslation(['asset', 'common'])
   const { modal } = App.useApp()
   const [draftName, setDraftName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -36,12 +38,12 @@ export function AssetMemberDialog({ open, billId, members, onClose, onHidden }: 
 
   const create = async () => {
     const name = draftName.trim()
-    if (!name) return toast.warning('成员名称不能为空')
+    if (!name) return toast.warning(t('asset:memberDialog.nameRequired'))
     if (saving) return
     setSaving(true)
     const res = await addMember({ name, billId })
     setSaving(false)
-    if (res.retCode !== 0) return notifyFail(res, '创建成员失败')
+    if (res.retCode !== 0) return notifyFail(res, t('asset:memberDialog.createFailed'))
     setDraftName('')
     await reloadAssets(billId)
   }
@@ -49,37 +51,37 @@ export function AssetMemberDialog({ open, billId, members, onClose, onHidden }: 
   const rename = async (member: AssetMember, name: string) => {
     const text = name.trim()
     if (!text) {
-      toast.warning('成员名称不能为空')
+      toast.warning(t('asset:memberDialog.nameRequired'))
       clearDraft(member.id)
       return
     }
-    if (text.length > 64) return toast.warning('成员名称不能超过64个字')
+    if (text.length > 64) return toast.warning(t('asset:memberDialog.nameMaxLen'))
     if (text === member.name) return clearDraft(member.id)
     const res = await editMember({ id: member.id, name: text })
     if (res.retCode !== 0) {
-      notifyFail(res, '编辑成员失败')
+      notifyFail(res, t('asset:memberDialog.editFailed'))
       clearDraft(member.id)
       return
     }
-    toast.success('已修改成员名称')
+    toast.success(t('asset:memberDialog.editSuccess'))
     await reloadAssets(billId)
     clearDraft(member.id)
   }
 
   const hide = (member: AssetMember) => {
     modal.confirm({
-      title: '隐藏成员',
-      content: '隐藏后名字离开名单，名下不能再有资产',
-      okText: '确定',
-      cancelText: '取消',
+      title: t('asset:memberDialog.hideTitle'),
+      content: t('asset:memberDialog.hideContent'),
+      okText: t('common:actions.confirm'),
+      cancelText: t('common:actions.cancel'),
       centered: true,
       onOk: async () => {
         const res = await delMember({ id: member.id })
         if (res.retCode !== 0) {
-          notifyFail(res, '隐藏成员失败')
+          notifyFail(res, t('asset:memberDialog.hideFailed'))
           return
         }
-        toast.success('已隐藏')
+        toast.success(t('asset:memberDialog.hideSuccess'))
         onHidden(member.id)
         await reloadAssets(billId)
       },
@@ -87,20 +89,20 @@ export function AssetMemberDialog({ open, billId, members, onClose, onHidden }: 
   }
 
   return (
-    <Modal title="资产成员" width={480} rootClassName="asset-modal" open={open} onCancel={onClose} footer={null}>
+    <Modal title={t('asset:memberDialog.title')} width={480} rootClassName="asset-modal" open={open} onCancel={onClose} footer={null}>
       <p className="hint">
-        账本成员默认就在这份名单里，名字跟随昵称，不能在这里改或隐藏。没有账号的家人可以另外添加。自定义成员名下还有资产时不能隐藏；隐藏后名字离开名单，也不再计入家庭合计。退出账本后，对应的资产和盘点会先藏起来，再次加入时恢复。
+        {t('asset:memberDialog.intro')}
       </p>
       <div className="member-add">
         <Input
           value={draftName}
           maxLength={64}
-          placeholder="没有登录账号的家人也可以添加"
+          placeholder={t('asset:memberDialog.placeholder')}
           onChange={(event) => setDraftName(event.target.value)}
           onPressEnter={() => void create()}
         />
         <Button type="primary" loading={saving} onClick={() => void create()}>
-          添加
+          {t('common:actions.add')}
         </Button>
       </div>
       {members.map((member) => (
@@ -119,7 +121,7 @@ export function AssetMemberDialog({ open, billId, members, onClose, onHidden }: 
           ) : (
             <span className="linked-name">{member.name}</span>
           )}
-          {!member.linked ? <Button onClick={() => hide(member)}>隐藏</Button> : null}
+          {!member.linked ? <Button onClick={() => hide(member)}>{t('common:actions.hide')}</Button> : null}
         </div>
       ))}
     </Modal>

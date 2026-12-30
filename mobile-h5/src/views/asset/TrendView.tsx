@@ -1,3 +1,5 @@
+import AssetDatePicker from './AssetDatePicker'
+import { useTranslation } from 'react-i18next'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { NavBar } from 'antd-mobile'
@@ -7,14 +9,7 @@ import { useAssetMembersQuery, useAssetOverviewQuery, useAssetTrendQuery } from 
 import { changeClass, changeShort, moneyText, monthText, signedText } from '@/utils/asset-format'
 import './asset.css'
 
-const ranges = [
-  { value: 'since', label: '记账以来' },
-  { value: 'thisYear', label: '今年' },
-  { value: 'y1', label: '近1年' },
-  { value: 'y3', label: '近3年' },
-  { value: 'y5', label: '近5年' },
-  { value: 'custom', label: '自定义' },
-]
+const RANGE_VALUES = ['since', 'thisYear', 'y1', 'y3', 'y5', 'custom'] as const
 const colors: Record<string, string> = {
   liquid: '#1f6f5b',
   invest: '#c4893a',
@@ -25,6 +20,8 @@ const colors: Record<string, string> = {
 }
 
 export default function TrendView() {
+  const { t } = useTranslation('asset')
+  const ranges = RANGE_VALUES.map((value) => ({ value, label: t(`trend.ranges.${value}`) }))
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const billId = id
@@ -53,9 +50,9 @@ export default function TrendView() {
     const now = new Date()
     const endMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     if (range === 'custom') {
-      if (start > end) return { error: '开始月不能晚于结束月', startMonth: start, endMonth: end, note: '' }
+      if (start > end) return { error: t('trend.startAfterEnd'), startMonth: start, endMonth: end, note: '' }
       const capped = end > endMonth
-      return { error: '', startMonth: start, endMonth: capped ? endMonth : end, note: capped ? '结束月晚于本月，只画到本月。' : '' }
+      return { error: '', startMonth: start, endMonth: capped ? endMonth : end, note: capped ? t('trend.endCapped') : '' }
     }
     const shift = range === 'y1' ? 11 : range === 'y3' ? 35 : range === 'y5' ? 59 : 0
     const from = new Date(now.getFullYear(), now.getMonth() - shift, 1)
@@ -82,14 +79,14 @@ export default function TrendView() {
   })
   const result = windowBounds.error ? null : trendQuery.data || null
   const labels = result?.labels || []
-  const lines = result?.series || []
+  const lines = (result?.series || []).map((s) => ({ ...s, name: t(`trendSeries.${s.key}`, { defaultValue: s.name }) }))
   const hasValue = (result?.series || []).some((item) => item.values.some((value) => value != null))
   const note = windowBounds.error
     ? windowBounds.error
     : trendQuery.isError
-      ? (trendQuery.error as Error).message || '趋势没有加载出来'
+      ? (trendQuery.error as Error).message || t('trend.loadFailed')
       : result && !hasValue
-        ? '这段时间没有盘点'
+        ? t('trend.noCheckins')
         : windowBounds.note
 
   useEffect(() => {
@@ -98,7 +95,7 @@ export default function TrendView() {
 
   const legend = (result?.legend || []).map((item) => ({
     ...item,
-    name: result?.series.find((series) => series.key === item.key)?.name || item.key,
+    name: t(`trendSeries.${item.key}`, { defaultValue: result?.series.find((series) => series.key === item.key)?.name || item.key }),
     color: colors[item.key] || '#1f7a4d',
     lastText: item.last == null ? '—' : moneyText(item.last, view.hideAmount),
     deltaText: changeShort(item.delta, view.hideAmount),
@@ -107,8 +104,8 @@ export default function TrendView() {
 
   function pointName(label: string) {
     const month = /^(\d{4})-(\d{2})$/.exec(label)
-    if (month) return `${month[1]}年${Number(month[2])}月`
-    return label || '区间起点'
+    if (month) return t('trend.monthLabel', { year: month[1], month: String(Number(month[2])).padStart(2, '0') })
+    return label || t('trend.rangeStart')
   }
 
   const pickedStats = (() => {
@@ -128,10 +125,10 @@ export default function TrendView() {
     const net = netAt(index)
     const baseNet = netAt(baseIndex)
     const delta = net == null || baseNet == null ? null : Math.round((net - baseNet) * 100) / 100
-    const compared = `较${pointName(points[baseIndex] || '')}`
+    const compared = t('trend.comparedTo', { point: pointName(points[baseIndex] || '') })
     if (metric === 'net') {
       return [
-        { k: `${label}净资产`, n: net == null ? '—' : signedText(net, view.hideAmount), cls: '' },
+        { k: t('trend.pointNetWorth', { label }), n: net == null ? '—' : signedText(net, view.hideAmount), cls: '' },
         { k: compared, n: changeShort(delta, view.hideAmount), cls: changeClass(delta) },
       ]
     }
@@ -141,21 +138,21 @@ export default function TrendView() {
     const asset = assetNums.length ? Math.round(assetNums.reduce((sum, value) => sum + value, 0) * 100) / 100 : null
     const debt = valueOf('liability', index)
     return [
-      { k: `${label}总资产`, n: asset == null ? '—' : moneyText(asset, view.hideAmount), cls: '' },
-      { k: '总负债', n: debt == null ? '—' : moneyText(Math.abs(debt), view.hideAmount), cls: '' },
-      { k: '净资产', n: net == null ? '—' : signedText(net, view.hideAmount), cls: '' },
-      { k: `净资产${compared}`, n: changeShort(delta, view.hideAmount), cls: changeClass(delta) },
+      { k: t('trend.pointTotalAssets', { label }), n: asset == null ? '—' : moneyText(asset, view.hideAmount), cls: '' },
+      { k: t('overview.totalLiabilities'), n: debt == null ? '—' : moneyText(Math.abs(debt), view.hideAmount), cls: '' },
+      { k: t('overview.netWorth'), n: net == null ? '—' : signedText(net, view.hideAmount), cls: '' },
+      { k: t('trend.netWorthCompared', { compared }), n: changeShort(delta, view.hideAmount), cls: changeClass(delta) },
     ]
   })()
 
   return (
     <div className="asset-screen sub">
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f6f5f2' }}>
-        <NavBar onBack={() => navigate(-1)}>资产趋势</NavBar>
+        <NavBar onBack={() => navigate(-1)}>{t('trend.title')}</NavBar>
       </div>
       <div className="a-members">
         <button type="button" className={!view.memberId ? 'on' : ''} onClick={() => view.setMemberId('')}>
-          全部
+          {t('common:all')}
         </button>
         {members.map((item) => (
           <button
@@ -171,10 +168,10 @@ export default function TrendView() {
       <section className="a-card">
         <div className="a-seg">
           <button type="button" className={grain === 'month' ? 'on' : ''} onClick={() => setGrain('month')}>
-            月份
+            {t('trend.grainMonth')}
           </button>
           <button type="button" className={grain === 'year' ? 'on' : ''} onClick={() => setGrain('year')}>
-            年份
+            {t('trend.grainYear')}
           </button>
         </div>
         <div style={{ height: 8 }} />
@@ -188,19 +185,19 @@ export default function TrendView() {
         {range === 'custom' ? (
           <div className="a-custom">
             <label>
-              开始 <input value={start} type="month" onChange={(e) => setStart(e.target.value)} />
+              {t('trend.startLabel')} <AssetDatePicker value={start} precision="month" variant="chip" title={t('trend.startLabel')} onChange={setStart} />
             </label>
             <label>
-              结束 <input value={end} type="month" onChange={(e) => setEnd(e.target.value)} />
+              {t('trend.endLabel')} <AssetDatePicker value={end} precision="month" variant="chip" title={t('trend.endLabel')} onChange={setEnd} />
             </label>
           </div>
         ) : null}
         <div className="a-seg" style={{ marginTop: 8 }}>
           <button type="button" className={metric === 'all' ? 'on' : ''} onClick={() => setMetric('all')}>
-            全部
+            {t('trend.modeAll')}
           </button>
           <button type="button" className={metric === 'net' ? 'on' : ''} onClick={() => setMetric('net')}>
-            净资产
+            {t('trend.modeNet')}
           </button>
         </div>
         {note && !labels.length ? (
@@ -211,8 +208,8 @@ export default function TrendView() {
         ) : (
           <>
             <div className="a-note">
-              {grain === 'year' ? '按年时，每一年取区间内最后一次有数的月份。' : '按月时，没有盘点的月份留空，不画成 0。'}
-              {note}含固定资产。点某一{grain === 'year' ? '年' : '月'}看金额。
+              {grain === 'year' ? t('trend.yearNote') : t('trend.monthNote')}
+              {note}{grain === 'year' ? t('trend.fixedNoteYear') : t('trend.fixedNoteMonth')}
             </div>
             <TrendLineChart labels={labels} series={lines} colors={colors} hidden={view.hideAmount} pick={pick} onPick={setPick} />
             <div className="a-stats">
@@ -232,7 +229,7 @@ export default function TrendView() {
                     <b>{item.lastText}</b>
                   </div>
                   <div className="a-note" style={{ margin: '0 0 6px 14px' }}>
-                    区间变化 <span className={item.cls}>{item.deltaText}</span>
+                    {t('trend.rangeChange')} <span className={item.cls}>{item.deltaText}</span>
                   </div>
                 </Fragment>
               ))}

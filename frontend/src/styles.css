@@ -146,8 +146,9 @@ button {
 }
 
 .bill-information .ant-popover-inner {
-  width: 240px;
-  padding: 12px;
+  min-width: 280px;
+  max-width: 360px;
+  padding: 14px 16px;
   color: var(--ledger-ink);
   background: var(--ledger-surface);
 }
@@ -185,18 +186,22 @@ button {
 }
 .bill-information .num-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  gap: 16px;
   padding: 16px 0;
   border-bottom: 1px solid var(--ledger-line);
 }
 .bill-information .num-line .item {
   flex: 1;
+  min-width: 0;
   text-align: center;
 }
 .bill-information .num-line .num {
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 1.3;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .bill-information .num-line .is-expense {
   color: var(--ledger-expense);

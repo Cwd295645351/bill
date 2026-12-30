@@ -80,9 +80,17 @@ export const adminCatalogDefaultListQuerySchema = z.looseObject({
 /** 默认分类创建/重命名：拒绝对象/数组/数字等异常类型，空串保留交给 service 返回既有业务提示 */
 const strictOptionalString = z.string({ error: VALIDATION_MSG.PARAM_INVALID }).optional().default('')
 
+/** 英文默认名：只接受 undefined、null 或字符串，拒绝数字/布尔/对象/数组 */
+const strictOptionalNullableString = z
+  .union([z.string({ error: VALIDATION_MSG.PARAM_INVALID }), z.null()], {
+    error: VALIDATION_MSG.PARAM_INVALID
+  })
+  .optional()
+
 export const adminCreateCatalogDefaultBodySchema = z.looseObject({
   kind: strictOptionalString,
-  name: strictOptionalString
+  name: strictOptionalString,
+  nameEn: strictOptionalNullableString
 })
 
 export const adminCatalogDefaultParamsSchema = z.looseObject({
@@ -91,5 +99,7 @@ export const adminCatalogDefaultParamsSchema = z.looseObject({
 })
 
 export const adminRenameCatalogDefaultBodySchema = z.looseObject({
-  name: strictOptionalString
+  name: strictOptionalString,
+  nameEn: strictOptionalNullableString
 })
+

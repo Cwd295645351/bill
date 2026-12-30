@@ -1,15 +1,18 @@
 import type { Metadata } from 'next'
+import { getAlternatePaths, type WebsiteLocale } from './i18n'
 import { getSiteConfig } from './site-config'
 import { getSeoMeta } from './seo-meta'
 import { getSitePage } from './site-pages'
 import {
-  DEFAULT_DESCRIPTION,
-  OG_IMAGE_ALT,
+  getAlternateOgLocale,
+  getDefaultDescription,
+  getOgImageAlt,
+  getOgLocale,
+  getSiteName,
   OG_IMAGE_HEIGHT,
   OG_IMAGE_PATH,
   OG_IMAGE_TYPE,
   OG_IMAGE_WIDTH,
-  SITE_NAME,
   toAbsoluteUrl,
   withBrandTitle,
 } from './site-identity'
@@ -17,6 +20,7 @@ import {
 export interface PageSeoInput {
   /** site-pages 中的页面 id；文章页可自定义 */
   pageId?: string
+  locale?: WebsiteLocale
   title?: string
   description?: string
   path?: string
@@ -32,28 +36,43 @@ export interface PageSeoInput {
 
 /**
  * 按 pageId 或覆盖字段组装 Next.js Metadata。
- * 规范链接为绝对地址；HTML 页带尾斜杠；不可索引页关闭收录。
+ * 规范链接为绝对地址；HTML 页带尾斜杠；可索引页附带中英文 hreflang；不可索引页关闭收录。
  */
 export function buildPageMetadata(input: PageSeoInput = {}): Metadata {
+  const locale: WebsiteLocale = input.locale ?? 'zh-CN'
   const { siteUrl } = getSiteConfig()
-  const page = input.pageId ? getSitePage(input.pageId) : undefined
-  const meta = input.pageId ? getSeoMeta(input.pageId) : undefined
+  const page = input.pageId ? getSitePage(input.pageId, locale) : undefined
+  const meta = input.pageId ? getSeoMeta(input.pageId, locale) : undefined
 
-  const rawTitle = input.title ?? page?.title ?? SITE_NAME
-  const title = withBrandTitle(rawTitle)
-  const description = input.description ?? page?.description ?? DEFAULT_DESCRIPTION
-  const path = input.path ?? page?.path ?? '/'
+  const siteName = getSiteName(locale)
+  const rawTitle = input.title ?? page?.title ?? siteName
+  const title = withBrandTitle(rawTitle, locale)
+  const description = input.description ?? page?.description ?? getDefaultDescription(locale)
+  const path = input.path ?? page?.path ?? (locale === 'en-US' ? '/en/' : '/')
   const canonical = toAbsoluteUrl(siteUrl, path)
   const indexable = input.indexable ?? page?.indexable ?? meta?.indexable ?? true
-  const ogTitle = withBrandTitle(input.ogTitle ?? meta?.ogTitle ?? title)
+  const ogTitle = withBrandTitle(input.ogTitle ?? meta?.ogTitle ?? title, locale)
   const ogDescription = input.ogDescription ?? meta?.ogDescription ?? description
   const ogType = input.ogType ?? (input.publishedAt ? 'article' : 'website')
   const ogImage = toAbsoluteUrl(siteUrl, OG_IMAGE_PATH)
 
+  const { zhPath, enPath } = getAlternatePaths(path)
+  const zhUrl = toAbsoluteUrl(siteUrl, zhPath)
+  const enUrl = toAbsoluteUrl(siteUrl, enPath)
+
   return {
     title,
     description,
-    alternates: { canonical },
+    alternates: indexable
+      ? {
+          canonical,
+          languages: {
+            'zh-CN': zhUrl,
+            en: enUrl,
+            'x-default': zhUrl,
+          },
+        }
+      : { canonical },
     robots: indexable
       ? {
           index: true,
@@ -68,14 +87,15 @@ export function buildPageMetadata(input: PageSeoInput = {}): Metadata {
       description: ogDescription,
       type: ogType,
       url: canonical,
-      siteName: SITE_NAME,
-      locale: 'zh_CN',
+      siteName,
+      locale: getOgLocale(locale),
+      alternateLocale: [getAlternateOgLocale(locale)],
       images: [
         {
           url: ogImage,
           width: OG_IMAGE_WIDTH,
           height: OG_IMAGE_HEIGHT,
-          alt: OG_IMAGE_ALT,
+          alt: getOgImageAlt(locale),
           type: OG_IMAGE_TYPE,
         },
       ],

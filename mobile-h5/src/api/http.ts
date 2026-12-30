@@ -2,6 +2,7 @@ import ky, { HTTPError, type Options } from 'ky'
 import { Toast } from 'antd-mobile'
 import { useSessionStore } from '@/stores/session'
 import { navigateToLogin } from '@/router/nav'
+import i18n, { getCurrentLocale } from '@/i18n'
 
 export interface ResModel<T = any> {
   retCode: number
@@ -43,6 +44,7 @@ const refreshClient = ky.create({
       ({ request }) => {
         const token = useSessionStore.getState().accessToken()
         if (token) request.headers.set('Authorization', `bearer ${token}`)
+        request.headers.set('Accept-Language', getCurrentLocale())
       },
     ],
   },
@@ -70,7 +72,7 @@ async function tryRefresh(): Promise<boolean> {
       return true
     }
   } catch {
-    /* 刷新失败走清会话 */
+    /* refresh failed -> clear session */
   }
   return false
 }
@@ -103,6 +105,7 @@ const api = ky.create({
       ({ request }) => {
         const token = useSessionStore.getState().accessToken()
         if (token) request.headers.set('Authorization', `bearer ${token}`)
+        request.headers.set('Accept-Language', getCurrentLocale())
       },
     ],
     afterResponse: [
@@ -116,9 +119,10 @@ const api = ky.create({
         const is401 = response.status === 401 || body?.retCode === 401
         if (!is401) return
 
+        const expiredMsg = body?.message || i18n.t('common:sessionExpired')
         if (retryCount > 0) {
-          forceLogin(body?.message || '登录已失效，请重新登录')
-          throw Object.assign(new Error(body?.message || '登录已失效，请重新登录'), body || { retCode: 401 })
+          forceLogin(expiredMsg)
+          throw Object.assign(new Error(expiredMsg), body || { retCode: 401 })
         }
 
         if (!refreshing) {
@@ -131,10 +135,11 @@ const api = ky.create({
           const token = useSessionStore.getState().accessToken()
           const headers = new Headers(request.headers)
           if (token) headers.set('Authorization', `bearer ${token}`)
+          headers.set('Accept-Language', getCurrentLocale())
           return fetch(new Request(request, { headers }))
         }
-        forceLogin(body?.message || '登录已失效，请重新登录')
-        throw Object.assign(new Error(body?.message || '登录已失效，请重新登录'), body || { retCode: 401 })
+        forceLogin(expiredMsg)
+        throw Object.assign(new Error(expiredMsg), body || { retCode: 401 })
       },
     ],
   },
@@ -161,20 +166,21 @@ export async function request<T = any>(config: RequestConfig): Promise<ResModel<
     if (error && typeof error === 'object' && 'retCode' in error) {
       return error as ResModel<T>
     }
+    const netMsg = i18n.t('common:networkError')
     if (error instanceof HTTPError) {
-      let message = '网络异常'
+      let message = netMsg
       try {
         const body = (await error.response.json()) as ResModel
         if (body?.message) message = body.message
         if (config.silent && body) return body
       } catch {
-        /* 非 JSON */
+        /* non-JSON */
       }
       if (!config.silent) Toast.show({ content: message })
       return { retCode: -1, message, data: undefined as T }
     }
-    if (!config.silent) Toast.show({ content: '网络异常' })
-    return { retCode: -1, message: '网络异常', data: undefined as T }
+    if (!config.silent) Toast.show({ content: netMsg })
+    return { retCode: -1, message: netMsg, data: undefined as T }
   }
 }
 

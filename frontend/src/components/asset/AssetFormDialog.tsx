@@ -1,13 +1,15 @@
 import { Button, Form, Input, Modal, Select } from 'antd'
 import { type Ref, useImperativeHandle, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { addAsset, editAsset } from '@/api/asset'
 import {
-  ASSET_TYPES,
   CHANNEL_TYPES,
-  CURRENCIES,
-  FOUR_TYPES,
-  TURNAROUND_TYPES,
   currencyLabel,
+  getAssetTypes,
+  getChannelTypes,
+  getCurrencies,
+  getFourMoneyTypes,
+  getTurnaroundTypes,
 } from '@/components/asset/shared'
 import type { AssetForm, AssetMember, AssetRow } from '@/components/asset/types'
 import { reloadAssets } from '@/queries/asset'
@@ -35,6 +37,12 @@ type Props = { ref: Ref<AssetFormHandle>; billId: string; members: AssetMember[]
 
 /** 登记和编辑。金额数值没变时，服务端不会新增盘点 */
 export function AssetFormDialog({ ref, billId, members }: Props) {
+  const { t } = useTranslation(['asset', 'common'])
+    const ASSET_TYPES = getAssetTypes()
+  const FOUR_TYPES = getFourMoneyTypes()
+  const CURRENCIES = getCurrencies()
+  const TURNAROUND_TYPES = getTurnaroundTypes()
+  const CHANNEL_OPTIONS = getChannelTypes()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<AssetForm>(emptyForm)
@@ -94,14 +102,14 @@ export function AssetFormDialog({ ref, billId, members }: Props) {
 
   const save = async () => {
     const nextErrors: Record<string, string> = {}
-    if (!form.name.trim()) nextErrors.name = '资产名称不能为空'
-    if (!form.memberId) nextErrors.memberId = '请选择成员'
+    if (!form.name.trim()) nextErrors.name = t('asset:form.nameRequired')
+    if (!form.memberId) nextErrors.memberId = t('asset:form.memberRequired')
     const amount = Number(form.latestAmount)
-    if (!form.latestAmount.trim() || !Number.isFinite(amount) || amount < 0) nextErrors.latestAmount = '最新金额必须大于等于0'
-    if (!isDebt && !form.fourMoneyType) nextErrors.fourMoneyType = '请选择四笔钱'
+    if (!form.latestAmount.trim() || !Number.isFinite(amount) || amount < 0) nextErrors.latestAmount = t('asset:form.amountInvalid')
+    if (!isDebt && !form.fourMoneyType) nextErrors.fourMoneyType = t('asset:form.fourRequired')
     const moneyType = isDebt ? '' : form.fourMoneyType
     if (moneyType === 'insurance' && form.annualPremium !== '' && !Number.isFinite(Number(form.annualPremium))) {
-      nextErrors.annualPremium = '年交保费必须是数字'
+      nextErrors.annualPremium = t('asset:form.premiumInvalid')
     }
     if (Object.keys(nextErrors).length) {
       setFieldErrors(nextErrors)
@@ -125,33 +133,33 @@ export function AssetFormDialog({ ref, billId, members }: Props) {
     setSaving(true)
     const res = form.id ? await editAsset(payload) : await addAsset(payload)
     setSaving(false)
-    if (res.retCode !== 0) return setError(res.message || '保存失败')
+    if (res.retCode !== 0) return setError(res.message || t('common:status.saveFailed'))
     setOpen(false)
     await reloadAssets(billId)
   }
 
   return (
     <Modal
-      title={form.id ? '编辑资产' : '登记资产'}
+      title={form.id ? t('asset:form.editTitle') : t('asset:form.addTitle')}
       width={460}
       rootClassName="asset-modal"
       open={open}
       onCancel={() => setOpen(false)}
       footer={[
         <Button key="cancel" onClick={() => setOpen(false)}>
-          取消
+          {t('common:actions.cancel')}
         </Button>,
         <Button key="save" type="primary" loading={saving} onClick={() => void save()}>
-          保存
+          {t('common:actions.save')}
         </Button>,
       ]}
     >
       <Form layout="vertical" component="div">
         <div className="two">
-          <Form.Item label="名称" required validateStatus={itemStatus('name')} help={fieldErrors.name}>
+          <Form.Item label={t('asset:form.name')} required validateStatus={itemStatus('name')} help={fieldErrors.name}>
             <Input value={form.name} onChange={(event) => patch({ name: event.target.value })} />
           </Form.Item>
-          <Form.Item label="币种">
+          <Form.Item label={t('asset:form.currency')}>
             <Select
               value={form.currency}
               disabled={Boolean(form.id)}
@@ -161,44 +169,44 @@ export function AssetFormDialog({ ref, billId, members }: Props) {
           </Form.Item>
         </div>
         <div className="two">
-          <Form.Item label="成员" required validateStatus={itemStatus('memberId')} help={fieldErrors.memberId}>
+          <Form.Item label={t('asset:form.member')} required validateStatus={itemStatus('memberId')} help={fieldErrors.memberId}>
             <Select
               value={form.memberId || undefined}
-              placeholder="请选择"
+              placeholder={t('common:status.selectPlaceholder')}
               options={members.map((member) => ({ value: member.id, label: member.name }))}
               onChange={(memberId) => patch({ memberId })}
             />
           </Form.Item>
-          <Form.Item label="资产属性">
+          <Form.Item label={t('asset:form.assetType')}>
             <Select value={form.type} options={ASSET_TYPES} onChange={(type) => patch({ type })} />
           </Form.Item>
         </div>
         <div className={`two${isDebt ? ' single' : ''}`}>
           {!isDebt ? (
-            <Form.Item label="四笔钱" required validateStatus={itemStatus('fourMoneyType')} help={fieldErrors.fourMoneyType}>
+            <Form.Item label={t('asset:form.fourMoney')} required validateStatus={itemStatus('fourMoneyType')} help={fieldErrors.fourMoneyType}>
               <Select
                 value={form.fourMoneyType || undefined}
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 options={FOUR_TYPES}
                 onChange={(fourMoneyType) => patch({ fourMoneyType })}
               />
             </Form.Item>
           ) : null}
-          <Form.Item label={`当前金额（${currencyLabel(form.currency)}）`} required validateStatus={itemStatus('latestAmount')} help={fieldErrors.latestAmount}>
+          <Form.Item label={t('asset:form.currentAmount', { currency: currencyLabel(form.currency) })} required validateStatus={itemStatus('latestAmount')} help={fieldErrors.latestAmount}>
             <Input value={form.latestAmount} onChange={(event) => patch({ latestAmount: event.target.value })} />
           </Form.Item>
         </div>
         {!isDebt ? (
           <div className="two">
-            <Form.Item label="渠道">
+            <Form.Item label={t('asset:form.channel')}>
               <Select
                 value={form.channel || undefined}
-                placeholder="请选择"
-                options={CHANNEL_TYPES}
+                placeholder={t('common:status.selectPlaceholder')}
+                options={CHANNEL_OPTIONS}
                 onChange={(channel) => patch({ channel })}
               />
             </Form.Item>
-            <Form.Item label="周转周期">
+            <Form.Item label={t('asset:form.turnaround')}>
               <Select
                 value={form.turnaroundCycle}
                 options={TURNAROUND_TYPES}
@@ -209,18 +217,20 @@ export function AssetFormDialog({ ref, billId, members }: Props) {
         ) : null}
         {!isDebt && form.fourMoneyType === 'insurance' ? (
           <div className="two">
-            <Form.Item label="险种">
+            <Form.Item label={t('asset:form.insuranceCategory')}>
               <Input value={form.insuranceCategory} onChange={(event) => patch({ insuranceCategory: event.target.value })} />
             </Form.Item>
-            <Form.Item label={`年交保费（${currencyLabel(form.currency)}）`} validateStatus={itemStatus('annualPremium')} help={fieldErrors.annualPremium}>
+            <Form.Item label={t('asset:form.annualPremium', { currency: currencyLabel(form.currency) })} validateStatus={itemStatus('annualPremium')} help={fieldErrors.annualPremium}>
               <Input value={form.annualPremium} onChange={(event) => patch({ annualPremium: event.target.value })} />
             </Form.Item>
           </div>
         ) : null}
-        {amountUnchanged ? <p className="hint">金额未变化，保存后不会新增盘点。</p> : null}
-        <p className="hint">金额允许为 0，但不能小于 0。</p>
+        {amountUnchanged ? <p className="hint">{t('asset:form.amountUnchangedHint')}</p> : null}
+        <p className="hint">{t('asset:form.amountHint')}</p>
         {error ? <p className="hint error">{error}</p> : null}
       </Form>
     </Modal>
   )
 }
+
+

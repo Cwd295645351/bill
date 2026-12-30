@@ -1,4 +1,26 @@
-export const featureItems = [
+import type { WebsiteLocale } from './i18n'
+
+export interface FeatureItem {
+  id: string
+  title: string
+  lead: string
+  points: string[]
+  help: { to: string; label: string }
+}
+
+export interface ClientMatrixRow {
+  ability: string
+  pc: string
+  h5: string
+  mini: string
+}
+
+export interface StartStep {
+  title: string
+  desc: string
+}
+
+export const featureItems: FeatureItem[] = [
   {
     id: 'ledger',
     title: '共享账本',
@@ -108,7 +130,117 @@ export const featureItems = [
   },
 ]
 
-export const clientMatrix = [
+export const featureItemsEn: FeatureItem[] = [
+  {
+    id: 'ledger',
+    title: 'Shared Ledgers',
+    lead: 'A ledger is an independent workspace for your finances. One account can own multiple ledgers and join shared ones—members, categories, budgets, plans, and records stay isolated per ledger.',
+    points: [
+      'Every new ledger starts with default expense categories, income categories, and payment methods. Owners can rename the ledger, view members, and add, edit, or hide categories in Ledger Settings on desktop.',
+      'Only the owner can generate an invite code. Codes expire in about 30 minutes; invitees paste the code after logging in to join.',
+      'Owners can rename the ledger; joined members can record entries or leave anytime. Owners cannot leave—to close a ledger, delete it.',
+      'While a member is in the ledger, they can only edit or delete entries they recorded. If a recorder has left, the owner can edit or remove those entries.',
+    ],
+    help: { to: '/en/help/family-shared-ledger', label: 'How to run a family shared ledger' },
+  },
+  {
+    id: 'records',
+    title: 'Records & Ownership',
+    lead: 'Every entry is an expense or income. Recorded By is automatically set to the account that logged it and cannot be changed; Belongs To defines who owns the cost.',
+    points: [
+      'Expenses can belong to one member, multiple selected members, or "All". Selecting "All" marks a shared cost; checking every individual member is not the same as "All" because future members will only be included in "All" entries.',
+      'Income can only belong to a single member.',
+      'On desktop, mark reimbursement status on expenses, attach up to 9 receipt photos, and export filtered records to Excel.',
+      'Use batch text parsing or bill screenshots on desktop, or one-sentence / screenshot pre-fill on mobile—always review drafts before saving.',
+    ],
+    help: { to: '/en/help/couple-budget', label: 'How to choose Belongs To' },
+  },
+  {
+    id: 'smart-record',
+    title: 'Smart Entry',
+    lead: 'Turn chat notes, bill screenshots, or a single sentence into editable drafts. Verify amounts, dates, categories, and owners before saving—nothing posts automatically.',
+    points: [
+      'Desktop: paste multi-line text into Batch Parse, or upload 1–9 WeChat/Alipay bill list screenshots into a single review table and save in batch.',
+      'Mobile web & WeChat Mini Program: switch between Manual Entry, One-Sentence Parse, and Bill Screenshot. Single items pre-fill the form; multiple items queue up for confirmation.',
+      'Parsing never overrides Belongs To—it keeps your current form default so you can adjust it manually. Uploaded list screenshots are not saved as attachments.',
+      'Smart features share a daily quota with annual narrative generation and Ledger Assistant. You can always fall back to manual entry.',
+    ],
+    help: { to: '/en/help/smart-record', label: 'How to use text and screenshot entry' },
+  },
+  {
+    id: 'overview',
+    title: 'Overview & Settlement',
+    lead: 'Pick any date range to see Total Expense, Total Investment, Total Spending, and Total Income. Expenses categorized as "Fund" count toward Total Investment rather than Total Spending.',
+    points: [
+      'Shared expenses assigned to "All" are split proportionally by each current member\'s effective income, producing clear transfer suggestions line by line.',
+      'Effective Income = Income − active rule deductions (either Quantity × Unit Price or deducting a specific expense category). With no rules or zero effective income, members split equally.',
+      'Payments made on behalf of another member count 100% toward the owner regardless of who paid. Partial-group expenses split only among the checked members.',
+      'Desktop Overview adds a 5-year category comparison and a stacked ownership breakdown chart per expense category.',
+    ],
+    help: { to: '/en/help/how-settlement-works', label: 'How to read settlement suggestions' },
+  },
+  {
+    id: 'yearly',
+    title: 'Annual Review',
+    lead: 'Available on desktop web, Annual Review summarizes a full calendar year: totals, year-over-year changes, categories, member share, monthly breakdown, and rule-based insights.',
+    points: [
+      'Defaults to the current year and lets you switch to earlier years; empty years still open cleanly with zeros.',
+      'Uses the same Total Spending definition as Overview (Total Expense minus "Fund" investments).',
+      'Rule-based insights appear only when triggered—for example, a tight budget or a spike month—stating facts without altering records.',
+      'Optionally generate a 3–5 paragraph annual narrative for reading; always rely on the page figures as the source of truth.',
+    ],
+    help: { to: '/en/help/yearly-review', label: 'Which pages to check for year-end review' },
+  },
+  {
+    id: 'assistant',
+    title: 'Ledger Assistant',
+    lead: 'Inside a ledger, click "Ask" at the bottom-right on desktop or "Assistant" at the top of the 5 main mobile web tabs to query spending, records, budgets, annual data, settlement, assets, and plans in plain language.',
+    points: [
+      'Strictly read-only: cannot edit or delete records or budgets. Out-of-scope or write requests are politely declined.',
+      'Displays pie charts for categories and Four Buckets, and bar charts for recent months and member net balances using the exact same palette as Overview and Budgets.',
+      'Streams answers incrementally, supports multiple concurrent conversations, and lets you stop generation anytime.',
+      'History and preferences (concise vs. detailed, Total Spending vs. Total Expense) are scoped per ledger and synced between desktop and mobile web.',
+      'Not yet available in the WeChat Mini Program.',
+    ],
+    help: { to: '/en/help/ledger-assistant', label: 'What Ledger Assistant can and cannot do' },
+  },
+  {
+    id: 'budget',
+    title: 'Annual Budgets',
+    lead: 'Set annual budgets per expense category by calendar year. Immediately see your total annual budget, spent amount, and progress per category.',
+    points: [
+      'Progress bars shift color as spending approaches or exceeds the cap; bars stop at 100% while the spent figure continues counting accurately.',
+      'Budgets are reminders only and never block recording new expenses.',
+      'Click any category card to jump straight to Records filtered by that category and year.',
+      'View and manage current-year budgets across desktop, mobile web, and WeChat Mini Program.',
+    ],
+    help: { to: '/en/help/budget-plan-and-assets', label: 'Budgets vs. Plans vs. Family Assets' },
+  },
+  {
+    id: 'plan',
+    title: 'Plans',
+    lead: 'Capture upcoming purchases or financial to-dos with High, Medium, and Low priorities. Data stays synced across all three clients.',
+    points: [
+      'Plans never turn into expense records automatically. Once purchased, add an actual expense in Records.',
+      'Edit titles, notes, and priorities anytime, or delete completed items (deletions cannot be undone).',
+    ],
+    help: { to: '/en/help/budget-plan-and-assets', label: 'Why Plans do not auto-record' },
+  },
+  {
+    id: 'assets',
+    title: 'Family Assets',
+    lead: 'Record savings, investments, real estate, receivables, and liabilities like mortgages to track net worth and historical changes per ledger.',
+    points: [
+      'Total Assets sums all non-liability items; Total Liabilities sums "Liability" items; Net Worth = Total Assets − Total Liabilities.',
+      'Inspect non-liability structure through the Four Buckets (Cash, Stable, Long-term, Insurance); liabilities are excluded.',
+      'Ledger members are asset members by default, and you can add extra names for family members without accounts.',
+      'Asset balances never create daily income/expense records and never affect settlement. Asset Composition is available on desktop.',
+    ],
+    help: { to: '/en/help/budget-plan-and-assets', label: 'How to use Family Assets' },
+  },
+]
+
+export const clientMatrix: ClientMatrixRow[] = [
   {
     ability: '记账与查询',
     pc: '完整。可标报销、附照片、导出 Excel、批量解析与账单截图',
@@ -159,9 +291,91 @@ export const clientMatrix = [
   },
 ]
 
-export const startSteps = [
+export const clientMatrixEn: ClientMatrixRow[] = [
+  {
+    ability: 'Records & Search',
+    pc: 'Full: reimbursement tags, receipt photos, Excel export, batch parse & bill screenshots',
+    h5: 'Add, search, edit, delete; one-sentence & bill screenshot pre-fill',
+    mini: 'Add, search, edit, delete; one-sentence & bill screenshot pre-fill',
+  },
+  {
+    ability: 'Overview & Settlement',
+    pc: 'Includes 5-year trends and ownership breakdown',
+    h5: 'Monthly or yearly totals, settlement, and spending breakdown',
+    mini: 'Monthly or yearly totals, settlement, and spending breakdown',
+  },
+  {
+    ability: 'Annual Review',
+    pc: 'Calendar-year totals, YoY, insights, optional narrative',
+    h5: 'Not available',
+    mini: 'Not available',
+  },
+  {
+    ability: 'Ledger Assistant',
+    pc: 'Read-only queries with conversation history & preferences',
+    h5: 'Read-only queries with conversation history & preferences',
+    mini: 'Not available',
+  },
+  {
+    ability: 'Budgets & Plans',
+    pc: 'Full management',
+    h5: 'Current-year budgets and all plans',
+    mini: 'Current-year budgets and all plans',
+  },
+  {
+    ability: 'Family Assets',
+    pc: 'Also includes Asset Composition',
+    h5: 'Overview, Four Buckets, Calendar, Trends, Retirement, Check-ins',
+    mini: 'Overview, Four Buckets, Calendar, Trends, Retirement, Check-ins',
+  },
+  {
+    ability: 'Categories & Rules',
+    pc: 'Configurable by ledger owner',
+    h5: 'Not configurable',
+    mini: 'Not configurable',
+  },
+  {
+    ability: 'Member Invites',
+    pc: 'Owner copies invite code',
+    h5: 'Owner copies invite code',
+    mini: 'WeChat share card or copy invite code',
+  },
+]
+
+export const startSteps: StartStep[] = [
   { title: '注册', desc: '电脑、手机浏览器或微信小程序都可以。用户名只含英文和数字，密码至少 8 位并含大小写字母与数字。' },
   { title: '建账本', desc: '名称 3～10 位，可含中文、英文、数字和下划线。建好后会带上默认分类。' },
   { title: '记一笔', desc: '填写日期、类型、金额和归属人。电脑可用批量解析或截图，手机可用一句话或截图预填，核对后再保存。' },
   { title: '邀请一起记', desc: '由创建者生成邀请。对方登录后加入，就能在同一本账里记账。' },
 ]
+
+export const startStepsEn: StartStep[] = [
+  {
+    title: 'Sign Up',
+    desc: 'Register on desktop web, mobile web, or WeChat Mini Program. Usernames use letters and numbers; passwords require 8+ characters with uppercase, lowercase, and digits.',
+  },
+  {
+    title: 'Create a Ledger',
+    desc: 'Pick a name (3–10 characters: letters, numbers, underscores, or Chinese). Default categories are added automatically.',
+  },
+  {
+    title: 'Add a Record',
+    desc: 'Fill in date, category, amount, and owner—or draft faster with batch parsing, one-sentence entry, or bill screenshots, then verify and save.',
+  },
+  {
+    title: 'Invite Members',
+    desc: 'Generate an invite code as the owner. Once others log in and join, everyone tracks in the same ledger.',
+  },
+]
+
+export function getFeatureItems(locale: WebsiteLocale = 'zh-CN'): FeatureItem[] {
+  return locale === 'en-US' ? featureItemsEn : featureItems
+}
+
+export function getClientMatrix(locale: WebsiteLocale = 'zh-CN'): ClientMatrixRow[] {
+  return locale === 'en-US' ? clientMatrixEn : clientMatrix
+}
+
+export function getStartSteps(locale: WebsiteLocale = 'zh-CN'): StartStep[] {
+  return locale === 'en-US' ? startStepsEn : startSteps
+}

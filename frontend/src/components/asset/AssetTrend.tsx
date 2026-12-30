@@ -1,7 +1,9 @@
 import { DatePicker } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useMemo, useState } from 'react'
-import { formatMoney, shortAmount } from '@/components/asset/shared'
+import { useTranslation } from 'react-i18next'
+import i18n, { useLocale } from '@/i18n'
+import { assetTypeLabel, formatMoney, shortAmount } from '@/components/asset/shared'
 import { useEChart } from '@/components/asset/use-echart'
 import { type TrendParams, type TrendResult, useAssetTrendData } from '@/queries/asset'
 
@@ -18,21 +20,21 @@ const COLORS: Record<string, string> = {
   net: '#1f7a4d',
 }
 
-const GRAINS: { value: TrendGrain; label: string }[] = [
-  { value: 'month', label: '月份' },
-  { value: 'year', label: '年份' },
+const GRAIN_KEYS: { value: TrendGrain; key: string }[] = [
+  { value: 'month', key: 'trend.grainMonth' },
+  { value: 'year', key: 'trend.grainYear' },
 ]
-const RANGES: { value: TrendRange; label: string }[] = [
-  { value: 'since', label: '记账以来' },
-  { value: 'thisYear', label: '今年' },
-  { value: 'y1', label: '近1年' },
-  { value: 'y3', label: '近3年' },
-  { value: 'y5', label: '近5年' },
-  { value: 'custom', label: '自定义' },
+const RANGE_KEYS: { value: TrendRange; key: string }[] = [
+  { value: 'since', key: 'trend.rangeSince' },
+  { value: 'thisYear', key: 'trend.rangeThisYear' },
+  { value: 'y1', key: 'trend.rangeY1' },
+  { value: 'y3', key: 'trend.rangeY3' },
+  { value: 'y5', key: 'trend.rangeY5' },
+  { value: 'custom', key: 'trend.rangeCustom' },
 ]
-const METRICS: { value: TrendMetric; label: string }[] = [
-  { value: 'all', label: '全部' },
-  { value: 'net', label: '净资产' },
+const METRIC_KEYS: { value: TrendMetric; key: string }[] = [
+  { value: 'all', key: 'trend.metricAll' },
+  { value: 'net', key: 'trend.metricNet' },
 ]
 
 /** 把区间按钮换算成起止月份 */
@@ -72,13 +74,13 @@ const signedShort = (value: number | null, withPlus = false) => {
  */
 function buildView(result: TrendResult | undefined): { option: object | null | undefined; error: string } {
   if (!result) return { option: undefined, error: '' }
-  if (result.kind === 'invalid') return { option: null, error: '开始日期不能晚于结束日期' }
+  if (result.kind === 'invalid') return { option: null, error: i18n.t('asset:trend.invalidRange') }
   if (result.kind === 'fail') return { option: undefined, error: result.message }
 
   const { data, grain, metric } = result
-  const labels = data.labels.map((label) => (grain === 'year' && /^\d{4}$/.test(label) ? `${label}年` : label))
+  const labels = data.labels.map((label) => (grain === 'year' && /^\d{4}$/.test(label) ? i18n.t('asset:trend.yearAxis', { year: label }) : label))
   const series = (data.series || []).map((item) => ({
-    name: item.name,
+    name: assetTypeLabel(item.key || item.name),
     type: 'line',
     stack: metric === 'net' ? 'net' : 'asset',
     stackStrategy: metric === 'net' ? undefined : 'samesign',
@@ -88,7 +90,7 @@ function buildView(result: TrendResult | undefined): { option: object | null | u
     data: item.values,
   }))
   if (!series.some((item) => item.data.some((value) => value != null))) {
-    return { option: null, error: '该区间没有盘点' }
+    return { option: null, error: i18n.t('asset:trend.noSnapshot') }
   }
 
   const legend = series.map((item, index) => {
@@ -123,9 +125,9 @@ function buildView(result: TrendResult | undefined): { option: object | null | u
       },
       formatter: (name: string) => {
         const item = legend.find((row) => row.name === name)
-        if (!item || item.last == null) return `${name} 无`
+        if (!item || item.last == null) return i18n.t('asset:trend.legendNone', { name })
         const tone = item.change == null || Math.abs(item.change) < 0.005 ? 'flat' : item.change > 0 ? 'up' : 'down'
-        return `${name}{tag|期末}{num|${signedShort(item.last)}}{tag|变化}{${tone}|${signedShort(item.change, true)}}`
+        return `${name}{tag|${i18n.t('asset:trend.legendEnd')}}{num|${signedShort(item.last)}}{tag|${i18n.t('asset:trend.legendChange')}}{${tone}|${signedShort(item.change, true)}}`
       },
     },
     grid: { left: 88, right: 16, top: series.length > 2 ? 88 : 52, bottom: labels.length > 18 ? 64 : 32 },
@@ -141,10 +143,16 @@ function buildView(result: TrendResult | undefined): { option: object | null | u
     },
     series,
   }
-  return { option, error: result.capped || data.capped ? '结束日期晚于当前月，只画到当前月' : '' }
+  return { option, error: result.capped || data.capped ? i18n.t('asset:trend.cappedNotice') : '' }
 }
 
 export function AssetTrend({ active, billId, memberId }: { active: boolean; billId: string; memberId: string }) {
+  const { t } = useTranslation(['asset', 'common'])
+  const locale = useLocale()
+  void locale
+  const GRAINS = GRAIN_KEYS.map((g) => ({ value: g.value, label: t('asset:' + g.key) }))
+  const RANGES = RANGE_KEYS.map((r) => ({ value: r.value, label: t('asset:' + r.key) }))
+  const METRICS = METRIC_KEYS.map((m) => ({ value: m.value, label: t('asset:' + m.key) }))
   const [range, setRange] = useState<TrendRange>('since')
   const [grain, setGrain] = useState<TrendGrain>('month')
   const [metric, setMetric] = useState<TrendMetric>('all')
@@ -166,7 +174,7 @@ export function AssetTrend({ active, billId, memberId }: { active: boolean; bill
         <div className="trend-toolbar">
           <div className="trend-tools">
             <div className="seg">
-              <span className="seg-label">粒度</span>
+              <span className="seg-label">{t('asset:trend.grainLabel')}</span>
               {GRAINS.map((item) => (
                 <button
                   key={item.value}
@@ -182,7 +190,7 @@ export function AssetTrend({ active, billId, memberId }: { active: boolean; bill
               ))}
             </div>
             <div className="seg">
-              <span className="seg-label">区间</span>
+              <span className="seg-label">{t('asset:trend.rangeLabel')}</span>
               {RANGES.map((item) => (
                 <button
                   key={item.value}
@@ -199,7 +207,7 @@ export function AssetTrend({ active, billId, memberId }: { active: boolean; bill
             </div>
           </div>
           <div className="seg">
-            <span className="seg-label">口径</span>
+            <span className="seg-label">{t('asset:trend.metricLabel')}</span>
             {METRICS.map((item) => (
               <button
                 key={item.value}
@@ -218,37 +226,37 @@ export function AssetTrend({ active, billId, memberId }: { active: boolean; bill
         {range === 'custom' ? (
           <div className="trend-custom">
             <label>
-              开始{' '}
+              {t('asset:trend.startLabel')}{' '}
               <DatePicker
                 picker="month"
                 value={dayjs(start)}
                 allowClear={false}
-                placeholder="开始月份"
+                placeholder={t('asset:trend.startPlaceholder')}
                 style={{ width: 160 }}
                 onChange={(value) => value && setStart(value.format('YYYY-MM'))}
               />
             </label>
             <label>
-              结束{' '}
+              {t('asset:trend.endLabel')}{' '}
               <DatePicker
                 picker="month"
                 value={dayjs(end)}
                 allowClear={false}
-                placeholder="结束月份"
+                placeholder={t('asset:trend.endPlaceholder')}
                 style={{ width: 160 }}
                 onChange={(value) => value && setEnd(value.format('YYYY-MM'))}
               />
             </label>
             <button type="button" className="asset-btn primary" onClick={commit}>
-              确定
+              {t('common:actions.confirm')}
             </button>
           </div>
         ) : null}
         <p className="month-note">
-          {metric === 'all' ? '流动资金、投资理财、固定资产和应收款从零轴向上堆叠。负债按负数画在零轴下方。' : '净资产 = 非负债合计 − 负债。'}
+          {metric === 'all' ? t('asset:trend.allDesc') : t('asset:trend.netDesc')}
           {grain === 'year'
-            ? '图例中的变化是区间内首个有数的年份到最后一年。每个点取该年在区间内最后一次有数的月份。'
-            : '图例中的变化是区间内首个有数的月份到最后一个月。'}
+            ? t('asset:trend.yearDesc')
+            : t('asset:trend.monthDesc')}
           {view.error ? <span className="down"> {view.error}</span> : null}
         </p>
         <div ref={host} className="trend" />

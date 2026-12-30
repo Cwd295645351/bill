@@ -1,11 +1,13 @@
 /** JSON-LD 节点构造，供页面注入 schema.org 结构化数据 */
 
-import { homeFaqItems } from './home-faq'
+import { getHomeFaqItems } from './home-faq'
+import { localizePath, stripLocalePrefix, type WebsiteLocale } from './i18n'
 import {
-  DEFAULT_DESCRIPTION,
+  getDefaultDescription,
+  getHtmlLang,
+  getSiteName,
   LOGO_PATH,
   OG_IMAGE_PATH,
-  SITE_NAME,
   toAbsoluteUrl,
 } from './site-identity'
 
@@ -16,57 +18,64 @@ export interface BreadcrumbItem {
   to?: string
 }
 
-export function organizationNode(siteUrl: string): JsonLdNode {
-  const origin = toAbsoluteUrl(siteUrl, '/')
+export function organizationNode(siteUrl: string, locale: WebsiteLocale = 'zh-CN'): JsonLdNode {
+  const rootOrigin = toAbsoluteUrl(siteUrl, '/')
+  const homeUrl = toAbsoluteUrl(siteUrl, locale === 'en-US' ? '/en/' : '/')
   return {
     '@type': 'Organization',
-    '@id': `${origin}#organization`,
-    name: SITE_NAME,
-    url: origin,
+    '@id': `${rootOrigin}#organization`,
+    name: getSiteName(locale),
+    url: homeUrl,
     logo: {
       '@type': 'ImageObject',
       url: toAbsoluteUrl(siteUrl, LOGO_PATH),
     },
-    description: DEFAULT_DESCRIPTION,
+    description: getDefaultDescription(locale),
   }
 }
 
-export function websiteNode(siteUrl: string): JsonLdNode {
-  const origin = toAbsoluteUrl(siteUrl, '/')
+export function websiteNode(siteUrl: string, locale: WebsiteLocale = 'zh-CN'): JsonLdNode {
+  const rootOrigin = toAbsoluteUrl(siteUrl, '/')
+  const homeUrl = toAbsoluteUrl(siteUrl, locale === 'en-US' ? '/en/' : '/')
   return {
     '@type': 'WebSite',
-    '@id': `${origin}#website`,
-    name: SITE_NAME,
-    url: origin,
-    inLanguage: 'zh-CN',
-    description: DEFAULT_DESCRIPTION,
-    publisher: { '@id': `${origin}#organization` },
+    '@id': `${homeUrl}#website`,
+    name: getSiteName(locale),
+    url: homeUrl,
+    inLanguage: getHtmlLang(locale),
+    description: getDefaultDescription(locale),
+    publisher: { '@id': `${rootOrigin}#organization` },
   }
 }
 
-export function softwareApplicationNode(siteUrl: string): JsonLdNode {
-  const origin = toAbsoluteUrl(siteUrl, '/')
+export function softwareApplicationNode(
+  siteUrl: string,
+  locale: WebsiteLocale = 'zh-CN',
+): JsonLdNode {
+  const rootOrigin = toAbsoluteUrl(siteUrl, '/')
+  const homeUrl = toAbsoluteUrl(siteUrl, locale === 'en-US' ? '/en/' : '/')
   return {
     '@type': 'SoftwareApplication',
-    name: SITE_NAME,
+    name: getSiteName(locale),
     applicationCategory: 'FinanceApplication',
     operatingSystem: 'Web',
-    url: origin,
-    description: DEFAULT_DESCRIPTION,
-    inLanguage: 'zh-CN',
+    url: homeUrl,
+    description: getDefaultDescription(locale),
+    inLanguage: getHtmlLang(locale),
     offers: {
       '@type': 'Offer',
       price: '0',
-      priceCurrency: 'CNY',
+      priceCurrency: locale === 'en-US' ? 'USD' : 'CNY',
     },
-    publisher: { '@id': `${origin}#organization` },
+    publisher: { '@id': `${rootOrigin}#organization` },
   }
 }
 
-export function faqPageNode(): JsonLdNode {
+export function faqPageNode(locale: WebsiteLocale = 'zh-CN'): JsonLdNode {
   return {
     '@type': 'FAQPage',
-    mainEntity: homeFaqItems.map((item) => ({
+    inLanguage: getHtmlLang(locale),
+    mainEntity: getHomeFaqItems(locale).map((item) => ({
       '@type': 'Question',
       name: item.q,
       acceptedAnswer: {
@@ -98,21 +107,23 @@ export function articleNode(input: {
   publishedAt?: string
   modifiedAt?: string
   author?: string
+  locale?: WebsiteLocale
 }): JsonLdNode {
-  const origin = toAbsoluteUrl(input.siteUrl, '/')
+  const locale = input.locale ?? 'zh-CN'
+  const rootOrigin = toAbsoluteUrl(input.siteUrl, '/')
   return {
     '@type': 'Article',
     headline: input.title,
     description: input.description,
-    inLanguage: 'zh-CN',
+    inLanguage: getHtmlLang(locale),
     mainEntityOfPage: input.canonical,
     datePublished: input.publishedAt,
     dateModified: input.modifiedAt || input.publishedAt,
     author: {
       '@type': 'Organization',
-      name: input.author || SITE_NAME,
+      name: input.author || getSiteName(locale),
     },
-    publisher: { '@id': `${origin}#organization` },
+    publisher: { '@id': `${rootOrigin}#organization` },
     image: toAbsoluteUrl(input.siteUrl, OG_IMAGE_PATH),
   }
 }
@@ -122,13 +133,15 @@ export function collectionPageNode(input: {
   description: string
   canonical: string
   items: Array<{ name: string; url: string }>
+  locale?: WebsiteLocale
 }): JsonLdNode {
+  const locale = input.locale ?? 'zh-CN'
   return {
     '@type': 'CollectionPage',
     name: input.name,
     description: input.description,
     url: input.canonical,
-    inLanguage: 'zh-CN',
+    inLanguage: getHtmlLang(locale),
     mainEntity: {
       '@type': 'ItemList',
       itemListElement: input.items.map((item, index) => ({
@@ -148,11 +161,19 @@ function normalizePath(path: string): string {
 }
 
 /** 根据路径生成面包屑；首页不展示 */
-export function breadcrumbsForPath(path: string, pageTitle: string): BreadcrumbItem[] {
-  const normalized = normalizePath(path)
-  if (normalized === '/') return []
-  const home: BreadcrumbItem = { label: '首页', to: '/' }
-  const labels: Record<string, string> = {
+export function breadcrumbsForPath(
+  path: string,
+  pageTitle: string,
+  locale: WebsiteLocale = 'zh-CN',
+): BreadcrumbItem[] {
+  const basePath = normalizePath(stripLocalePrefix(path))
+  if (basePath === '/') return []
+
+  const home: BreadcrumbItem = {
+    label: locale === 'en-US' ? 'Home' : '首页',
+    to: localizePath('/', locale),
+  }
+  const labelsZh: Record<string, string> = {
     '/features': '功能',
     '/scenarios': '场景',
     '/help': '帮助中心',
@@ -160,10 +181,24 @@ export function breadcrumbsForPath(path: string, pageTitle: string): BreadcrumbI
     '/privacy': '隐私政策',
     '/terms': '用户协议',
   }
-  if (normalized.startsWith('/help/') && normalized !== '/help') {
-    return [home, { label: '帮助中心', to: '/help' }, { label: pageTitle }]
+  const labelsEn: Record<string, string> = {
+    '/features': 'Features',
+    '/scenarios': 'Scenarios',
+    '/help': 'Help Center',
+    '/about': 'About',
+    '/privacy': 'Privacy Policy',
+    '/terms': 'Terms of Service',
   }
-  return [home, { label: labels[normalized] || pageTitle }]
+  const labels = locale === 'en-US' ? labelsEn : labelsZh
+
+  if (basePath.startsWith('/help/') && basePath !== '/help') {
+    return [
+      home,
+      { label: labels['/help'], to: localizePath('/help', locale) },
+      { label: pageTitle },
+    ]
+  }
+  return [home, { label: labels[basePath] || pageTitle }]
 }
 
 /** 组装全站 Organization + WebSite + 面包屑，以及页面附加节点 */
@@ -171,10 +206,15 @@ export function pageJsonLdGraph(input: {
   siteUrl: string
   pathname: string
   pageTitle: string
+  locale?: WebsiteLocale
   extra?: JsonLdNode[]
 }): JsonLdNode[] {
-  const graph: JsonLdNode[] = [organizationNode(input.siteUrl), websiteNode(input.siteUrl)]
-  const crumbs = breadcrumbsForPath(input.pathname, input.pageTitle)
+  const locale = input.locale ?? 'zh-CN'
+  const graph: JsonLdNode[] = [
+    organizationNode(input.siteUrl, locale),
+    websiteNode(input.siteUrl, locale),
+  ]
+  const crumbs = breadcrumbsForPath(input.pathname, input.pageTitle, locale)
   const crumbsLd = breadcrumbListNode(input.siteUrl, crumbs)
   if (crumbsLd) graph.push(crumbsLd)
   if (input.extra?.length) graph.push(...input.extra)

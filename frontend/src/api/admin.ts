@@ -38,11 +38,11 @@ export function getCatalogDefaults(params?: Record<string, unknown>) {
 export function createCatalogDefault(data: Record<string, unknown>) {
   return request({ url: 'admin/catalog-defaults', method: 'POST', data })
 }
-export function renameCatalogDefault(kind: string, id: string, name: string) {
+export function renameCatalogDefault(kind: string, id: string, name: string, nameEn?: string | null) {
   return request({
     url: `admin/catalog-defaults/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`,
     method: 'PUT',
-    data: { name },
+    data: nameEn === undefined ? { name } : { name, nameEn },
   })
 }
 export function deleteCatalogDefault(kind: string, id: string) {

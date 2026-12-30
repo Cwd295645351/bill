@@ -12,8 +12,13 @@ const toCents = (yuan: number | string | null | undefined) => Math.round(Number(
 /** 分转元，保留两位 */
 const fromCents = (cents: number) => Number((cents / 100).toFixed(2))
 
-/** 转账文案：甲 → 乙 转 100.00 元 */
-const formatLine = (fromName: string, toName: string, cents: number) => `${fromName} → ${toName} 转 ${(cents / 100).toFixed(2)} 元`
+import type { Locale } from '../../http/locale'
+
+/** 转账文案：甲 → 乙 转 100.00 元 / A → B pays 100.00 */
+const formatLine = (fromName: string, toName: string, cents: number, locale: Locale = 'zh-CN') =>
+  locale === 'en-US'
+    ? `${fromName} → ${toName} pays ${(cents / 100).toFixed(2)}`
+    : `${fromName} → ${toName} 转 ${(cents / 100).toFixed(2)} 元`
 
 /**
  * 把一笔金额分给当前成员。公共支出先加总，再用这个函数只分一次。
@@ -149,7 +154,8 @@ const buildSettlement = ({
   rules,
   quantityInputs,
   transactions,
-  weightTransactions
+  weightTransactions,
+  locale = 'zh-CN'
 }: {
   members?: SettlementMember[]
   rules?: SettlementRule[]
@@ -157,6 +163,7 @@ const buildSettlement = ({
   transactions?: SettlementRow[]
   /** 不传时与 transactions 相同，收入、扣减和分摊仍走一份流水 */
   weightTransactions?: SettlementRow[]
+  locale?: Locale
 }) => {
   const memberList = members || []
   const memberIds = new Set(memberList.map((member: SettlementMember) => member.userId))
@@ -347,7 +354,7 @@ const buildSettlement = ({
       })
     })
 
-  const settled = linesFromNets(memberList, parties)
+  const settled = linesFromNets(memberList, parties, locale)
 
   return {
     members: memberList.map((member: SettlementMember) => ({
@@ -422,7 +429,7 @@ interface YearSettlement {
  * @param parties 各参与人净额，分
  * @returns 一组结算句子和转账
  */
-const linesFromNets = (memberList: SettlementMember[], parties: SettlementParty[]) => {
+const linesFromNets = (memberList: SettlementMember[], parties: SettlementParty[], locale: Locale = 'zh-CN') => {
   const memberIds = new Set(memberList.map((member) => member.userId))
   const names: Record<string, string> = {}
   const netCents: Record<string, number> = {}
@@ -486,16 +493,16 @@ const linesFromNets = (memberList: SettlementMember[], parties: SettlementParty[
   )
   let lines: string[]
   if (memberList.length <= 1 && transfers.length === 0) {
-    lines = ['无需分账']
+    lines = [locale === 'en-US' ? 'No settlement needed' : '无需分账']
   } else if (memberList.length === 2 && !outsiderInvolved) {
     lines =
       transfers.length === 0
-        ? ['双方结清，无需转账']
-        : [formatLine(transfers[0].fromName || '', transfers[0].toName || '', transfers[0].cents || 0)]
+        ? [locale === 'en-US' ? 'Both parties are settled — no transfer needed' : '双方结清，无需转账']
+        : [formatLine(transfers[0].fromName || '', transfers[0].toName || '', transfers[0].cents || 0, locale)]
   } else if (transfers.length === 0) {
-    lines = ['各方结清，无需转账']
+    lines = [locale === 'en-US' ? 'All parties are settled — no transfer needed' : '各方结清，无需转账']
   } else {
-    lines = transfers.map((item) => formatLine(item.fromName || '', item.toName || '', item.cents || 0))
+    lines = transfers.map((item) => formatLine(item.fromName || '', item.toName || '', item.cents || 0, locale))
   }
 
   return {
@@ -539,7 +546,7 @@ const sumMoney = (
  * @param results 各自然年的分摊结果
  * @returns 与单次分摊相同形状的公开结果，不含 parties
  */
-const mergeSettlementResults = (memberList: SettlementMember[], results: YearSettlement[]) => {
+const mergeSettlementResults = (memberList: SettlementMember[], results: YearSettlement[], locale: Locale = 'zh-CN') => {
   const partyMap = new Map<string, SettlementParty>()
   results.forEach((result) => {
     result.parties.forEach((party) => {
@@ -549,7 +556,7 @@ const mergeSettlementResults = (memberList: SettlementMember[], results: YearSet
       partyMap.set(party.userId, current)
     })
   })
-  const settled = linesFromNets(memberList, [...partyMap.values()])
+  const settled = linesFromNets(memberList, [...partyMap.values()], locale)
   const members = memberList.map((member) => {
     const rows = results
       .map((result) => result.members.find((item) => item.userId === member.userId))

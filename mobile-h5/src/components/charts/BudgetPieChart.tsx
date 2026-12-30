@@ -1,3 +1,5 @@
+import { getCurrentLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useRef } from 'react'
 import * as echarts from 'echarts/core'
 import { PieChart } from 'echarts/charts'
@@ -10,7 +12,13 @@ const COLORS = ['#1f6f5b', '#3d8b74', '#c4893a', '#c2413a', '#6b7280', '#1f7a4d'
 
 /** 图例金额统一以「万」为单位 */
 function amountInWan(n: number) {
-  const wan = Math.round(Math.abs(Number(n) || 0) / 100) / 100
+  const abs = Math.abs(Number(n) || 0)
+  if (getCurrentLocale() === 'en-US') {
+    if (abs >= 1_000_000) return (abs / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M'
+    if (abs >= 1_000) return (abs / 1_000).toFixed(1).replace(/\.0$/, '') + 'k'
+    return String(Math.round(abs))
+  }
+  const wan = Math.round(abs / 100) / 100
   return (Math.abs(wan - Math.round(wan)) < 0.001 ? String(Math.round(wan)) : wan.toFixed(2)) + '万'
 }
 
@@ -19,6 +27,7 @@ function pctText(part: number, total: number) {
 }
 
 export default function BudgetPieChart({ slices }: { slices: { name: string; value: number }[] }) {
+  const { t } = useTranslation('budget')
   const el = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
 
@@ -103,7 +112,7 @@ export default function BudgetPieChart({ slices }: { slices: { name: string; val
     }
   }, [])
 
-  if (!alive.length) return <div className="budget-pie-empty">暂无</div>
+  if (!alive.length) return <div className="budget-pie-empty">{t('noData')}</div>
 
   return (
     <div className="budget-pie">

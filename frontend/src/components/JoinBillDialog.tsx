@@ -1,5 +1,6 @@
 import { Form, Input, Modal } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { joinBill } from '@/api/common'
 import { queryClient } from '@/queries/client'
 import { toast } from '@/utils/toast'
@@ -7,6 +8,7 @@ import { toast } from '@/utils/toast'
 type Props = { open: boolean; onOpenChange: (open: boolean) => void }
 
 export function JoinBillDialog({ open, onOpenChange }: Props) {
+  const { t } = useTranslation(['bill', 'common'])
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
 
@@ -22,10 +24,10 @@ export function JoinBillDialog({ open, onOpenChange }: Props) {
     try {
       const res = await joinBill(value)
       if (res.retCode !== 0) {
-        toast.error(res.message || '加入失败')
+        toast.error(res.message || t('bill:join.failed'))
         return
       }
-      toast.success('已加入账本')
+      toast.success(t('bill:join.success'))
       void queryClient.invalidateQueries({ queryKey: ['bills'] })
       form.resetFields()
       onOpenChange(false)
@@ -36,7 +38,7 @@ export function JoinBillDialog({ open, onOpenChange }: Props) {
 
   return (
     <Modal
-      title="加入账本"
+      title={t('bill:join.title')}
       open={open}
       onCancel={() => {
         form.resetFields()
@@ -44,8 +46,8 @@ export function JoinBillDialog({ open, onOpenChange }: Props) {
       }}
       onOk={() => void submit()}
       confirmLoading={loading}
-      okText="确定"
-      cancelText="取消"
+      okText={t('common:actions.confirm')}
+      cancelText={t('common:actions.cancel')}
       width={380}
       destroyOnHidden
     >
@@ -53,20 +55,20 @@ export function JoinBillDialog({ open, onOpenChange }: Props) {
         <Form.Item
           name="code"
           rules={[
-            { required: true, whitespace: true, message: '请输入分享码' },
+            { required: true, whitespace: true, message: t('bill:join.codeRequired') },
             {
               validator(_, value) {
                 const next = String(value || '').trim()
                 if (!next) return Promise.resolve()
                 if (!/^[A-Za-z0-9]{128}$/.test(next)) {
-                  return Promise.reject(new Error('分享码只包括英文、数字，长度为128位'))
+                  return Promise.reject(new Error(t('bill:join.codePattern')))
                 }
                 return Promise.resolve()
               },
             },
           ]}
         >
-          <Input placeholder="分享码" />
+          <Input placeholder={t('bill:join.codePlaceholder')} />
         </Form.Item>
       </Form>
     </Modal>

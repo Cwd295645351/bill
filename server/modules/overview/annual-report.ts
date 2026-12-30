@@ -10,6 +10,8 @@ import type {
 } from './types'
 import dayjs from 'dayjs'
 import { readBillRole } from '../access'
+import { loadCatalogNameEnMap, resolveCatalogNameEn, type CatalogNameEntry } from '../catalog'
+import type { Locale } from '../../http/locale'
 import { countsAsExpense } from '../budget/spend'
 import { loadYearBudget } from '../budget'
 import { fixMoney } from '../../utils/money'
@@ -34,6 +36,8 @@ export interface ExpenseSample {
   costTypeId: string
   /** 支出类型名称 */
   typeName: string
+  /** 支出类型英文默认名 */
+  typeNameEn?: string | null
   /** 金额，单位元 */
   money: number
 }
@@ -141,19 +145,25 @@ const buildYoyItem = (current: number, previous: number, comparable: boolean): A
  * @param previous 上一年汇总
  * @returns 按金额从高到低的分类
  */
-const buildCategories = (current: YearFacts, previous: YearFacts): AnnualCategory[] => {
+const buildCategories = (
+  current: YearFacts,
+  previous: YearFacts,
+  costNameEnMap?: Map<string, CatalogNameEntry>
+): AnnualCategory[] => {
   const shareComparable = previous.hasRecords && previous.totalExpense > 0 && current.totalExpense > 0
   const ids = new Set<string>([...current.categories.keys(), ...previous.categories.keys()])
   const list: AnnualCategory[] = []
   ids.forEach((id) => {
     const now = current.categories.get(id)
     const before = previous.categories.get(id)
+    const name = now?.name ?? before?.name ?? '未分类'
     const money = now?.money ?? 0
     const shareRaw = current.totalExpense > 0 ? (money / current.totalExpense) * 100 : 0
     const prevShareRaw = previous.totalExpense > 0 ? ((before?.money ?? 0) / previous.totalExpense) * 100 : 0
     list.push({
       costTypeId: id,
-      name: now?.name ?? before?.name ?? '未分类',
+      name,
+      nameEn: costNameEnMap ? resolveCatalogNameEn(costNameEnMap, id, name) : null,
       money,
       share: fixMoney(shareRaw),
       shareDelta: shareComparable ? fixMoney(shareRaw - prevShareRaw) : null,
@@ -203,7 +213,8 @@ const loadMembers = async (
  */
 export const getAnnualReport = async (
   data: AnnualReportInput,
-  userId?: string | null
+  userId?: string | null,
+  locale: Locale = 'zh-CN'
 ): Promise<[string, null] | [null, AnnualReportResult]> => {
   const billId = data.billId
   if (!billId) return ['账本id不能为空', null]
@@ -214,7 +225,11 @@ export const getAnnualReport = async (
   const year = data.year ?? currentYearInTimeZone(timezone)
   if (!isValidReportYear(year)) return ['年份不正确', null]
 
-  const [currentRows, previousRows] = await Promise.all([loadYearRows(billId, year), loadYearRows(billId, year - 1)])
+  const [currentRows, previousRows, nameEnMap] = await Promise.all([
+    loadYearRows(billId, year),
+    loadYearRows(billId, year - 1),
+    loadCatalogNameEnMap(billId)
+  ])
   const current = buildYearFacts(currentRows)
   const previous = buildYearFacts(previousRows)
   const comparable = previous.hasRecords
@@ -228,7 +243,7 @@ export const getAnnualReport = async (
     totalConsumption: buildYoyItem(current.totalConsumption, previous.totalConsumption, comparable),
     totalIncome: buildYoyItem(current.totalIncome, previous.totalIncome, comparable)
   }
-  const categories = buildCategories(current, previous)
+  const categories = buildCategories(current, previous, nameEnMap.cost)
   const budget = await loadYearBudget(billId, year)
 
   const result: AnnualReportResult = {
@@ -248,7 +263,10 @@ export const getAnnualReport = async (
   }
   result.insights = buildInsights({
     report: result,
-    expenseRows: current.expenseRows,
+    expenseRows: current.expenseRows.map((row) => ({
+      ...row,
+      typeNameEn: resolveCatalogNameEn(nameEnMap.cost, row.costTypeId, row.typeName)
+    })),
     budgetDetails: budget?.details ?? [],
     previous: {
       hasRecords: previous.hasRecords,
@@ -257,7 +275,9 @@ export const getAnnualReport = async (
       months: previous.months
     },
     clock: clockInTimeZone(timezone),
-    currentHasRecords: currentRows.length > 0
+    currentHasRecords: currentRows.length > 0,
+    locale
   })
   return [null, result]
 }
+

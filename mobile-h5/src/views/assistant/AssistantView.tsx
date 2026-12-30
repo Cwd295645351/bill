@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { NavBar } from 'antd-mobile'
@@ -10,6 +11,7 @@ import { AssistantHistoryDrawer } from '@/components/assistant/AssistantHistoryD
 import { AssistantPrefs } from '@/components/assistant/AssistantPrefs'
 
 export default function AssistantView() {
+  const { t } = useTranslation('assistant')
   const navigate = useNavigate()
   const { id } = useParams()
   const billId = String(id || '')
@@ -79,8 +81,8 @@ export default function AssistantView() {
                 void assistant.refreshHistory()
               }}
             >
-              历史
-              {hasOtherStreaming ? <span className="assistant-nav-dot" aria-label="其他会话正在回答" /> : null}
+              {t('history')}
+              {hasOtherStreaming ? <span className="assistant-nav-dot" aria-label={t('otherStreamingAria')} /> : null}
             </button>
             <button
               type="button"
@@ -92,13 +94,13 @@ export default function AssistantView() {
                 void assistant.loadPrefs()
               }}
             >
-              偏好
+              {t('prefs')}
             </button>
           </div>
         }
       >
         <div className="assistant-nav-title">
-          <span className="assistant-nav-title-main">账本助手</span>
+          <span className="assistant-nav-title-main">{t('title')}</span>
           <span className="assistant-nav-title-sub">{assistant.sessionTitle}</span>
         </div>
       </NavBar>

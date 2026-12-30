@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react'
-import { formatMoney } from '@/components/asset/shared'
+import { useTranslation } from 'react-i18next'
+import i18n, { useLocale } from '@/i18n'
+import { assetTypeLabel, channelLabel, formatMoney, turnaroundLabel } from '@/components/asset/shared'
 import type { AssetMember, SankeyData, SankeyNode } from '@/components/asset/types'
 import { useEChart } from '@/components/asset/use-echart'
 import { useSankeyData } from '@/queries/asset'
 
 type SankeyMode = 'amount' | 'ratio' | 'hidden'
 
-const MODES: { value: SankeyMode; label: string }[] = [
-  { value: 'amount', label: '金额' },
-  { value: 'ratio', label: '比例' },
-  { value: 'hidden', label: '隐藏金额' },
+const MODE_KEYS: { value: SankeyMode; key: string }[] = [
+  { value: 'amount', key: 'sankey.modeAmount' },
+  { value: 'ratio', key: 'sankey.modeRatio' },
+  { value: 'hidden', key: 'sankey.modeHidden' },
 ]
 
 const TYPE_COLOR: Record<string, string> = {
@@ -35,9 +37,9 @@ const nodeValue = (node: SankeyNode, links: SankeyData['links']) => {
 }
 
 const displayName = (node: SankeyNode) => {
-  if (node.kind === 'channel') return `渠道：${node.name}`
-  if (node.kind === 'cycle') return `周转周期：${node.name}`
-  return node.name
+  if (node.kind === 'channel') return i18n.t('asset:sankey.channelPrefix', { name: channelLabel(node.name) })
+  if (node.kind === 'cycle') return i18n.t('asset:sankey.cyclePrefix', { name: turnaroundLabel(node.name) })
+  return assetTypeLabel(node.name)
 }
 
 /** 构成图用 ECharts 桑基图。标注在前端切换，数字仍是实际金额 */
@@ -129,6 +131,10 @@ function buildOption(data: SankeyData, mode: SankeyMode, showMember: boolean, me
 type Props = { active: boolean; billId: string; memberId: string; members: AssetMember[] }
 
 export function AssetSankey({ active, billId, memberId, members }: Props) {
+  const { t } = useTranslation('asset')
+  const locale = useLocale()
+  void locale
+  const MODES = MODE_KEYS.map((m) => ({ value: m.value, label: t(m.key) }))
   const [mode, setMode] = useState<SankeyMode>('amount')
   const result = useSankeyData(billId, memberId, active).data
   const option = useMemo(

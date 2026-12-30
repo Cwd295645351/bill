@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { NavBar } from 'antd-mobile'
@@ -10,6 +11,7 @@ import './asset.css'
 const order = ['总资产', '总净资产', '流动资金', '投资理财', '固定资产', '应收款', '总负债']
 
 export default function MonthView() {
+  const { t } = useTranslation('asset')
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const billId = id
@@ -22,7 +24,7 @@ export default function MonthView() {
   const members = membersQuery.data || []
   const report = reportQuery.data || null
   const limit = year === nowYear ? new Date().getMonth() + 1 : 12
-  const error = reportQuery.isError ? (reportQuery.error as Error).message || '月历没有加载出来' : ''
+  const error = reportQuery.isError ? (reportQuery.error as Error).message || t('month.loadFailed') : ''
 
   useEffect(() => {
     view.bindBill(billId)
@@ -41,6 +43,7 @@ export default function MonthView() {
     const ytd = row?.yearChange
     return {
       name,
+      displayName: t(`monthLabels.${name}`, { defaultValue: name }),
       color: ASSET_COLORS[name] || '#1f6f5b',
       current: current == null ? '—' : name === '总净资产' ? signedText(current, view.hideAmount) : moneyText(current, view.hideAmount),
       change: current == null ? '—' : deltaText(ytd, view.hideAmount),
@@ -52,11 +55,11 @@ export default function MonthView() {
   return (
     <div className="asset-screen sub">
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f6f5f2' }}>
-        <NavBar onBack={() => navigate(-1)}>月历</NavBar>
+        <NavBar onBack={() => navigate(-1)}>{t('month.title')}</NavBar>
       </div>
       <div className="a-members">
         <button type="button" className={!view.memberId ? 'on' : ''} onClick={() => view.setMemberId('')}>
-          全部
+          {t('common:all')}
         </button>
         {members.map((item) => (
           <button
@@ -78,19 +81,18 @@ export default function MonthView() {
           ))}
         </div>
         <div className="a-note">
-          {year} 年。{year === nowYear ? '今年只画到本月，高亮的是本月。' : '这一年画满 12 个月，高亮的是 12 月。'}
-          没有盘点的月份留空。每一类按自己的最大值拉伸，和趋势不是同一张图。含固定资产。
+          {year === nowYear ? t('month.thisYearNote', { year }) : t('month.pastYearNote', { year })}
         </div>
       </section>
       {error ? <p className="a-hint warn">{error}</p> : null}
       {cards.map((item) => (
         <section key={item.name} className="a-card">
           <div className="a-top">
-            <span className="a-title">{item.name}</span>
+            <span className="a-title">{item.displayName}</span>
             <b>{item.current}</b>
           </div>
           <div className="a-note">
-            较年初 <span className={`a-change ${item.cls}`}>{item.change}</span>
+            {t('month.vsYearStart')} <span className={`a-change ${item.cls}`}>{item.change}</span>
           </div>
           <MonthBarChart values={item.values} color={item.color} highlight={limit} hidden={view.hideAmount} />
         </section>

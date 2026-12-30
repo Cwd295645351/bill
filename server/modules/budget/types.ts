@@ -22,6 +22,8 @@ export interface BudgetDetailResult {
   costTypeId?: string | null
   /** 支出类型名称 */
   costTypeName?: string | null
+  /** 支出类型英文默认名 */
+  costTypeNameEn?: string | null
   /** 该分类的预算金额，单位元 */
   budget: number
   /** 该分类已计入的支出，单位元 */
@@ -84,3 +86,4 @@ export interface DeleteBudgetInput {
   /** 预算年份，四位数字 */
   date: number
 }
+

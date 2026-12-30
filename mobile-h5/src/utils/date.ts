@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
+import i18n from '@/i18n'
 
-const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/
 
 export function dayStartTs(date: string | number): number {
@@ -29,11 +29,13 @@ export function toDayText(value: string | number | null | undefined): string {
 }
 
 export function formatDayLabel(ts: number | string): string {
-  return dayjs(Number(ts)).format('YYYY年MM月DD日')
+  return dayjs(Number(ts)).format(i18n.t('common:dateFormat'))
 }
 
 export function weekLabel(ts: number | string): string {
-  return WEEK[dayjs(Number(ts)).day()]
+  const days = i18n.t('common:weekdays', { returnObjects: true }) as string[]
+  const idx = dayjs(Number(ts)).day()
+  return Array.isArray(days) ? days[idx] || '' : ''
 }
 
 export function today(): string {

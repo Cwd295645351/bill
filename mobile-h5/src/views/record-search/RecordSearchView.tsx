@@ -1,3 +1,5 @@
+import { displayCatalogName } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
@@ -19,15 +21,7 @@ import { groupRecords, type DayGroup, type RecordItem } from '@/utils/records'
 import dayjs from 'dayjs'
 
 const PAGE_SIZE = 20
-const CONDITION_COLUMNS = [
-  [
-    { label: '大于等于', value: 'gte' },
-    { label: '大于', value: 'gt' },
-    { label: '等于', value: 'eq' },
-    { label: '小于等于', value: 'lte' },
-    { label: '小于', value: 'lt' },
-  ],
-]
+
 
 const MIN_DATE = new Date(2018, 0, 1)
 
@@ -36,6 +30,15 @@ function fmtDay(value: Date) {
 }
 
 export default function RecordSearchView() {
+  const { t, i18n } = useTranslation('record')
+  const locale = i18n.language === 'en-US' ? 'en-US' : 'zh-CN'
+  const CONDITION_COLUMNS = useMemo(() => [[
+    { label: t('search.cond.gte'), value: 'gte' },
+    { label: t('search.cond.gt'), value: 'gt' },
+    { label: t('search.cond.eq'), value: 'eq' },
+    { label: t('search.cond.lte'), value: 'lte' },
+    { label: t('search.cond.lt'), value: 'lt' },
+  ]], [t])
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const userId = useSessionStore((s) => s.userInfo?.userId) || ''
@@ -46,11 +49,11 @@ export default function RecordSearchView() {
   const [endDate, setEndDate] = useState('')
   const [remark, setRemark] = useState('')
   const [belongUserId, setBelongUserId] = useState('')
-  const [belongUserName, setBelongUserName] = useState('全部')
+  const [belongUserName, setBelongUserName] = useState(() => t('common:all'))
   const [categoryId, setCategoryId] = useState('')
-  const [categoryName, setCategoryName] = useState('全部分类')
+  const [categoryName, setCategoryName] = useState(() => t('allCategories'))
   const [conditionId, setConditionId] = useState('gte')
-  const [conditionName, setConditionName] = useState('大于等于')
+  const [conditionName, setConditionName] = useState(() => t('search.cond.gte'))
   const [rangeMoney, setRangeMoney] = useState('')
 
   const [users, setUsers] = useState<{ id: string; name: string }[]>([])
@@ -104,20 +107,20 @@ export default function RecordSearchView() {
 
   const userColumns = useMemo(
     () => [
-      [{ label: '全部', value: '' }, ...users.map((u) => ({ label: u.name, value: u.id }))],
+      [{ label: t('common:all'), value: '' }, ...users.map((u) => ({ label: u.name, value: u.id }))],
     ],
-    [users],
+    [users, t],
   )
 
   const categoryColumns = useMemo(() => {
     const list = type === 2 ? incomesTypes : costTypes
     return [
       [
-        { label: '全部分类', value: '' },
-        ...list.filter((c) => !c.isDel && !c.hidden).map((c) => ({ label: c.name, value: c.id })),
+        { label: t('allCategories'), value: '' },
+        ...list.filter((c) => !c.isDel && !c.hidden).map((c) => ({ label: displayCatalogName(c, locale), value: c.id })),
       ],
     ]
-  }, [type, incomesTypes, costTypes])
+  }, [type, incomesTypes, costTypes, t, locale])
 
   function rebuildGroups(list: RecordItem[]) {
     setGroups(groupRecords(list, userIdRef.current, usersRef.current, creatorIdRef.current))
@@ -126,7 +129,7 @@ export default function RecordSearchView() {
   function onType(next: number) {
     setType(next === 2 ? 2 : 1)
     setCategoryId('')
-    setCategoryName('全部分类')
+    setCategoryName(t('allCategories'))
   }
 
   async function load(reset: boolean) {
@@ -195,7 +198,7 @@ export default function RecordSearchView() {
   function onEdit(item: RecordItem) {
     if (photos.isOpen) return
     if (!item.canManage) {
-      Toast.show({ content: '只能编辑自己记的账单' })
+      Toast.show({ content: t('detail.onlyEditOwn') })
       return
     }
     sessionStorage.setItem('editingRecord', JSON.stringify(item))
@@ -243,17 +246,17 @@ export default function RecordSearchView() {
       if (qBelong) {
         setBelongUserId(qBelong)
         const hitUser = nextUsers.find((u) => u.id === qBelong)
-        setBelongUserName(hitUser?.name || '指定成员')
+        setBelongUserName(hitUser?.name || t('selectedMember'))
       }
       const qCostTypeId = q.get('costTypeId') || ''
       const qIncomesTypeId = q.get('incomesTypeId') || ''
       const qCategoryId = nextType === 2 ? qIncomesTypeId || qCostTypeId : qCostTypeId
-      let nextCategoryName = '全部分类'
+      let nextCategoryName = t('allCategories')
       if (qCategoryId) {
         setCategoryId(qCategoryId)
         const list = nextType === 2 ? nextIncomes : nextCost
         const hit = list.find((c: any) => c.id === qCategoryId)
-        nextCategoryName = hit?.name || '指定分类'
+        nextCategoryName = hit ? displayCatalogName(hit, locale) : t('selectedCategory')
         setCategoryName(nextCategoryName)
       }
       filtersRef.current = {
@@ -280,7 +283,7 @@ export default function RecordSearchView() {
 
   return (
     <div className="record-search">
-      <NavBar onBack={() => navigate(-1)}>搜索记账</NavBar>
+      <NavBar onBack={() => navigate(-1)}>{t('search.title')}</NavBar>
 
       <div className="record-search__filters">
         <div className="record-search__types">
@@ -289,55 +292,55 @@ export default function RecordSearchView() {
             className={`record-search__type${type === 1 ? ' on' : ''}`}
             onClick={() => onType(1)}
           >
-            支出
+            {t('expense')}
           </button>
           <button
             type="button"
             className={`record-search__type${type === 2 ? ' on' : ''}`}
             onClick={() => onType(2)}
           >
-            收入
+            {t('income')}
           </button>
         </div>
 
         <List>
-          <List.Item extra={beginDate || '请选择'} clickable arrow onClick={() => setShowBegin(true)}>
-            开始时间
+          <List.Item extra={beginDate || t('search.selectPlaceholder')} clickable arrow onClick={() => setShowBegin(true)}>
+            {t('search.beginDate')}
           </List.Item>
-          <List.Item extra={endDate || '请选择'} clickable arrow onClick={() => setShowEnd(true)}>
-            结束时间
+          <List.Item extra={endDate || t('search.selectPlaceholder')} clickable arrow onClick={() => setShowEnd(true)}>
+            {t('search.endDate')}
           </List.Item>
-          <List.Item extra={<Input value={remark} placeholder="备注关键字" clearable onChange={setRemark} />}>
-            内容
+          <List.Item extra={<Input value={remark} placeholder={t('search.remarkPlaceholder')} clearable onChange={setRemark} />}>
+            {t('search.content')}
           </List.Item>
           <List.Item extra={belongUserName} clickable arrow onClick={() => setShowUsers(true)}>
-            归属人
+            {t('search.belong')}
           </List.Item>
           <List.Item extra={categoryName} clickable arrow onClick={() => setShowCategory(true)}>
-            分类
+            {t('search.category')}
           </List.Item>
           <List.Item extra={conditionName} clickable arrow onClick={() => setShowCondition(true)}>
-            金额
+            {t('search.amount')}
           </List.Item>
-          <List.Item extra={<Input type="number" value={rangeMoney} placeholder="不填则不限制" clearable onChange={setRangeMoney} />}>
-            数值
+          <List.Item extra={<Input type="number" value={rangeMoney} placeholder={t('search.valuePlaceholder')} clearable onChange={setRangeMoney} />}>
+            {t('search.value')}
           </List.Item>
         </List>
 
         <div className="record-search__btn">
           <Button block color="primary" onClick={onSearch}>
-            搜索
+            {t('common:search')}
           </Button>
         </div>
       </div>
 
       {searched ? (
         <div className="record-search__list" onScroll={onScroll} ref={listEl}>
-          {!loading && !groups.length ? <Empty description="没有符合条件的记录" /> : null}
+          {!loading && !groups.length ? <Empty description={t('search.empty')} /> : null}
           {groups.map((group) => (
             <div key={group.date}>
               <div className="record-search__day">
-                {group.date} {group.week}　收 {group.incomes}　支 {group.cost}
+                {group.date} {group.week}  {t('incomeShort')} {group.incomes}  {t('expenseShort')} {group.cost}
               </div>
               {group.arr.map((record) => (
                 <div
@@ -357,8 +360,8 @@ export default function RecordSearchView() {
                     <div className="record-search__title">
                       <span className="record-search__cat-name">{record.category}</span>
                       <span className="record-search__sep">·</span>
-                      <span className="record-search__belong">{record.belongUserName || '全部'}</span>
-                      {record.mine ? <span className="record-search__mine-tag">我</span> : null}
+                      <span className="record-search__belong">{!record.belongUserIds?.length || record.belongUserName === '全部' ? t('common:all') : record.belongUserName}</span>
+                      {record.mine ? <span className="record-search__mine-tag">{t('meTag')}</span> : null}
                     </div>
                     {record.remark ? <div className="record-search__remark">{record.remark}</div> : null}
                     {record.images && record.images.length ? (
@@ -373,7 +376,7 @@ export default function RecordSearchView() {
                           onPreviewImages(record)
                         }}
                       >
-                        查看照片 {record.images.length}
+                        {t('viewPhotos', { count: record.images.length })}
                       </button>
                     ) : null}
                   </div>
@@ -384,15 +387,15 @@ export default function RecordSearchView() {
               ))}
             </div>
           ))}
-          {loading ? <div className="record-search__list-tip">加载中…</div> : null}
+          {loading ? <div className="record-search__list-tip">{t('common:loading')}</div> : null}
           {!loading && finished && groups.length ? (
-            <div className="record-search__list-tip">没有更多了</div>
+            <div className="record-search__list-tip">{t('noMore')}</div>
           ) : null}
         </div>
       ) : null}
 
       <DatePicker
-        title="开始时间"
+        title={t('search.beginDate')}
         visible={showBegin}
         value={beginValue}
         min={MIN_DATE}
@@ -405,7 +408,7 @@ export default function RecordSearchView() {
         }}
       />
       <DatePicker
-        title="结束时间"
+        title={t('search.endDate')}
         visible={showEnd}
         value={endValue}
         min={MIN_DATE}
@@ -418,35 +421,35 @@ export default function RecordSearchView() {
         }}
       />
       <Picker
-        title="归属人"
+        title={t('search.belong')}
         columns={userColumns}
         visible={showUsers}
         onClose={() => setShowUsers(false)}
         onConfirm={(val, extend) => {
           setBelongUserId(String(val[0] ?? ''))
-          setBelongUserName(String(extend.items[0]?.label || '全部'))
+          setBelongUserName(String(extend.items[0]?.label || t('common:all')))
           setShowUsers(false)
         }}
       />
       <Picker
-        title="分类"
+        title={t('search.category')}
         columns={categoryColumns}
         visible={showCategory}
         onClose={() => setShowCategory(false)}
         onConfirm={(val, extend) => {
           setCategoryId(String(val[0] ?? ''))
-          setCategoryName(String(extend.items[0]?.label || '全部分类'))
+          setCategoryName(String(extend.items[0]?.label || t('allCategories')))
           setShowCategory(false)
         }}
       />
       <Picker
-        title="金额条件"
+        title={t('search.amountConditionTitle')}
         columns={CONDITION_COLUMNS}
         visible={showCondition}
         onClose={() => setShowCondition(false)}
         onConfirm={(val, extend) => {
           setConditionId(String(val[0] || 'gte'))
-          setConditionName(String(extend.items[0]?.label || '大于等于'))
+          setConditionName(String(extend.items[0]?.label || t('search.cond.gte')))
           setShowCondition(false)
         }}
       />

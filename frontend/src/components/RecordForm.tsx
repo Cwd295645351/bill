@@ -1,3 +1,6 @@
+import { displayCatalogName } from '@/i18n/preset-catalog'
+import { useLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { PlusOutlined } from '@ant-design/icons'
 import { Button, DatePicker, Form, Input, InputNumber, Radio, Select, Upload } from 'antd'
 import dayjs from 'dayjs'
@@ -8,7 +11,7 @@ import { queryClient } from '@/queries/client'
 import { pickerString } from '@/utils/date'
 
 type Member = { id: string; name?: string; nickName?: string }
-type TypeItem = { id: string; name: string }
+type TypeItem = { id: string; name: string; nameEn?: string | null }
 
 const PUBLIC_OPTION = '__public__'
 
@@ -25,6 +28,8 @@ type Props = {
 }
 
 export function RecordForm({ billId, type, members, costTypes, incomeTypes, selfId, editing, onCancel, onSaved }: Props) {
+  const { t } = useTranslation(['record', 'common'])
+  const locale = useLocale()
   const [date, setDate] = useState(dayjs().format('YYYY-MM-DD'))
   const [costTypeId, setCostTypeId] = useState('')
   const [incomesTypeId, setIncomesTypeId] = useState('')
@@ -73,7 +78,7 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
     if (type === 2 && (allBelong || belongIds.length > 1)) {
       setAllBelong(false)
       setBelongIds([selfId].filter(Boolean))
-      toast.warning('收入只能选一名归属人，已改为自己')
+      toast.warning(t('record:form.incomeSingleBelongWarning'))
     }
     // 切到收入时强制单选归属
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,8 +107,8 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
 
   async function save() {
     const amount = Number(money)
-    const nextMoneyError = !(amount > 0) ? '金额必须为正数' : ''
-    const nextBelongError = type === 2 && (allBelong || belongIds.length !== 1) ? '收入必须选一名归属人' : ''
+    const nextMoneyError = !(amount > 0) ? t('record:form.amountPositiveError') : ''
+    const nextBelongError = type === 2 && (allBelong || belongIds.length !== 1) ? t('record:form.incomeBelongRequiredError') : ''
     setMoneyError(nextMoneyError)
     setBelongError(nextBelongError)
     if (nextMoneyError || nextBelongError) return
@@ -115,7 +120,7 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
         else if (p.file) {
           const up = await uploadTransactionImage(p.file, billId)
           if (up.retCode !== 0) {
-            toast.error(up.message || '照片没有保存成功')
+            toast.error(up.message || t('record:form.photoUploadFailed'))
             return
           }
           const id = (up.data as any)?.id
@@ -139,10 +144,10 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
       }
       const res = isEdit ? await editTransaction({ ...data, id: editing.id }) : await addTransaction(data)
       if (res.retCode !== 0) {
-        toast.error((isEdit ? '编辑交易明细失败，' : '新增交易明细失败，') + (res.message || ''))
+        toast.error((isEdit ? t('record:form.editFailedPrefix') : t('record:form.addFailedPrefix')) + (res.message || ''))
         return
       }
-      toast.success(isEdit ? '编辑交易明细成功' : '新增交易明细成功')
+      toast.success(isEdit ? t('record:form.editSuccess') : t('record:form.addSuccess'))
       void queryClient.invalidateQueries({ queryKey: ['transactions', billId] })
       onSaved()
     } finally {
@@ -154,11 +159,11 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
     const next = [...photos]
     for (const file of list) {
       if (next.length >= 9) {
-        toast.warning('最多 9 张')
+        toast.warning(t('record:form.maxPhotosWarning'))
         break
       }
       if (file.size > 10 * 1024 * 1024) {
-        toast.warning('单张照片不能超过 10MB')
+        toast.warning(t('record:form.photoSizeWarning'))
         continue
       }
       next.push({ file, viewUrl: URL.createObjectURL(file) })
@@ -168,54 +173,54 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
 
   const popup = { getPopupContainer: () => document.body }
   const dateField = (
-    <Form.Item label="日期">
+    <Form.Item label={t('record:form.date')}>
       <DatePicker
         className="w-full"
         value={date ? dayjs(date) : null}
         onChange={(_, s) => setDate(pickerString(s))}
-        placeholder="请选择"
+        placeholder={t('common:status.selectPlaceholder')}
         allowClear
         {...popup}
       />
     </Form.Item>
   )
   const costTypeField = (
-    <Form.Item label="支出类型">
+    <Form.Item label={t('record:form.costType')}>
       <Select
         className="w-full"
         showSearch
         optionFilterProp="label"
-        placeholder="请选择"
+        placeholder={t('common:status.selectPlaceholder')}
         allowClear
         value={costTypeId || undefined}
         onChange={(v) => setCostTypeId(v || '')}
-        options={costTypes.map((t) => ({ value: t.id, label: t.name }))}
+        options={costTypes.map((ct) => ({ value: ct.id, label: displayCatalogName(ct, locale) }))}
         {...popup}
       />
     </Form.Item>
   )
   const incomeTypeField = (
-    <Form.Item label="收入类型">
+    <Form.Item label={t('record:form.incomeType')}>
       <Select
         className="w-full"
         showSearch
         optionFilterProp="label"
-        placeholder="请选择"
+        placeholder={t('common:status.selectPlaceholder')}
         allowClear
         value={incomesTypeId || undefined}
         onChange={(v) => setIncomesTypeId(v || '')}
-        options={incomeTypes.map((t) => ({ value: t.id, label: t.name }))}
+        options={incomeTypes.map((it) => ({ value: it.id, label: displayCatalogName(it, locale) }))}
         {...popup}
       />
     </Form.Item>
   )
   const remarkField = (
-    <Form.Item label="内容">
-      <Input value={remark} placeholder="请输入" allowClear onChange={(e) => setRemark(e.target.value)} />
+    <Form.Item label={t('record:form.remark')}>
+      <Input value={remark} placeholder={t('record:filters.remarkPlaceholder')} allowClear onChange={(e) => setRemark(e.target.value)} />
     </Form.Item>
   )
   const moneyField = (
-    <Form.Item label="金额" required validateStatus={moneyError ? 'error' : ''} help={moneyError || undefined}>
+    <Form.Item label={t('record:form.amount')} required validateStatus={moneyError ? 'error' : ''} help={moneyError || undefined}>
       <InputNumber
         style={{ width: '100%' }}
         min={0.01}
@@ -223,7 +228,7 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
         step={0.01}
         controls={false}
         value={money}
-        placeholder="请输入"
+        placeholder={t('record:filters.remarkPlaceholder')}
         onChange={(v) => {
           setMoney(v == null ? null : Number(v))
           if (moneyError) setMoneyError('')
@@ -232,21 +237,21 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
     </Form.Item>
   )
   const belongField = (
-    <Form.Item label="归属人" required={type === 2} validateStatus={belongError ? 'error' : ''} help={belongError || undefined}>
+    <Form.Item label={t('record:form.belongUser')} required={type === 2} validateStatus={belongError ? 'error' : ''} help={belongError || undefined}>
       {type === 1 ? (
         <Select
           className="w-full"
           mode="multiple"
           showSearch
           optionFilterProp="label"
-          placeholder="请选择"
+          placeholder={t('common:status.selectPlaceholder')}
           maxTagCount="responsive"
           value={expenseBelongValue()}
           onChange={(next) => {
             onExpenseBelongChange(next)
             if (belongError) setBelongError('')
           }}
-          options={[{ value: PUBLIC_OPTION, label: '全部' }, ...memberOptions]}
+          options={[{ value: PUBLIC_OPTION, label: t('record:filters.all') }, ...memberOptions]}
           {...popup}
         />
       ) : (
@@ -254,7 +259,7 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
           className="w-full"
           showSearch
           optionFilterProp="label"
-          placeholder="请选择"
+          placeholder={t('common:status.selectPlaceholder')}
           value={belongIds[0] || undefined}
           onChange={(v) => {
             setAllBelong(false)
@@ -268,22 +273,22 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
     </Form.Item>
   )
   const reimbursementField = (
-    <Form.Item label="报销进度">
+    <Form.Item label={t('record:form.reimbursement')}>
       <Radio.Group className="reimburse-radios" value={reimbursement} onChange={(e) => setReimbursement(e.target.value)}>
-        <Radio value={0}>无需报销</Radio>
-        <Radio value={1}>待报销</Radio>
-        <Radio value={2}>已提交</Radio>
-        <Radio value={3}>已报销</Radio>
+        <Radio value={0}>{t('record:form.reimbNone')}</Radio>
+        <Radio value={1}>{t('record:form.reimbPending')}</Radio>
+        <Radio value={2}>{t('record:form.reimbSubmitted')}</Radio>
+        <Radio value={3}>{t('record:form.reimbDone')}</Radio>
       </Radio.Group>
     </Form.Item>
   )
   const photoField = (
-    <Form.Item label="照片">
+    <Form.Item label={t('record:form.photos')}>
       <div className="edit-photos">
         {photos.map((p, i) => (
           <div key={i} className="edit-photo">
             <img src={p.viewUrl} alt="" />
-            <button type="button" className="photo-remove" title="删除" onClick={() => setPhotos(photos.filter((_, j) => j !== i))}>×</button>
+            <button type="button" className="photo-remove" title={t('common:actions.delete')} onClick={() => setPhotos(photos.filter((_, j) => j !== i))}>×</button>
           </div>
         ))}
         {photos.length < 9 ? (
@@ -300,7 +305,7 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
           </Upload>
         ) : null}
       </div>
-      <p className="photo-tip">最多 9 张，单张不超过 10MB；单条新增与编辑均可附照片</p>
+      <p className="photo-tip">{t('record:form.photoTip')}</p>
     </Form.Item>
   )
 
@@ -332,13 +337,14 @@ export function RecordForm({ billId, type, members, costTypes, incomeTypes, self
       className="record-form"
       layout={isEdit ? 'horizontal' : 'vertical'}
       colon={false}
-      labelCol={isEdit ? { style: { width: 70 } } : undefined}
+      labelCol={isEdit ? { style: { width: locale === 'en-US' ? 132 : 70 } } : undefined}
+      wrapperCol={isEdit ? { style: { minWidth: 0, flex: 1 } } : undefined}
     >
       {fields}
       <Form.Item className="form-actions">
         <div className={isEdit ? 'dialog-actions' : 'side-actions'}>
-          <Button type="primary" loading={saving} onClick={() => void save()}>{isEdit ? '确定' : '保存'}</Button>
-          <Button disabled={saving} onClick={onCancel}>取消</Button>
+          <Button type="primary" loading={saving} onClick={() => void save()}>{isEdit ? t('common:actions.confirm') : t('common:actions.save')}</Button>
+          <Button disabled={saving} onClick={onCancel}>{t('common:actions.cancel')}</Button>
         </div>
       </Form.Item>
     </Form>

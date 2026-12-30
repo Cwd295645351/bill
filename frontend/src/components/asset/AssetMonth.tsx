@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
-import { changeClass, changeText, formatMoney, roundMoney } from '@/components/asset/shared'
+import { useTranslation } from 'react-i18next'
+import i18n, { useLocale } from '@/i18n'
+import { assetTypeLabel, changeClass, changeText, formatMoney, roundMoney } from '@/components/asset/shared'
 import type { MonthSeries } from '@/components/asset/types'
 import { useEChart } from '@/components/asset/use-echart'
 import { useMonthlyReport } from '@/queries/asset'
@@ -25,7 +27,7 @@ function buildOption(series: MonthSeries | undefined, color: string, highlight: 
     tooltip: { trigger: 'axis', valueFormatter: (value: unknown) => formatMoney(value == null ? null : Number(value)) },
     xAxis: {
       type: 'category',
-      data: Array.from({ length: 12 }, (_, month) => `${month + 1}月`),
+      data: Array.from({ length: 12 }, (_, month) => i18n.t('asset:month.monthAxis', { month: month + 1 })),
       axisLabel: {
         color: '#9aa193',
         fontSize: 11,
@@ -63,16 +65,18 @@ type CardProps = {
 }
 
 function MonthCard({ row, series, highlight, active }: CardProps) {
-  const option = useMemo(() => buildOption(series, row.color, highlight), [series, row.color, highlight])
+  const { t } = useTranslation('asset')
+  const locale = useLocale()
+  const option = useMemo(() => buildOption(series, row.color, highlight), [series, row.color, highlight, locale])
   const host = useEChart(option, active)
   return (
     <article className={`month-card${row.wide ? ' wide' : ''}`}>
       <header>
         <div>
-          <h3>{row.key}</h3>
+          <h3>{assetTypeLabel(row.key)}</h3>
           <div className="meta">
-            较年初 <span className={changeClass(series?.yearChange)}>{changeText(series?.yearChange)}</span> · 最后盘点{' '}
-            {series?.lastUpdate || '无'}
+            {t('month.vsYearStart')} <span className={changeClass(series?.yearChange)}>{changeText(series?.yearChange)}</span> · {t('month.lastSnapshot')}{' '}
+            {series?.lastUpdate || t('month.none')}
           </div>
         </div>
         <div className="num">{formatMoney(series?.current)}</div>
@@ -83,6 +87,7 @@ function MonthCard({ row, series, highlight, active }: CardProps) {
 }
 
 export function AssetMonth({ active, billId, memberId }: { active: boolean; billId: string; memberId: string }) {
+  const { t } = useTranslation('asset')
   const currentYear = dayjs().year()
   const [year, setYear] = useState(currentYear)
   const years = Array.from({ length: 6 }, (_, index) => currentYear - index)
@@ -93,7 +98,7 @@ export function AssetMonth({ active, billId, memberId }: { active: boolean; bill
   return (
     <section className="month-panel" style={active ? undefined : { display: 'none' }}>
       <div className="year-bar">
-        <span>年份</span>
+        <span>{t('month.yearLabel')}</span>
         {years.map((item) => (
           <button key={item} type="button" className={`asset-btn${year === item ? ' active' : ''}`} onClick={() => setYear(item)}>
             {item}
@@ -101,8 +106,8 @@ export function AssetMonth({ active, billId, memberId }: { active: boolean; bill
         ))}
       </div>
       <p className="month-note">
-        {year} 年。{year === currentYear ? '当年只统计到本月，高亮的是本月。' : '历史年统计到 12 月，高亮的是年末。'}
-        柱高按各图自己的最大值计算，数字是实际金额。总资产等于非负债之和，总净资产等于总资产减总负债。
+        {year === currentYear ? t('month.currentYearNote', { year }) : t('month.pastYearNote', { year })}
+        {t('month.formulaNote')}
       </p>
       <div className="month-grid">
         {MONTH_ROWS.map((row) => (

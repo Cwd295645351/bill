@@ -1,14 +1,16 @@
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { TabBar } from 'antd-mobile'
+import { useTranslation } from 'react-i18next'
 import { addTabIcon, billsTabIcon, mineTabIcon } from '@/components/tab-icons'
 
 const TABS = [
-  { key: '/bills', title: '账本', icon: billsTabIcon },
-  { key: '/record-add', title: '记一笔', icon: addTabIcon },
-  { key: '/mine', title: '我的', icon: mineTabIcon },
+  { key: '/bills', titleKey: 'tabs.bills', icon: billsTabIcon },
+  { key: '/record-add', titleKey: 'tabs.recordAdd', icon: addTabIcon },
+  { key: '/mine', titleKey: 'tabs.mine', icon: mineTabIcon },
 ]
 
 export default function MainTabLayout() {
+  const { t } = useTranslation('common')
   const location = useLocation()
   const navigate = useNavigate()
   const active = TABS.find((item) => location.pathname === item.key)?.key || '/bills'
@@ -24,7 +26,7 @@ export default function MainTabLayout() {
         safeArea
       >
         {TABS.map((item) => (
-          <TabBar.Item key={item.key} icon={item.icon} title={item.title} />
+          <TabBar.Item key={item.key} icon={item.icon} title={t(item.titleKey)} />
         ))}
       </TabBar>
       <style>{`

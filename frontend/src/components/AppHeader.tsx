@@ -1,10 +1,12 @@
 import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
-import { UserOutlined } from '@ant-design/icons'
+import { GlobalOutlined, UserOutlined } from '@ant-design/icons'
 import { Popover } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { logout } from '@/api/common'
 import { JoinBillDialog } from '@/components/JoinBillDialog'
 import { ProfileDialog } from '@/components/ProfileDialog'
+import { toggleLocale, useLocale } from '@/i18n'
 import { queryClient } from '@/queries/client'
 import {
   billTabPath,
@@ -16,16 +18,34 @@ import {
 } from '@/session'
 import { currentPathForRedirect, navigateToLogin } from '@/session/nav'
 
-const BILL_MENUS: { label: string; value: BillTab }[] = [
-  { label: '记账', value: 'record' },
-  { label: '概览', value: 'overview' },
-  { label: '年度回顾', value: 'annual-report' },
-  { label: '预算', value: 'budget' },
-  { label: '计划', value: 'plan' },
-  { label: '资产', value: 'asset' },
+const BILL_MENU_VALUES: { key: string; value: BillTab }[] = [
+  { key: 'nav.record', value: 'record' },
+  { key: 'nav.overview', value: 'overview' },
+  { key: 'nav.annualReport', value: 'annual-report' },
+  { key: 'nav.budget', value: 'budget' },
+  { key: 'nav.plan', value: 'plan' },
+  { key: 'nav.asset', value: 'asset' },
 ]
 
+
+function formatCompactMoney(raw: string | number, locale: 'zh-CN' | 'en-US'): string {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return String(raw ?? '0.00')
+  const abs = Math.abs(n)
+  const sign = n < 0 ? '-' : ''
+  if (abs < 10000) return n.toFixed(2)
+  if (locale === 'en-US') {
+    if (abs >= 1e9) return sign + (abs / 1e9).toFixed(2) + 'B'
+    if (abs >= 1e6) return sign + (abs / 1e6).toFixed(2) + 'M'
+    return sign + (abs / 1e3).toFixed(2) + 'k'
+  }
+  if (abs >= 1e8) return sign + (abs / 1e8).toFixed(2) + '亿'
+  return sign + (abs / 1e4).toFixed(2) + '万'
+}
+
 export function AppHeader() {
+  const { t } = useTranslation('common')
+  const locale = useLocale()
   const navigate = useNavigate()
   const location = useLocation()
   const params = useParams({ strict: false }) as { billId?: string }
@@ -60,8 +80,14 @@ export function AppHeader() {
   }, [billId, location.pathname])
 
   const menus = billId
-    ? [...BILL_MENUS, ...(isAdmin ? [{ label: '后台', value: 'admin' as const }] : [])]
-    : [{ label: '账本', value: 'bills' as const }, ...(isAdmin ? [{ label: '后台', value: 'admin' as const }] : [])]
+    ? [
+        ...BILL_MENU_VALUES.map((m) => ({ label: t(m.key), value: m.value })),
+        ...(isAdmin ? [{ label: t('nav.admin'), value: 'admin' as const }] : []),
+      ]
+    : [
+        { label: t('nav.bills'), value: 'bills' as const },
+        ...(isAdmin ? [{ label: t('nav.admin'), value: 'admin' as const }] : []),
+      ]
 
   function go(value: string) {
     if (value === 'bills') {
@@ -96,7 +122,7 @@ export function AppHeader() {
   return (
     <header className="relative flex h-[60px] shrink-0 items-center border-b border-[var(--ledger-line)] bg-[var(--ledger-surface)]">
       <Link to="/layout/bill" className="ml-[22px] text-2xl font-bold text-[var(--ledger-ink)] no-underline hover:text-[var(--ledger-accent)]">
-        记亿由薪
+        {t('brand')}
       </Link>
       <nav className="pc-header-nav">
         {menus.map((item) => (
@@ -110,12 +136,20 @@ export function AppHeader() {
           </button>
         ))}
       </nav>
+      <button
+        type="button"
+        title={t('langSwitch.title')}
+        onClick={toggleLocale}
+        className="absolute right-[68px] inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--ledger-line)] bg-transparent px-2.5 text-xs font-medium text-[var(--ledger-muted)] transition-colors hover:border-[var(--ledger-accent)] hover:text-[var(--ledger-accent)]"
+      >
+        <GlobalOutlined />
+        <span>{t('langSwitch.label')}</span>
+      </button>
       <Popover
         trigger="click"
         placement="bottomRight"
         open={userOpen}
         onOpenChange={setUserOpen}
-        overlayClassName="bill-information"
         classNames={{ root: 'bill-information' }}
         content={
           <div>
@@ -127,12 +161,12 @@ export function AppHeader() {
             </div>
             <div className="num-line">
               <div className="item">
-                <div className="num is-expense">{expenses}</div>
-                <div className="label">总支出</div>
+                <div className="num is-expense" title={expenses}>{formatCompactMoney(expenses, locale)}</div>
+                <div className="label">{t('userMenu.totalExpense')}</div>
               </div>
               <div className="item">
-                <div className="num is-income">{incomes}</div>
-                <div className="label">总收入</div>
+                <div className="num is-income" title={incomes}>{formatCompactMoney(incomes, locale)}</div>
+                <div className="label">{t('userMenu.totalIncome')}</div>
               </div>
             </div>
             <button
@@ -143,7 +177,7 @@ export function AppHeader() {
                 setProfileOpen(true)
               }}
             >
-              修改个人信息
+              {t('userMenu.editProfile')}
             </button>
             <button
               type="button"
@@ -153,10 +187,10 @@ export function AppHeader() {
                 setJoinOpen(true)
               }}
             >
-              加入账本
+              {t('userMenu.joinBill')}
             </button>
             <button type="button" className="logout" onClick={onLogout}>
-              退出登录
+              {t('userMenu.logout')}
             </button>
           </div>
         }

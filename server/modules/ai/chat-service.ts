@@ -31,6 +31,8 @@ import {
   type ChatIntent
 } from './intent-gate'
 import { runAskStream } from './agent-runtime'
+import { getRequestLocale, parseBodyLocale } from '../../http/locale'
+import { translateMessage } from '../../http/messages'
 import { acquireSessionExclusive, registerActiveStream } from './active-streams'
 import { assembleCitations, stripUnsafeAssistantText, type CitationsPayload } from './citations'
 
@@ -89,10 +91,12 @@ export const handleChat = async (
     billId?: string
     sessionId?: string
     timezone?: string
+    locale?: string
     messages?: UIMessage[]
   },
   userId: string
 ): Promise<'streamed' | ChatJsonResult> => {
+  const locale = parseBodyLocale(body?.locale) ?? getRequestLocale(ctx as unknown as import('../../http/locale').LocaleContext)
   const started = Date.now()
   const parsed = chatBodySchema.safeParse(body ?? {})
   if (!parsed.success) {
@@ -149,7 +153,7 @@ export const handleChat = async (
   try {
 
   // 规则快拒（不计次，落库）
-  const fast = ruleFastReject(userText)
+  const fast = ruleFastReject(userText, locale)
   if (fast) {
     await chatStore.appendTurn({
       sessionId,
@@ -204,8 +208,10 @@ export const handleChat = async (
     if (!style && !focus) patch.answerStyle = 'concise'
     const [err, prefs] = await preferenceStore.upsertPreferences(userId, billId, patch)
     const reply = err
-      ? err
-      : `已更新助手偏好：风格 ${prefs!.answerStyle}，侧重点 ${prefs!.amountFocus}。`
+      ? translateMessage(err, locale)
+      : locale === 'en-US'
+        ? `Assistant preferences updated: style ${prefs!.answerStyle === 'detailed' ? 'detailed' : 'concise'}, focus ${prefs!.amountFocus === 'expense' ? 'total expense' : 'total spending'}.`
+        : `已更新助手偏好：风格 ${prefs!.answerStyle}，侧重点 ${prefs!.amountFocus}。`
     await chatStore.appendTurn({
       sessionId,
       userId,
@@ -226,7 +232,10 @@ export const handleChat = async (
 
   if (intent === 'clear_preference') {
     await preferenceStore.clearPreferences(userId, billId)
-    const reply = '已清空本账本的助手偏好，后续按默认简洁风格回答。'
+    const reply =
+      locale === 'en-US'
+        ? 'Assistant preferences for this ledger have been reset. Replies will use the default concise style.'
+        : '已清空本账本的助手偏好，后续按默认简洁风格回答。'
     await chatStore.appendTurn({
       sessionId,
       userId,
@@ -245,7 +254,7 @@ export const handleChat = async (
     return 'streamed'
   }
 
-  const rejectText = replyForIntent(intent)
+  const rejectText = replyForIntent(intent, locale)
   if (rejectText) {
     await chatStore.appendTurn({
       sessionId,
@@ -266,7 +275,7 @@ export const handleChat = async (
   }
 
   if (!isToolIntent(intent)) {
-    const reply = replyForIntent('reject_off_topic')!
+    const reply = replyForIntent('reject_off_topic', locale)!
     await chatStore.appendTurn({
       sessionId,
       userId,
@@ -320,6 +329,7 @@ export const handleChat = async (
     todayLabel: todayLabel(tz.timeZone),
     prefs,
     uiMessages: messages,
+    locale,
     clientSignal: clientAbort.signal
   })
 
@@ -334,7 +344,7 @@ export const handleChat = async (
       onError: (err) => {
         clearTimer()
         console.error('问数流失败：', err)
-        return messageFor('upstream_invalid')
+        return translateMessage(messageFor('upstream_invalid'), locale)
       }
     })
     .pipeThrough(
@@ -383,7 +393,7 @@ export const handleChat = async (
           userId,
           billId,
           userContent: userText,
-          assistantContent: `${partial}\n\n> 已停止生成`
+          assistantContent: `${partial}\n\n${locale === 'en-US' ? '> Generation stopped' : '> 已停止生成'}`
         })
         .catch(() => undefined)
     }
@@ -414,7 +424,7 @@ export const handleChat = async (
           userId,
           billId,
           userContent: userText,
-          assistantContent: '查询失败，请稍后重试。'
+          assistantContent: locale === 'en-US' ? 'Query failed. Please try again later.' : '查询失败，请稍后重试。'
         })
         audit({
           upstreamRequested: true,
@@ -458,7 +468,7 @@ export const handleChat = async (
         userId,
         billId,
         userContent: userText,
-        assistantContent: '查询超时或失败，请稍后重试。'
+        assistantContent: locale === 'en-US' ? 'Query timed out or failed. Please try again later.' : '查询超时或失败，请稍后重试。'
       }).catch(() => undefined)
       audit({
         upstreamRequested: true,
@@ -478,4 +488,5 @@ export const handleChat = async (
     if (!holdUntilPersist) releaseSession()
   }
 }
+
 

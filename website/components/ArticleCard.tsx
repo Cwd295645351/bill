@@ -1,4 +1,5 @@
 import { SiteLink as Link } from '@/components/SiteLink'
+import type { WebsiteLocale } from '@/lib/i18n'
 
 interface ArticleCardProps {
   title: string
@@ -6,9 +7,17 @@ interface ArticleCardProps {
   category: string
   publishedAt: string
   to: string
+  locale?: WebsiteLocale
 }
 
-export function ArticleCard({ title, summary, category, publishedAt, to }: ArticleCardProps) {
+export function ArticleCard({
+  title,
+  summary,
+  category,
+  publishedAt,
+  to,
+  locale = 'zh-CN',
+}: ArticleCardProps) {
   return (
     <article className="article-card surface">
       <p className="article-card__meta">
@@ -20,7 +29,7 @@ export function ArticleCard({ title, summary, category, publishedAt, to }: Artic
       </h2>
       <p>{summary}</p>
       <Link className="article-card__more" href={to}>
-        阅读全文
+        {locale === 'en-US' ? 'Read article' : '阅读全文'}
       </Link>
     </article>
   )

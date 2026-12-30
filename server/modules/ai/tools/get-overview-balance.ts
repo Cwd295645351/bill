@@ -7,6 +7,33 @@ import { getBlance } from '../../overview/query-service'
 import { resolveRelativeRange, DEFAULT_TZ } from '../relative-range'
 import type { ToolBillContext } from './list-transactions'
 
+const BELONG_EN_MAP: Record<string, string> = {
+  全部: 'All',
+  共同: 'Shared',
+  公共: 'Public',
+  未指定: 'Unspecified',
+  其他: 'Other'
+}
+
+const localizeOverviewForEn = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(localizeOverviewForEn)
+  if (!value || typeof value !== 'object') return value
+  const rec = value as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(rec)) {
+    if ((k === 'belongUserName' || k === 'belongName' || k === 'userName') && typeof v === 'string' && BELONG_EN_MAP[v]) {
+      out[k] = BELONG_EN_MAP[v]
+    } else if (k === 'name' && typeof v === 'string' && BELONG_EN_MAP[v]) {
+      out[k] = BELONG_EN_MAP[v]
+    } else if (k === 'name' && typeof rec.nameEn === 'string' && rec.nameEn.trim()) {
+      out[k] = rec.nameEn.trim()
+    } else {
+      out[k] = localizeOverviewForEn(v)
+    }
+  }
+  return out
+}
+
 export const createGetOverviewBalanceTool = (ctx: ToolBillContext) =>
   tool({
     description:
@@ -31,7 +58,7 @@ export const createGetOverviewBalanceTool = (ctx: ToolBillContext) =>
         rangeLabel: range.label,
         beginDate: range.beginDate,
         endDate: range.endDate,
-        data: res
+        data: ctx.locale === 'en-US' ? localizeOverviewForEn(res) : res
       }
     }
   })

@@ -3,6 +3,9 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button, Form, InputNumber, Modal, Select } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocale } from '@/i18n'
+import { displayCatalogName } from '@/i18n/preset-catalog'
 import * as echarts from 'echarts'
 import { toast } from '@/utils/toast'
 import { useBillDetail } from '@/queries/bills'
@@ -31,6 +34,8 @@ function costColor(percent: number) {
 }
 
 function BudgetPage() {
+  const { t } = useTranslation(['budget', 'common'])
+  const locale = useLocale()
   const { billId } = Route.useParams()
   const navigate = useNavigate()
   const search = Route.useSearch()
@@ -38,7 +43,7 @@ function BudgetPage() {
   const q = useBudgetList(billId, year)
   const mut = useBudgetMutations(billId)
   const bill = useBillDetail(billId).data as any
-  const types = ((bill?.costTypes || []) as { id: string; name: string; hidden?: boolean }[]).filter((t) => !t.hidden)
+  const types = ((bill?.costTypes || []) as { id: string; name: string; nameEn?: string | null; hidden?: boolean }[]).filter((ct) => !ct.hidden)
   const yearRow = (q.data || {}) as { totalBudget?: number; currCost?: number; details?: any[] }
   const list = Array.isArray(yearRow.details) ? yearRow.details : []
   const [addForm] = Form.useForm()
@@ -49,8 +54,8 @@ function BudgetPage() {
   const moneyRules = [
     {
       validator(_: unknown, value: unknown) {
-        if (value == null || value === '') return Promise.reject(new Error('请输入金额'))
-        if (!(Number(value) > 0)) return Promise.reject(new Error('金额必须为正数'))
+        if (value == null || value === '') return Promise.reject(new Error(t('budget:amountRequired')))
+        if (!(Number(value) > 0)) return Promise.reject(new Error(t('budget:amountPositive')))
         return Promise.resolve()
       },
     },
@@ -61,7 +66,7 @@ function BudgetPage() {
     const chart = echarts.init(pieRef.current)
     chart.setOption({
       title: {
-        text: '各支出类型预算占比',
+        text: t('budget:chartTitle'),
         left: 'center',
         top: 40,
         textStyle: { fontSize: 14, fontWeight: 600, color: '#1f2430' },
@@ -76,10 +81,10 @@ function BudgetPage() {
       },
       color: PIE_COLORS,
       series: [{
-        name: '各支出类型占比',
+        name: t('budget:chartSeriesName'),
         type: 'pie',
         radius: '30%',
-        data: list.map((item: any) => ({ value: item.budget, name: item.costTypeName })),
+        data: list.map((item: any) => ({ value: item.budget, name: displayCatalogName({ name: item.costTypeName, nameEn: item.costTypeNameEn }, locale) })),
         emphasis: { itemStyle: { shadowBlur: 10, shadowOffsetX: 0, shadowColor: 'rgba(0, 0, 0, 0.5)' } },
       }],
     }, true)
@@ -89,15 +94,15 @@ function BudgetPage() {
       window.removeEventListener('resize', onResize)
       chart.dispose()
     }
-  }, [list])
+  }, [list, locale, t])
 
   async function addBudget() {
     try {
       const values = await addForm.validateFields()
       const res = await mut.add.mutateAsync({ costTypeId: values.costTypeId, money: values.money, date: year })
-      if (res.retCode !== 0) toast.error(res.message ? `新增预算失败，${res.message}` : '新增失败')
+      if (res.retCode !== 0) toast.error(res.message ? t('budget:addFailedWithMsg', { message: res.message }) : t('budget:addFailed'))
       else {
-        toast.success('新增预算成功')
+        toast.success(t('budget:addSuccess'))
         addForm.resetFields()
       }
     } catch {
@@ -110,9 +115,9 @@ function BudgetPage() {
     try {
       const values = await editForm.validateFields()
       const res = await mut.edit.mutateAsync({ id: edit.id, money: values.money, date: year })
-      if (res.retCode !== 0) toast.error(res.message ? `编辑预算失败，${res.message}` : '编辑失败')
+      if (res.retCode !== 0) toast.error(res.message ? t('budget:editFailedWithMsg', { message: res.message }) : t('budget:editFailed'))
       else {
-        toast.success('编辑预算成功')
+        toast.success(t('budget:editSuccess'))
         setEdit(null)
       }
     } catch {
@@ -124,31 +129,31 @@ function BudgetPage() {
     <div className="pc-budget">
       <aside className="side">
         <div className="total">
-          <div className="label">年度预算</div>
+          <div className="label">{t('budget:annualBudget')}</div>
           <div className="num">{Number(yearRow.totalBudget || 0).toFixed(2)}</div>
         </div>
         <div className="total is-expense">
-          <div className="label">年度支出</div>
+          <div className="label">{t('budget:annualExpense')}</div>
           <div className="num">{Number(yearRow.currCost || 0).toFixed(2)}</div>
         </div>
         <div ref={pieRef} className="budget-pie" />
         <div className="add-box">
-          <div className="title">新增预算</div>
+          <div className="title">{t('budget:addTitle')}</div>
           <Form form={addForm} layout="vertical" size="small" onFinish={() => void addBudget()}>
-            <Form.Item name="costTypeId" label="支出类型" rules={[{ required: true, message: '请选择支出类型' }]}>
+            <Form.Item name="costTypeId" label={t('budget:costType')} rules={[{ required: true, message: t('budget:costTypeRequired') }]}>
               <Select
-                placeholder="请选择"
+                placeholder={t('common:status.selectPlaceholder')}
                 allowClear
                 showSearch
                 optionFilterProp="label"
-                options={types.map((t) => ({ value: t.id, label: t.name }))}
+                options={types.map((ct) => ({ value: ct.id, label: displayCatalogName(ct, locale) }))}
               />
             </Form.Item>
-            <Form.Item name="money" label="金额" rules={moneyRules}>
-              <InputNumber style={{ width: '100%' }} controls={false} min={0} precision={2} step={0.01} placeholder="请输入" />
+            <Form.Item name="money" label={t('budget:amount')} rules={moneyRules}>
+              <InputNumber style={{ width: '100%' }} controls={false} min={0} precision={2} step={0.01} placeholder={t('budget:amountPlaceholder')} />
             </Form.Item>
             <Form.Item className="query-action">
-              <Button type="primary" htmlType="submit" loading={mut.add.isPending}>保存</Button>
+              <Button type="primary" htmlType="submit" loading={mut.add.isPending}>{t('common:actions.save')}</Button>
             </Form.Item>
           </Form>
         </div>
@@ -162,10 +167,10 @@ function BudgetPage() {
               className="card"
               onClick={() => void navigate({ to: billTabPath(billId, 'record'), search: { costTypeId: item.costTypeId } })}
             >
-              <div className="type">{item.costTypeName}</div>
-              <div className="tips">预算：{Number(item.budget).toFixed(2)}</div>
+              <div className="type">{displayCatalogName({ name: item.costTypeName, nameEn: item.costTypeNameEn }, locale)}</div>
+              <div className="tips">{t('budget:budgetLabel', { value: Number(item.budget).toFixed(2) })}</div>
               <div className="line budget" />
-              <div className="tips">花费：{Number(item.cost).toFixed(2)}</div>
+              <div className="tips">{t('budget:costLabel', { value: Number(item.cost).toFixed(2) })}</div>
               <div className="line cost">
                 <div style={{ height: '100%', width: `${percent * 100}%`, background: costColor(percent) }} />
               </div>
@@ -188,15 +193,15 @@ function BudgetPage() {
                   icon={<DeleteOutlined />}
                   onClick={() => {
                     Modal.confirm({
-                      title: '您确定要删除吗？',
-                      content: '删除后数据将无法恢复',
-                      okText: '确定',
-                      cancelText: '取消',
+                      title: t('budget:deleteConfirmTitle'),
+                      content: t('budget:deleteConfirmContent'),
+                      okText: t('common:actions.confirm'),
+                      cancelText: t('common:actions.cancel'),
                       width: 380,
                       onOk: async () => {
                         const res = await mut.remove.mutateAsync({ id: item.id, date: year, billId })
-                        if (res.retCode !== 0) toast.error(res.message ? `删除预算失败，${res.message}` : '删除失败')
-                        else toast.success('删除预算成功')
+                        if (res.retCode !== 0) toast.error(res.message ? t('budget:deleteFailedWithMsg', { message: res.message }) : t('budget:deleteFailed'))
+                        else toast.success(t('budget:deleteSuccess'))
                       },
                     })
                   }}
@@ -207,7 +212,7 @@ function BudgetPage() {
         })}
       </div>
       <Modal
-        title="编辑预算"
+        title={t('budget:editTitle')}
         className="edit-budget-dialog"
         open={Boolean(edit)}
         onCancel={() => setEdit(null)}
@@ -216,21 +221,21 @@ function BudgetPage() {
         destroyOnHidden
       >
         <Form form={editForm} layout="vertical" size="small" onFinish={() => void saveEdit()}>
-          <Form.Item label="支出类型" required>
+          <Form.Item label={t('budget:costType')} required>
             <Select
               disabled
               value={edit?.costTypeId}
-              options={types.map((t) => ({ value: t.id, label: t.name }))}
+              options={types.map((ct) => ({ value: ct.id, label: displayCatalogName(ct, locale) }))}
             />
           </Form.Item>
-          <Form.Item name="money" label="金额" rules={moneyRules}>
-            <InputNumber style={{ width: '100%' }} controls={false} min={0} precision={2} step={0.01} placeholder="请输入" />
+          <Form.Item name="money" label={t('budget:amount')} rules={moneyRules}>
+            <InputNumber style={{ width: '100%' }} controls={false} min={0} precision={2} step={0.01} placeholder={t('budget:amountPlaceholder')} />
           </Form.Item>
           <Form.Item className="query-action">
             <Button type="primary" htmlType="submit" loading={mut.edit.isPending}>
-              保存
+              {t('common:actions.save')}
             </Button>
-            <Button onClick={() => setEdit(null)}>取消</Button>
+            <Button onClick={() => setEdit(null)}>{t('common:actions.cancel')}</Button>
           </Form.Item>
         </Form>
       </Modal>

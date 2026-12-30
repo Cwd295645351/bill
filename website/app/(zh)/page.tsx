@@ -1,4 +1,5 @@
 import { ConversionCta } from '@/components/ConversionCta'
+import { MOBILE_ENTRY_PATH } from '@/lib/navigation'
 import { FaqSection } from '@/components/home/FaqSection'
 import { FeatureSummary } from '@/components/home/FeatureSummary'
 import { HeroSection } from '@/components/home/HeroSection'
@@ -35,6 +36,7 @@ export default function HomePage() {
           <div className="closing__cta">
             <ConversionCta label="立即开始" variant="primary" />
             <ConversionCta label="登录" variant="secondary" />
+            <ConversionCta label="手机版" href={MOBILE_ENTRY_PATH} variant="secondary" />
           </div>
         </div>
       </section>

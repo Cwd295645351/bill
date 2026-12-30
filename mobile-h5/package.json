@@ -20,11 +20,13 @@
     "antd-mobile": "^5.43.0",
     "dayjs": "^1.11.23",
     "echarts": "^6.1.0",
+    "i18next": "^27.2.17",
     "ky": "^2.3.0",
     "markstream-react": "^2.0.42",
     "mermaid": "^11.17.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-i18next": "^18.0.5",
     "react-router": "^8.5.5",
     "zustand": "^5.1.0"
   },

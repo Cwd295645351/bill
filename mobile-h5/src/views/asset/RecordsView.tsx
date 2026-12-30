@@ -1,3 +1,5 @@
+import AssetDatePicker from './AssetDatePicker'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { Dialog, InfiniteScroll, NavBar, Popup } from 'antd-mobile'
@@ -6,10 +8,14 @@ import type { AssetRecordItem, AssetRow } from '@/api/asset'
 import { assetApi } from '@/api/asset'
 import { useAssetViewStore } from '@/stores/asset-view'
 import { assetKeys, useAssetMutations, useAssetRecordsQuery, useAssetStatsQuery } from '@/queries/asset'
-import { ASSET_TYPES, CURRENCIES, FOUR_TYPES, dayStamp, labelOf, moneyText, stampDay, todayText } from '@/utils/asset-format'
+import { dayStamp, getAssetTypes, getCurrencies, getFourTypes, labelOf, moneyText, stampDay, todayText } from '@/utils/asset-format'
 import './asset.css'
 
 export default function RecordsView() {
+  const { t } = useTranslation('asset')
+  const assetTypes = getAssetTypes()
+  const fourTypes = getFourTypes()
+  const currencies = getCurrencies()
   const { id = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -82,7 +88,7 @@ export default function RecordsView() {
         queryKey: [...assetKeys.all, 'records', assetId, page],
         queryFn: async () => {
           const res = await assetApi.records(assetId, page)
-          if (res.retCode !== 0) throw new Error(res.message || '盘点没有加载出来')
+          if (res.retCode !== 0) throw new Error(res.message || t('records.loadFailed'))
           return res.data
         },
       })
@@ -96,7 +102,7 @@ export default function RecordsView() {
       })
       pageRef.current = page + 1
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '盘点没有加载出来')
+      setError(e instanceof Error ? e.message : t('records.loadFailed'))
       setHasMore(false)
     }
   }
@@ -112,14 +118,14 @@ export default function RecordsView() {
   }
 
   async function save() {
-    if (amount.trim() === '' || Number(amount) < 0 || !Number.isFinite(Number(amount))) return setError('盘点金额不能小于 0')
-    if (!date) return setError('请填写盘点日')
+    if (amount.trim() === '' || Number(amount) < 0 || !Number.isFinite(Number(amount))) return setError(t('records.errors.amountInvalid'))
+    if (!date) return setError(t('records.errors.dateRequired'))
     setError('')
     const res = await mutations.saveRecord.mutateAsync({
       data: { id: editingId || undefined, assetId, amount: Number(amount), date: dayStamp(date) },
       editing: !!editingId,
     })
-    if (res.retCode !== 0) return setError(res.message || '没有保存')
+    if (res.retCode !== 0) return setError(res.message || t('records.errors.saveFailed'))
     setEditingId('')
     setAmount('')
     setDate(todayText())
@@ -128,21 +134,23 @@ export default function RecordsView() {
   }
 
   async function remove(item: AssetRecordItem) {
-    try {
-      await Dialog.confirm({ title: '删除盘点', content: '删除后不能恢复。' })
-    } catch {
-      return
-    }
-    if (total <= 1) return setError('只剩一条盘点，不能删除')
+    const ok = await Dialog.confirm({
+      title: t('records.deleteTitle'),
+      content: t('records.deleteContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
+    })
+    if (!ok) return
+    if (total <= 1) return setError(t('records.errors.lastOneNoDelete'))
     const res = await mutations.deleteRecord.mutateAsync(item.id)
-    if (res.retCode !== 0) setError(res.message || '没有删除')
+    if (res.retCode !== 0) setError(res.message || t('records.errors.deleteFailed'))
     else reload()
   }
 
   return (
-    <div className="asset-screen">
+    <div className="asset-screen sub">
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f6f5f2' }}>
-        <NavBar onBack={() => navigate(-1)}>盘点</NavBar>
+        <NavBar onBack={() => navigate(-1)}>{t('records.title')}</NavBar>
       </div>
       {asset ? (
         <section className="a-card records-head">
@@ -154,15 +162,15 @@ export default function RecordsView() {
               style={{ margin: 0 }}
               onClick={() => navigate(`/bill/${billId}/asset/form?assetId=${encodeURIComponent(asset.id)}`)}
             >
-              编辑资料
+              {t('records.editInfo')}
             </button>
           </div>
           <div className="a-note">
-            {asset.memberName} · {labelOf(ASSET_TYPES, asset.type)}
-            {asset.fourMoneyType ? ' · ' + labelOf(FOUR_TYPES, asset.fourMoneyType) : ''} · {labelOf(CURRENCIES, asset.currency)}
+            {asset.memberName} · {labelOf(assetTypes, asset.type)}
+            {asset.fourMoneyType ? ' · ' + labelOf(fourTypes, asset.fourMoneyType) : ''} · {labelOf(currencies, asset.currency)}
           </div>
           <div className="a-note">
-            只列出实际盘点。当前 {money(asset.latestAmount)}，取日期最新的一条。改盘点日或金额都写回这一条，不会另添。只剩一条时不能删除。
+            {t('records.summaryHint', { amount: money(asset.latestAmount) })}
           </div>
         </section>
       ) : null}
@@ -173,16 +181,16 @@ export default function RecordsView() {
             <div className="grow">
               <div className="title">
                 {stampDay(item.date)}
-                {item.id === latestId ? ' · 当前' : ''}
+                {item.id === latestId ? t('records.currentTag') : ''}
               </div>
               <div className="a-sub">{money(item.amount)}</div>
             </div>
             <button type="button" className="a-link" style={{ margin: '0 8px 0 0' }} onClick={() => beginEdit(item)}>
-              修改
+              {t('records.modify')}
             </button>
             {total > 1 ? (
               <button type="button" className="a-link" style={{ margin: 0, color: '#c2413a' }} onClick={() => void remove(item)}>
-                删除
+                {t('common:delete')}
               </button>
             ) : null}
           </div>
@@ -191,10 +199,10 @@ export default function RecordsView() {
       </div>
       <div className="a-foot">
         <button type="button" className="primary" onClick={beginAdd}>
-          记一笔盘点
+          {t('records.addBtn')}
         </button>
       </div>
-      <Popup
+      <Popup bodyClassName="asset-sheet"
         visible={draftOpen}
         onMaskClick={() => setDraftOpen(false)}
         position="bottom"
@@ -202,22 +210,22 @@ export default function RecordsView() {
       >
         <div className="sheet-bar">
           <button type="button" className="cancel" onClick={() => setDraftOpen(false)}>
-            取消
+            {t('common:cancel')}
           </button>
-          <div className="sheet-title">{editingId ? '修改这一条' : '记一笔盘点'}</div>
+          <div className="sheet-title">{editingId ? t('records.editSheetTitle') : t('records.addBtn')}</div>
           <button type="button" className="confirm" onClick={() => void save()}>
-            保存
+            {t('common:save')}
           </button>
         </div>
         <div className="field">
-          <label>金额</label>
+          <label>{t('records.amountLabel')}</label>
           <input value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div className="field">
-          <label>盘点日</label>
-          <input value={date} type="date" onChange={(e) => setDate(e.target.value)} />
+          <label>{t('records.dateLabel')}</label>
+          <AssetDatePicker value={date} title={t('records.dateLabel')} onChange={setDate} />
         </div>
-        <div className="a-hint">改的是选中的这一条，不会另添。</div>
+        <div className="a-hint">{t('records.editHint')}</div>
       </Popup>
     </div>
   )

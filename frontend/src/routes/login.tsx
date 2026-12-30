@@ -1,5 +1,8 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { GlobalOutlined } from '@ant-design/icons'
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toggleLocale } from '@/i18n'
 import { toast } from '@/utils/toast'
 import { getLoginConfig, login, register } from '@/api/common'
 import { LoginShowcase } from '@/components/LoginShowcase'
@@ -23,6 +26,7 @@ export const Route = createFileRoute('/login')({
 })
 
 function LoginPage() {
+  const { t } = useTranslation(['auth', 'common'])
   const navigate = useNavigate()
   const search = Route.useSearch()
   const [mode, setMode] = useState<Mode>('login')
@@ -64,7 +68,7 @@ function LoginPage() {
       const cfg = await getLoginConfig()
       const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
       if (!key) {
-        toast.error('无法获取登录配置')
+        toast.error(t('auth:login.configFailed'))
         captchaRef.current?.reload()
         return
       }
@@ -75,7 +79,7 @@ function LoginPage() {
         captchaX: payload.captchaX,
       })
       if (res.retCode !== 0 || !res.data) {
-        const msg = res.message ? `登录失败，${res.message}` : '登录失败'
+        const msg = res.message ? t('auth:login.loginFailedWithMsg', { message: res.message }) : t('auth:login.loginFailed')
         setError(msg)
         toast.error(msg)
         captchaRef.current?.reload()
@@ -100,7 +104,7 @@ function LoginPage() {
       const cfg = await getLoginConfig()
       const key = cfg.retCode === 0 ? cfg.data?.publicKey : ''
       if (!key) {
-        toast.error('无法获取登录配置')
+        toast.error(t('auth:login.configFailed'))
         captchaRef.current?.reload()
         return
       }
@@ -112,11 +116,11 @@ function LoginPage() {
         captchaX: payload.captchaX,
       })
       if (res.retCode !== 0) {
-        toast.error(res.message ? `注册失败，${res.message}` : '注册失败')
+        toast.error(res.message ? t('auth:login.registerFailedWithMsg', { message: res.message }) : t('auth:login.registerFailed'))
         captchaRef.current?.reload()
         return
       }
-      toast.success('注册成功，请登录')
+      toast.success(t('auth:login.registerSuccess'))
       setCaptchaVisible(false)
       form.setFieldsValue({ password: '', confirmPassword: '', nickName: '' })
       setMode('login')
@@ -144,99 +148,108 @@ function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center overflow-hidden bg-[var(--ledger-paper)] px-10 py-6">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--ledger-paper)] px-10 py-6">
+      <button
+        type="button"
+        title={t('common:langSwitch.title')}
+        onClick={toggleLocale}
+        className="absolute top-5 right-6 z-20 inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--ledger-line)] bg-[var(--ledger-surface)] px-3 text-xs font-medium text-[var(--ledger-muted)] transition-colors hover:border-[var(--ledger-accent)] hover:text-[var(--ledger-accent)]"
+      >
+        <GlobalOutlined />
+        <span>{t('common:langSwitch.label')}</span>
+      </button>
       <div className="relative z-[1] flex w-[min(1136px,100%)] items-center justify-center gap-24">
-        <LoginShowcase />
+      <LoginShowcase />
       <section className="relative z-[1] w-[400px] max-w-full shrink-0 rounded-xl border border-border bg-[var(--ledger-surface)] px-7 pt-7 pb-[22px]">
         <header className="mb-6 flex items-center gap-3">
-          <div className="flex size-12 items-center justify-center rounded-lg bg-[var(--ledger-accent)] text-xl font-bold text-white">记</div>
+          <div className="flex size-12 items-center justify-center rounded-lg bg-[var(--ledger-accent)] text-xl font-bold text-white">{t('common:brandShort')}</div>
           <div>
-            <div className="text-lg font-bold">记亿由薪</div>
-            <div className="text-sm text-muted-foreground">轻记一笔，日子更清爽</div>
+            <div className="text-lg font-bold">{t('common:brand')}</div>
+            <div className="text-sm text-muted-foreground">{t('common:slogan')}</div>
           </div>
         </header>
-        <h1 className="mb-1 text-2xl font-semibold">{mode === 'register' ? '注册账号' : '账号登录'}</h1>
+        <h1 className="mb-1 text-2xl font-semibold">{mode === 'register' ? t('auth:login.registerTitle') : t('auth:login.title')}</h1>
         <p className="mb-6 text-sm text-muted-foreground">
-          {mode === 'register' ? '创建一个账号，开始记录收支' : '登录后继续你的账本'}
+          {mode === 'register' ? t('auth:login.registerSubtitle') : t('auth:login.subtitle')}
         </p>
         <Form form={form} className="login-fields" layout="vertical" onFinish={() => void onSubmit()}>
           <Form.Item
             name="username"
             rules={[
-              { required: true, message: '请输入用户名' },
-              { pattern: /^[A-Za-z\d]*$/, message: '用户名只能包含英文和数字' },
+              { required: true, message: t('auth:login.usernameRequired') },
+              { pattern: /^[A-Za-z\d]*$/, message: t('auth:login.usernamePattern') },
             ]}
           >
-            <Input placeholder={mode === 'register' ? '请输入用户名（英文数字）' : '请输入用户名'} />
+            <Input placeholder={mode === 'register' ? t('auth:login.usernameRegisterPlaceholder') : t('auth:login.usernamePlaceholder')} />
           </Form.Item>
           {mode === 'register' ? (
             <Form.Item name="nickName">
-              <Input placeholder="请输入昵称（选填）" />
+              <Input placeholder={t('auth:login.nicknamePlaceholder')} />
             </Form.Item>
           ) : null}
           <Form.Item
             name="password"
             rules={[
-              { required: true, message: '请输入密码' },
+              { required: true, message: t('auth:login.passwordRequired') },
               {
                 validator(_, value) {
                   if (mode !== 'register' || !value) return Promise.resolve()
-                  if (String(value).length < 8) return Promise.reject(new Error('密码至少8位'))
-                  if (!/[a-z]/.test(value)) return Promise.reject(new Error('密码必须包含小写字母'))
-                  if (!/[A-Z]/.test(value)) return Promise.reject(new Error('密码必须包含大写字母'))
-                  if (!/\d/.test(value)) return Promise.reject(new Error('密码必须包含数字'))
+                  if (String(value).length < 8) return Promise.reject(new Error(t('auth:login.passwordMinLen')))
+                  if (!/[a-z]/.test(value)) return Promise.reject(new Error(t('auth:login.passwordLower')))
+                  if (!/[A-Z]/.test(value)) return Promise.reject(new Error(t('auth:login.passwordUpper')))
+                  if (!/\d/.test(value)) return Promise.reject(new Error(t('auth:login.passwordDigit')))
                   return Promise.resolve()
                 },
               },
             ]}
           >
-            <Input.Password placeholder="请输入密码" />
+            <Input.Password placeholder={t('auth:login.passwordPlaceholder')} />
           </Form.Item>
           {mode === 'register' ? (
             <Form.Item
               name="confirmPassword"
               dependencies={['password']}
               rules={[
-                { required: true, message: '请再次输入密码' },
+                { required: true, message: t('auth:login.confirmPasswordRequired') },
                 ({ getFieldValue }) => ({
                   validator(_, value) {
                     if (!value || getFieldValue('password') === value) return Promise.resolve()
-                    return Promise.reject(new Error('两次输入的密码不一致'))
+                    return Promise.reject(new Error(t('auth:login.passwordMismatch')))
                   },
                 }),
               ]}
             >
-              <Input.Password placeholder="再次输入密码" />
+              <Input.Password placeholder={t('auth:login.confirmPasswordPlaceholder')} />
             </Form.Item>
           ) : null}
           {error ? <p className="login-error">{error}</p> : null}
           <div className="login-switch">
             {mode === 'register' ? (
               <>
-                <span>已有账号？</span>
+                <span>{t('auth:login.hasAccount')}</span>
                 <button type="button" onClick={() => switchMode('login')}>
-                  返回登录
+                  {t('auth:login.backToLogin')}
                 </button>
               </>
             ) : (
               <>
-                <span>还没有账号？</span>
+                <span>{t('auth:login.noAccount')}</span>
                 <button type="button" onClick={() => switchMode('register')}>
-                  注册账号
+                  {t('auth:login.goRegister')}
                 </button>
               </>
             )}
           </div>
           <Form.Item className="login-submit-item">
             <Button type="primary" htmlType="submit" className="login-submit" size="large" loading={loading}>
-              {mode === 'register' ? '注册' : '登录'}
+              {mode === 'register' ? t('auth:login.submitRegister') : t('auth:login.submitLogin')}
             </Button>
           </Form.Item>
         </Form>
       </section>
       </div>
       <Modal
-        title="安全验证"
+        title={t('auth:login.captchaTitle')}
         open={captchaVisible}
         onCancel={() => setCaptchaVisible(false)}
         footer={null}

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
@@ -5,15 +6,18 @@ import { Button, Dialog, Empty, Input, List, NavBar, Popup, Toast } from 'antd-m
 import BookTabBar from '@/components/BookTabBar'
 import { usePlanAddMutation, usePlanDeleteMutation, usePlanEditMutation, usePlanListQuery } from '@/queries/plan'
 import type { PlanItem, PlanPriority } from '@/api/plan'
-import { groupPlansByPriority, PLAN_PRIORITY_META } from '@/utils/plan-group'
+import { getPlanPriorityMeta, groupPlansByPriority } from '@/utils/plan-group'
 
-const PRIORITY_OPTIONS: { value: PlanPriority; label: string }[] = [
-  { value: 1, label: '高' },
-  { value: 2, label: '中' },
-  { value: 3, label: '低' },
-]
+
 
 export default function PlanView() {
+  const { t } = useTranslation('plan')
+  const PRIORITY_OPTIONS: { value: PlanPriority; label: string }[] = [
+    { value: 1, label: t('priority.highShort') },
+    { value: 2, label: t('priority.mediumShort') },
+    { value: 3, label: t('priority.lowShort') },
+  ]
+  const planPriorityMeta = getPlanPriorityMeta()
   const { id } = useParams()
   const billId = String(id || '')
   const navigate = useNavigate()
@@ -31,7 +35,7 @@ export default function PlanView() {
   const [formPriority, setFormPriority] = useState<PlanPriority>(1)
 
   const saving = addMutation.isPending || editMutation.isPending
-  const loadError = !billId ? '缺少账本' : error ? error.message || '加载失败' : ''
+  const loadError = !billId ? t('missingBill') : error ? error.message || t('loadFailed') : ''
 
   const details = useMemo<PlanItem[]>(() => {
     const list = Array.isArray(data?.details) ? data.details : []
@@ -68,34 +72,31 @@ export default function PlanView() {
   }
 
   async function openDelete(item: PlanItem) {
-    try {
-      await Dialog.confirm({
-        title: '删除这条计划',
-        content: '删除后不能恢复。',
-        confirmText: '确认',
-        cancelText: '取消',
-      })
-    } catch {
-      return
-    }
+    const ok = await Dialog.confirm({
+      title: t('deleteTitle'),
+      content: t('deleteContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
+    })
+    if (!ok) return
     const res = await deleteMutation.mutateAsync({ id: item.id, billId })
     if (res.retCode !== 0) {
-      Toast.show(res.message || '删除失败')
+      Toast.show(res.message || t('deleteFailed'))
       return
     }
-    Toast.show('已删除')
+    Toast.show(t('deleted'))
   }
 
   async function saveForm() {
     const title = formTitle.trim()
     const context = formContext.trim()
     if (!title || !context) {
-      Toast.show('请填写标题和内容')
+      Toast.show(t('fillRequired'))
       return
     }
     const priority = formPriority
     if (priority !== 1 && priority !== 2 && priority !== 3) {
-      Toast.show('请选择优先级')
+      Toast.show(t('priorityRequired'))
       return
     }
     const res =
@@ -103,32 +104,32 @@ export default function PlanView() {
         ? await editMutation.mutateAsync({ id: formId, billId, title, context, priority })
         : await addMutation.mutateAsync({ billId, title, context, priority })
     if (res.retCode !== 0) {
-      Toast.show(res.message || '保存失败')
+      Toast.show(res.message || t('saveFailed'))
       return
     }
     setShowForm(false)
-    Toast.show('已保存')
+    Toast.show(t('saved'))
   }
 
   return (
     <div className="page plan-page">
-      <NavBar onBack={goBack} right={<AssistantNavAction billId={billId} />}>计划</NavBar>
+      <NavBar onBack={goBack} right={<AssistantNavAction billId={billId} />}>{t('title')}</NavBar>
 
       {loadError ? (
         <div className="page-pad">
           <Empty description={loadError} />
           <div className="retry">
             <Button size="small" color="primary" onClick={() => void refetch()}>
-              重试
+              {t('common:retry')}
             </Button>
           </div>
         </div>
       ) : (
         <div className="plan-main">
-          <div className="a-hint">计划只是想买或待办，不会自动变成记账。买完后请再到记账里补一条支出。</div>
+          <div className="a-hint">{t('hint')}</div>
 
           <div className="plan-list">
-            {PLAN_PRIORITY_META.map((meta, idx) => (
+            {planPriorityMeta.map((meta, idx) => (
               <div key={meta.priority}>
                 <div className="p-head" style={{ background: meta.color }}>
                   {meta.label}
@@ -140,16 +141,16 @@ export default function PlanView() {
                       <div className="context">{item.context}</div>
                       <div className="b-ops">
                         <button type="button" className="edit" onClick={() => openEdit(item)}>
-                          编辑
+                          {t('common:edit')}
                         </button>
                         <button type="button" className="del" onClick={() => void openDelete(item)}>
-                          删除
+                          {t('common:delete')}
                         </button>
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="a-note">这一档还没有</div>
+                  <div className="a-note">{t('emptyGroup')}</div>
                 )}
               </div>
             ))}
@@ -157,7 +158,7 @@ export default function PlanView() {
 
           <div className="a-foot">
             <button type="button" className="primary" onClick={openAdd}>
-              新增计划
+              {t('addPlan')}
             </button>
           </div>
         </div>
@@ -174,22 +175,22 @@ export default function PlanView() {
         <div className="plan-sheet">
           <div className="sheet-bar">
             <button type="button" className="cancel" onClick={() => setShowForm(false)}>
-              取消
+              {t('common:cancel')}
             </button>
-            <div className="sheet-title">{formMode === 'edit' ? '编辑计划' : '新增计划'}</div>
+            <div className="sheet-title">{formMode === 'edit' ? t('editPlan') : t('addPlan')}</div>
             <button type="button" className="confirm" disabled={saving} onClick={() => void saveForm()}>
-              保存
+              {t('common:save')}
             </button>
           </div>
           <List>
-            <List.Item extra={<Input value={formTitle} onChange={setFormTitle} placeholder="请输入标题" clearable />}>
-              标题
+            <List.Item extra={<Input value={formTitle} onChange={setFormTitle} placeholder={t('titlePlaceholder')} clearable />}>
+              {t('titleLabel')}
             </List.Item>
-            <List.Item extra={<Input value={formContext} onChange={setFormContext} placeholder="请输入内容" clearable />}>
-              内容
+            <List.Item extra={<Input value={formContext} onChange={setFormContext} placeholder={t('contentPlaceholder')} clearable />}>
+              {t('contentLabel')}
             </List.Item>
           </List>
-          <div className="hint">优先级</div>
+          <div className="hint">{t('priorityLabel')}</div>
           <div className="chips">
             {PRIORITY_OPTIONS.map((opt) => (
               <button

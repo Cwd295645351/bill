@@ -1,3 +1,5 @@
+import i18n, { displayCatalogName } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import {
   forwardRef,
   useCallback,
@@ -97,7 +99,7 @@ function belongTagsComputed(users: BillMember[], ids: string[], t: number) {
     name: u.name,
     on: picked.has(String(u.id)),
   }))
-  if (t === 1) tags.unshift({ id: '', name: '全部', on: ids.length === 0 })
+  if (t === 1) tags.unshift({ id: '', name: i18n.t('common:all'), on: ids.length === 0 })
   return tags
 }
 
@@ -128,6 +130,8 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   const [categoryId, setCategoryId] = useState('')
   const [categoryName, setCategoryName] = useState('')
   const [belongUserIds, setBelongUserIds] = useState<string[]>([])
+  const { t, i18n: i18nInst } = useTranslation('record')
+  const locale = i18nInst.language === 'en-US' ? 'en-US' : 'zh-CN'
   const [belongUserName, setBelongUserName] = useState('全部')
   const [recordId, setRecordId] = useState('')
   const [reimbursement, setReimbursement] = useState(0)
@@ -211,11 +215,12 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
 
   const categoryItems = useMemo(
     () =>
-      categories.map((item: { id: string; name: string }) => {
+      categories.map((item: { id: string; name: string; nameEn?: string | null }) => {
         const icon = resolveCategoryIcon(item.name || '')
         return {
           id: item.id,
           name: item.name,
+          nameEn: item.nameEn ?? null,
           iconClass: icon.iconClass,
           short: icon.short,
         }
@@ -229,6 +234,12 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   )
 
   /** 打开/切收支/改选中时定位到含当前分类的页（配合 swipe 的 key 重挂） */
+  useEffect(() => {
+    if (categoryId) {
+      setSuggestions(suggestionChips(categoryId, categoryName, contentTagRef.current, locale))
+    }
+  }, [categoryId, categoryName, locale])
+
   const catSwipeIndex = useMemo(
     () => pageIndexForCategoryId(categories, categoryId, CAT_PAGE_SIZE),
     [categories, categoryId],
@@ -243,7 +254,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
     setContentTag(tag)
     setCategoryId(catId)
     setCategoryName(catName)
-    setSuggestions(suggestionChips(catId, catName, tag))
+    setSuggestions(suggestionChips(catId, catName, tag, locale))
     contentTagRef.current = tag
     categoryIdRef.current = catId
     categoryNameRef.current = catName
@@ -282,7 +293,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
         setBelongUserName(nextBelong.belongUserName)
         belongUserIdsRef.current = nextBelong.belongUserIds
         belongUserNameRef.current = nextBelong.belongUserName
-        Toast.show({ content: '收入只能选一名归属人，已改为自己' })
+        Toast.show({ content: t('form.incomeSingleBelong') })
       }
       applyCategoryFromPref(next, currentBill)
       setRemark('')
@@ -430,7 +441,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
     setShowKeyboard(false)
     if (removingSuggestion) {
       if (!item.custom) {
-        Toast.show({ content: '默认建议不能删除' })
+        Toast.show({ content: t('form.defaultSuggestionNoDelete') })
         return
       }
       removeCustomSuggestion(categoryId, item.text)
@@ -445,7 +456,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   function onAddSuggestion() {
     if (!canEdit) return
     if (!categoryId) {
-      Toast.show({ content: '请先选择分类' })
+      Toast.show({ content: t('form.selectCategoryFirst') })
       return
     }
     setNewChipText('')
@@ -456,7 +467,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
     const text = newChipText.trim()
     if (!text) return
     if (text.length > 10) {
-      Toast.show({ content: '最多 10 个字' })
+      Toast.show({ content: t('form.maxChars10') })
       return
     }
     addCustomSuggestion(categoryId, text)
@@ -481,7 +492,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
     if (!canEdit) return
     const remain = MAX_PHOTOS - photoCount()
     if (remain <= 0) {
-      Toast.show({ content: '最多 9 张' })
+      Toast.show({ content: t('form.maxPhotos9') })
       return
     }
     fileInputRef.current?.click()
@@ -496,15 +507,15 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
     let total = photoCount()
     for (const file of files) {
       if (total >= MAX_PHOTOS) {
-        Toast.show({ content: '最多 9 张' })
+        Toast.show({ content: t('form.maxPhotos9') })
         break
       }
       if (!file.size || file.size > MAX_PHOTO_BYTES) {
-        Toast.show({ content: '单张照片不能超过 10MB' })
+        Toast.show({ content: t('form.photoMax10MB') })
         continue
       }
       if (!file.type.startsWith('image/')) {
-        Toast.show({ content: '只能选择图片' })
+        Toast.show({ content: t('form.imageOnly') })
         continue
       }
       accepted.push({
@@ -607,15 +618,15 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   function buildPayload(): Record<string, any> | null {
     const money = Number(amountRef.current)
     if (!money) {
-      Toast.show({ content: '请输入金额' })
+      Toast.show({ content: t('form.enterAmount') })
       return null
     }
     if (!categoryIdRef.current) {
-      Toast.show({ content: '请先选择分类' })
+      Toast.show({ content: t('form.selectCategoryFirst') })
       return null
     }
     if (typeRef.current === 2 && belongUserIdsRef.current.length !== 1) {
-      Toast.show({ content: '收入必须选一名归属人' })
+      Toast.show({ content: t('form.incomeBelongRequired') })
       return null
     }
     const payload: Record<string, any> = {
@@ -643,7 +654,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
 
   function handleConfirm() {
     if (!canEdit) {
-      Toast.show({ content: '只能编辑自己记的账单' })
+      Toast.show({ content: t('detail.onlyEditOwn') })
       return
     }
     const payload = buildPayload()
@@ -656,7 +667,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
   /** 再记一笔：先保存当前数据，成功后由父页调用 resetForAgain */
   function handleAgain() {
     if (!canEdit) {
-      Toast.show({ content: '只能编辑自己记的账单' })
+      Toast.show({ content: t('detail.onlyEditOwn') })
       return
     }
     if (savingRef.current) return
@@ -720,7 +731,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
             disabled={!canEdit}
             onClick={() => handleSetType(1)}
           >
-            支出
+            {t('expense')}
           </button>
           <button
             type="button"
@@ -728,7 +739,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
             disabled={!canEdit}
             onClick={() => handleSetType(2)}
           >
-            收入
+            {t('income')}
           </button>
         </div>
 
@@ -743,7 +754,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
         {/* 分类：三行四列轮播 */}
         <div className="record-form__cat-section">
           {!categories.length ? (
-            <div className="record-form__cat-empty muted">暂无可用分类</div>
+            <div className="record-form__cat-empty muted">{t('form.noCategories')}</div>
           ) : (
             <Swiper
               key={`cat-${type}-${categoryId}-${categories.length}`}
@@ -752,7 +763,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
               defaultIndex={catSwipeIndex}
               indicator={categoryPages.length > 1 ? undefined : false}
               indicatorProps={{ color: 'primary' }}
-              style={{ '--height': '258px' } as React.CSSProperties}
+              style={{ '--height': '292px' } as React.CSSProperties}
             >
               {categoryPages.map((page, pageIndex) => (
                 <Swiper.Item key={pageIndex}>
@@ -772,7 +783,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
                             item.short
                           )}
                         </span>
-                        <span className="record-form__cat-name">{item.name}</span>
+                        <span className="record-form__cat-name">{displayCatalogName(item, locale)}</span>
                       </button>
                     ))}
                   </div>
@@ -819,7 +830,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
                 className="record-form__desc"
                 value={remark}
                 maxLength={150}
-                placeholder="描述这笔记账..."
+                placeholder={t('form.remarkPlaceholder')}
                 disabled={!canEdit}
                 onChange={(e) => setRemark(e.target.value)}
                 onFocus={() => setShowKeyboard(false)}
@@ -831,7 +842,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
 
         {mode === 'add' || mode === 'edit' ? (
           <div className="record-form__photos">
-            <div className="record-form__photos-title">照片（可选，最多 {MAX_PHOTOS} 张）</div>
+            <div className="record-form__photos-title">{t('form.photosTitle', { max: MAX_PHOTOS })}</div>
             <div className="record-form__photos-grid">
               {images.map((img, index) => (
                 <div
@@ -898,12 +909,12 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
 
         <List>
           <List.Item extra={date} clickable={canEdit} arrow={canEdit} onClick={openDate}>
-            日期
+            {t('form.dateLabel')}
           </List.Item>
         </List>
 
         <div className="record-form__belong">
-          <div className="record-form__belong-title">归属人</div>
+          <div className="record-form__belong-title">{t('form.belongLabel')}</div>
           <div className="record-form__belong-tags">
             {belongTags.map((tag) => (
               <button
@@ -925,7 +936,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
             className="record-form__danger"
             onClick={() => recordId && onDeleteRef.current?.(recordId)}
           >
-            删除这条记录
+            {t('form.deleteRecord')}
           </button>
         ) : null}
       </div>
@@ -939,7 +950,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
               disabled={saving}
               onClick={handleAgain}
             >
-              再记一笔
+              {t('common:keyboard.addAgain')}
             </button>
           ) : null}
           <button
@@ -948,17 +959,17 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
             disabled={saving}
             onClick={handleConfirm}
           >
-            {mode === 'add' ? '完成' : '保存'}
+            {mode === 'add' ? t('common:done') : t('common:save')}
           </button>
         </div>
       ) : null}
 
       {showKeyboard && canEdit ? (
-        <MoneyKeyboard showAgain={false} confirmText="完成" onKey={onKey} onConfirm={() => setShowKeyboard(false)} />
+        <MoneyKeyboard showAgain={false} confirmText={t('common:done')} onKey={onKey} onConfirm={() => setShowKeyboard(false)} />
       ) : null}
 
       <DatePicker
-        title="选择日期"
+        title={t('form.selectDate')}
         visible={showDate}
         value={dateValue}
         min={minDate}
@@ -973,13 +984,13 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
 
       <Dialog
         visible={showAddChip}
-        title="自定义内容"
+        title={t('form.customContentTitle')}
         content={
           <input
             className="record-form__chip-input"
             value={newChipText}
             maxLength={10}
-            placeholder="例如：地铁"
+            placeholder={t('form.customContentPlaceholder')}
             onChange={(e) => setNewChipText(e.target.value)}
           />
         }
@@ -987,8 +998,8 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
         onClose={() => setShowAddChip(false)}
         actions={[
           [
-            { key: 'cancel', text: '取消' },
-            { key: 'confirm', text: '确定' },
+            { key: 'cancel', text: t('common:cancel') },
+            { key: 'confirm', text: t('common:confirm') },
           ],
         ]}
         onAction={(action) => {
@@ -1056,7 +1067,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
         .record-form__yen { margin-right: 4px; font-size: 20px; }
         .record-form__cat-section { margin-top: 4px; }
         .record-form__cat-empty { padding: 16px; text-align: center; }
-        .record-form__cat-swipe { height: 258px; box-sizing: border-box; }
+        .record-form__cat-swipe { height: 292px; box-sizing: border-box; }
         .record-form__cat-swipe .adm-swiper,
         .record-form__cat-swipe .adm-swiper-item { height: 100%; }
         .record-form__cat-grid {
@@ -1073,7 +1084,7 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
           align-items: center;
           width: 25%;
           margin: 0;
-          padding: 8px 0;
+          padding: 6px 2px;
           background: transparent;
           border: none;
         }
@@ -1099,13 +1110,21 @@ const RecordForm = forwardRef<RecordFormHandle, Props>(function RecordForm(
           border-width: 2px;
         }
         .record-form__cat-name {
-          max-width: 72px;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          max-width: 100%;
+          min-height: 27px;
+          padding: 0 2px;
+          box-sizing: border-box;
           margin-top: 4px;
           overflow: hidden;
           color: #666;
           font-size: 11px;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          line-height: 1.25;
+          text-align: center;
+          white-space: normal;
+          word-break: break-word;
         }
         .record-form__cat-item.on .record-form__cat-name { color: #1f6f5b; }
         .record-form__suggest { padding: 4px 12px 0; }

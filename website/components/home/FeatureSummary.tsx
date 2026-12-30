@@ -1,6 +1,7 @@
 import { SiteLink as Link } from '@/components/SiteLink'
+import { localizePath, type WebsiteLocale } from '@/lib/i18n'
 
-const items = [
+const itemsZh = [
   {
     title: '共享账本',
     desc: '一个账号可以有多本账，也可以加入别人的账。创建者发出邀请，大家一起记。',
@@ -35,13 +36,55 @@ const items = [
   },
 ]
 
-export function FeatureSummary() {
+const itemsEn = [
+  {
+    title: 'Shared Ledgers',
+    desc: 'Own multiple ledgers or join shared ones with a single account. Owners send an invite code so everyone tracks together.',
+  },
+  {
+    title: 'Records & Ownership',
+    desc: 'Record who paid and who owns each expense separately. Choose "All" for shared costs or check only the participating members.',
+  },
+  {
+    title: 'Overview & Settlement',
+    desc: 'View Total Expense, Total Spending, and Income for any period. Shared costs split by effective income with clear transfer lines, plus desktop ownership charts.',
+  },
+  {
+    title: 'Smart Entry',
+    desc: 'Parse one sentence, multi-line notes, or bill screenshots into editable drafts—always verify before saving.',
+  },
+  {
+    title: 'Annual Budgets',
+    desc: 'Set yearly budgets per expense category and track your pace with color-coded progress bars. Alerts only—never blocks recording.',
+  },
+  {
+    title: 'Plans',
+    desc: 'Capture upcoming purchases and to-dos by High, Medium, or Low priority without auto-creating expense records.',
+  },
+  {
+    title: 'Family Assets',
+    desc: 'Track savings, investments, property, and liabilities to see net worth separately from daily cash flow and settlement.',
+  },
+  {
+    title: 'Annual Review & Assistant',
+    desc: 'Explore full-year structure and insights on desktop, and query spending, budgets, settlement, and assets via Ledger Assistant on desktop and mobile web (not yet in WeChat Mini Program).',
+  },
+]
+
+export function FeatureSummary({ locale = 'zh-CN' }: { locale?: WebsiteLocale }) {
+  const isEn = locale === 'en-US'
+  const items = isEn ? itemsEn : itemsZh
+
   return (
     <section className="section section--tight" aria-labelledby="home-features">
       <div className="container">
-        <p className="eyebrow">核心能力</p>
-        <h2 id="home-features">把日常钱账理顺</h2>
-        <p className="lead">从记一笔到月末结算，看清钱花在哪、算在谁头上、该谁转账。</p>
+        <p className="eyebrow">{isEn ? 'Core Capabilities' : '核心能力'}</p>
+        <h2 id="home-features">{isEn ? 'Keep Everyday Finances Clear' : '把日常钱账理顺'}</h2>
+        <p className="lead">
+          {isEn
+            ? 'From logging a single expense to month-end settlement—see where money goes, who owns it, and who transfers to whom.'
+            : '从记一笔到月末结算，看清钱花在哪、算在谁头上、该谁转账。'}
+        </p>
         <div className="grid-3">
           {items.map((item) => (
             <article key={item.title} className="card surface">
@@ -51,7 +94,9 @@ export function FeatureSummary() {
           ))}
         </div>
         <p className="more">
-          <Link href="/features">查看完整功能说明</Link>
+          <Link href={localizePath('/features', locale)}>
+            {isEn ? 'Explore all features' : '查看完整功能说明'}
+          </Link>
         </p>
       </div>
     </section>

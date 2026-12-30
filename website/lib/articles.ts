@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import matter from 'gray-matter'
+import { localizePath, type WebsiteLocale } from './i18n'
 
 export type ArticleStatus = '草稿' | '已发布'
 
@@ -17,11 +18,14 @@ export interface HelpArticle {
   body: string
 }
 
-const HELP_DIR = path.join(process.cwd(), 'content', 'help')
+const HELP_ROOT = path.join(process.cwd(), 'content', 'help')
 
-/** YAML 日期可能被解析成 Date，统一成 YYYY-MM-DD（按本地日历日，避免时区把日期提前一天） */
+function getHelpDir(locale: WebsiteLocale): string {
+  return path.join(HELP_ROOT, locale === 'en-US' ? 'en' : 'zh')
+}
+
 function asDateString(value: unknown): string {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+  if (value instanceof Date) {
     const year = value.getFullYear()
     const month = String(value.getMonth() + 1).padStart(2, '0')
     const day = String(value.getDate()).padStart(2, '0')
@@ -32,15 +36,17 @@ function asDateString(value: unknown): string {
   return match ? match[1] : raw
 }
 
-function parseArticle(fileName: string): HelpArticle | null {
+function parseArticle(dir: string, fileName: string, locale: WebsiteLocale): HelpArticle | null {
   if (!fileName.endsWith('.md')) return null
   const slug = fileName.replace(/\.md$/, '')
-  const raw = fs.readFileSync(path.join(HELP_DIR, fileName), 'utf8')
+  const raw = fs.readFileSync(path.join(dir, fileName), 'utf8')
   const { data, content } = matter(raw)
-  const status = data.status === '已发布' ? '已发布' : '草稿'
+  const rawStatus = String(data.status || '').trim().toLowerCase()
+  const status: ArticleStatus =
+    rawStatus === '已发布' || rawStatus === 'published' ? '已发布' : '草稿'
   return {
     slug,
-    path: `/help/${slug}`,
+    path: localizePath(`/help/${slug}`, locale),
     title: String(data.title || ''),
     summary: String(data.summary || ''),
     category: String(data.category || ''),
@@ -52,27 +58,35 @@ function parseArticle(fileName: string): HelpArticle | null {
   }
 }
 
-function readAllArticles(): HelpArticle[] {
-  if (!fs.existsSync(HELP_DIR)) return []
+function readAllArticles(locale: WebsiteLocale): HelpArticle[] {
+  const dir = getHelpDir(locale)
+  if (!fs.existsSync(dir)) return []
   return fs
-    .readdirSync(HELP_DIR)
-    .map(parseArticle)
+    .readdirSync(dir)
+    .map((fileName) => parseArticle(dir, fileName, locale))
     .filter((item): item is HelpArticle => item != null)
 }
 
-export function getPublishedArticles(): HelpArticle[] {
-  return readAllArticles()
+export function getPublishedArticles(locale: WebsiteLocale = 'zh-CN'): HelpArticle[] {
+  return readAllArticles(locale)
     .filter((item) => item.status === '已发布')
     .filter((item) => item.title && item.summary && item.body && item.publishedAt && item.category)
     .sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : 0))
 }
 
-export function getPublishedArticle(slug: string): HelpArticle | undefined {
-  return getPublishedArticles().find((item) => item.slug === slug)
+export function getPublishedArticle(
+  slug: string,
+  locale: WebsiteLocale = 'zh-CN',
+): HelpArticle | undefined {
+  return getPublishedArticles(locale).find((item) => item.slug === slug)
 }
 
-export function getRelatedArticles(slug: string, limit = 3): HelpArticle[] {
-  return getPublishedArticles()
+export function getRelatedArticles(
+  slug: string,
+  limit = 3,
+  locale: WebsiteLocale = 'zh-CN',
+): HelpArticle[] {
+  return getPublishedArticles(locale)
     .filter((item) => item.slug !== slug)
     .slice(0, limit)
 }

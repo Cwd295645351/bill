@@ -1,4 +1,4 @@
-/** 贴底悬浮金额键盘；「完成」只收起，不保存 */
+import { useTranslation } from 'react-i18next'
 
 const ROWS = [
   ['1', '2', '3'],
@@ -8,8 +8,8 @@ const ROWS = [
 ]
 
 export default function MoneyKeyboard({
-  showAgain = true,
-  confirmText = '',
+  showAgain = false,
+  confirmText,
   onKey,
   onConfirm,
   onAgain,
@@ -20,6 +20,7 @@ export default function MoneyKeyboard({
   onConfirm: () => void
   onAgain?: () => void
 }) {
+  const { t } = useTranslation('common')
   return (
     <div className="kb">
       <div className="kb__rows">
@@ -27,7 +28,7 @@ export default function MoneyKeyboard({
           <div key={ri} className="kb__row">
             {row.map((key) => (
               <button key={key} type="button" className="kb__key" onClick={() => onKey(key)}>
-                {key === 'del' ? '删除' : key}
+                {key === 'del' ? t('keyboard.delete') : key}
               </button>
             ))}
           </div>
@@ -36,11 +37,11 @@ export default function MoneyKeyboard({
       <div className="kb__actions">
         {showAgain ? (
           <button type="button" className="kb__again" onClick={() => onAgain?.()}>
-            再记一笔
+            {t('keyboard.addAgain')}
           </button>
         ) : null}
         <button type="button" className="kb__ok" onClick={onConfirm}>
-          {confirmText || (showAgain ? '完成' : '保存')}
+          {confirmText || (showAgain ? t('keyboard.done') : t('keyboard.save'))}
         </button>
       </div>
       <style>{`
@@ -72,7 +73,7 @@ export default function MoneyKeyboard({
         .kb__key { flex: 1; }
         .kb__key:active, .kb__again:active { background: #f2f3f5; }
         .kb__actions { flex: 1; display: flex; flex-direction: column; }
-        .kb__again, .kb__ok { flex: 1; font-size: 15px; }
+        .kb__again, .kb__ok { flex: 1; font-size: 14px; padding: 0 4px; text-align: center; line-height: 1.2; }
         .kb__ok { background: #1f6f5b; color: #fff; }
         .kb__ok:active { background: #195949; }
       `}</style>

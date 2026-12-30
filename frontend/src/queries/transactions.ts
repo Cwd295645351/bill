@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as api from '@/api/transaction'
+import i18n from '@/i18n'
 import { queryClient } from './client'
 
 export function useTransactionList(billId: string, payload: Record<string, unknown>, enabled = true) {
@@ -8,7 +9,7 @@ export function useTransactionList(billId: string, payload: Record<string, unkno
     enabled: Boolean(billId) && enabled,
     queryFn: async () => {
       const res = await api.getRecordList({ billId, ...payload })
-      if (res.retCode !== 0) throw new Error(res.message || '查询交易明细失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:queries.loadTransactionsFailed'))
       return res.data
     },
   })

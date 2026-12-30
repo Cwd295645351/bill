@@ -1,6 +1,11 @@
 import 'koa'
 
 declare module 'koa' {
+  interface DefaultState {
+    /** 本次请求解析后的语言 */
+    locale?: 'zh-CN' | 'en-US'
+  }
+
   interface Request {
     /** JSON 请求体。具体字段由 readBody 写出 */
     body?: unknown
@@ -33,3 +38,4 @@ declare module 'koa' {
     } | null
   }
 }
+

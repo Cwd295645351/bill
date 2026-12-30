@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { fetchCaptcha } from '@/api/common'
 
 export type SliderCaptchaHandle = { reload: () => void }
@@ -8,6 +9,7 @@ type Props = {
 }
 
 const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCaptcha({ onUpdate }, ref) {
+  const { t } = useTranslation('common')
   const [captchaId, setCaptchaId] = useState('')
   const [backgroundImage, setBackgroundImage] = useState('')
   const [puzzleImage, setPuzzleImage] = useState('')
@@ -58,7 +60,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
     try {
       const res = await fetchCaptcha()
       if (res.retCode !== 0 || !res.data) {
-        setError(res.message || '获取滑块失败')
+        setError(res.message || t('captcha.fetchFailed'))
         return
       }
       const d = res.data
@@ -70,7 +72,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
       setHeight(d.height)
       setPuzzleSize(d.puzzleSize)
     } catch {
-      setError('获取滑块失败')
+      setError(t('captcha.fetchFailed'))
     }
   }, [emitState])
 
@@ -99,7 +101,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
       window.removeEventListener('touchend', onEnd)
       if (slideXRef.current < 8) {
         setReady(false)
-        setError('请拖动滑块')
+        setError(t('captcha.dragRequired'))
         emitState(false, captchaIdRef.current, slideXRef.current)
         return
       }
@@ -163,7 +165,7 @@ const SliderCaptcha = forwardRef<SliderCaptchaHandle, Props>(function SliderCapt
               {ready ? '✓' : '→'}
             </span>
           </div>
-          {!dragging && slideX < 4 ? <span className="sc__hint">向右拖动完成验证</span> : null}
+          {!dragging && slideX < 4 ? <span className="sc__hint">{t('captcha.dragHint')}</span> : null}
         </div>
       </div>
       {error ? <p className="sc__error">{error}</p> : null}

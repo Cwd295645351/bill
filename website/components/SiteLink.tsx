@@ -1,7 +1,9 @@
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
+import { localizePath, type WebsiteLocale } from '@/lib/i18n'
 
 interface SiteLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   href: string
+  locale?: WebsiteLocale
   children?: ReactNode
   /** 兼容 next/link API；静态导出走整页跳转，预取无意义 */
   prefetch?: boolean | 'auto' | null
@@ -43,14 +45,16 @@ export function toStaticHref(href: string): string {
  */
 export function SiteLink({
   href,
+  locale,
   prefetch: _prefetch,
   replace: _replace,
   scroll: _scroll,
   children,
   ...rest
 }: SiteLinkProps) {
+  const resolved = locale ? localizePath(href, locale) : href
   return (
-    <a href={toStaticHref(href)} {...rest}>
+    <a href={toStaticHref(resolved)} {...rest}>
       {children}
     </a>
   )

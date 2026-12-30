@@ -358,6 +358,8 @@ export interface CatalogDefaultListItem {
   id: string
   /** 默认分类名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn: string | null
   /** 是否已停用 */
   isDel: boolean
 }
@@ -371,6 +373,8 @@ export interface CreateCatalogDefaultInput {
   kind?: string
   /** 名称 */
   name?: string
+  /** 英文默认名称 */
+  nameEn?: string | null
 }
 
 /** 新增成功后放进 data 的默认分类。 */
@@ -381,6 +385,8 @@ export interface CreateCatalogDefaultResult {
   id: string
   /** 名称 */
   name: string
+  /** 英文默认名称 */
+  nameEn: string | null
   /** 是否已停用。新建时为 false */
   isDel: boolean
 }
@@ -393,6 +399,8 @@ export interface RenameCatalogDefaultInput {
   id: string
   /** 新名称 */
   name: string
+  /** 英文默认名称（可选） */
+  nameEn?: string | null
 }
 
 /** 改名成功时 data 只有 true。 */
@@ -487,3 +495,4 @@ export interface ActionLogListResult {
   page: number
   pageSize: number
 }
+

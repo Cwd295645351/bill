@@ -1,4 +1,4 @@
-/** 分类名称 → iconfont class。与现网 category-icon 保持一致。 */
+/** 分类名称 → iconfont class。始终按原始中文名称匹配图标，英文展示时仅替换首字兜底。 */
 
 export interface CategoryIconResult {
   iconClass: string
@@ -35,10 +35,11 @@ const NAME_TO_ICON: Record<string, string> = {
   社保: 'icon-shebao',
 }
 
-/** 按类型名称解析图标；匹配前去首尾空白 */
-export function resolveCategoryIcon(name: string): CategoryIconResult {
+/** 按原始中文类型名称解析图标；displayName 可选用于无图标时的首字符兜底 */
+export function resolveCategoryIcon(name: string, displayName?: string): CategoryIconResult {
   const trimmed = String(name || '').trim()
-  const short = trimmed ? trimmed.slice(0, 1) : '?'
+  const shown = String(displayName || trimmed).trim()
+  const short = shown ? shown.slice(0, 1).toUpperCase() : '?'
   const iconClass = NAME_TO_ICON[trimmed] || ''
   return { iconClass, short }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useBillStreaming } from './streaming-indicator'
 
@@ -10,6 +11,7 @@ type Props = {
  * 仅订阅轻量运行态，不引入 ai / markstream-react，保持主包精简。
  */
 export function AssistantNavAction({ billId }: Props) {
+  const { t } = useTranslation('assistant')
   const navigate = useNavigate()
   const streaming = useBillStreaming(billId)
 
@@ -36,10 +38,10 @@ export function AssistantNavAction({ billId }: Props) {
         userSelect: 'none',
       }}
     >
-      助手
+      {t('navAction')}
       {streaming ? (
         <span
-          aria-label="助手正在后台回答"
+          aria-label={t('navStreamingAria')}
           style={{
             position: 'absolute',
             top: 0,

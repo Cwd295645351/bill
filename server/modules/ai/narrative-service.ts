@@ -2,6 +2,7 @@ import type { AnnualReportResult, AnnualYoyItem } from '../overview/types'
 import type { AiErrorCategory } from '../../utils/ai'
 import { AiClientError, generateTextOnce, messageFor } from '../../utils/ai'
 import { fixMoney } from '../../utils/money'
+import type { Locale } from '../../http/locale'
 
 /** 事实类文本用较低温度，减少随意发挥 */
 const NARRATIVE_TEMPERATURE = 0.4
@@ -36,7 +37,7 @@ const safeName = (value: string) => value.replace(/[\r\n<>`]/g, ' ').trim().slic
  * @param report 服务端刚算好的年报
  * @returns facts 是按重要性排好的中文短句，amounts 是这些短句里出现过的金额（绝对值），用来核对正文
  */
-export const buildNarrativeFacts = (report: AnnualReportResult): { facts: string[]; amounts: number[] } => {
+export const buildNarrativeFacts = (report: AnnualReportResult, locale: Locale = 'zh-CN'): { facts: string[]; amounts: number[] } => {
   const amounts: number[] = []
   const facts: string[] = []
   /** 金额文本，同时记入核对名单 */
@@ -77,7 +78,7 @@ export const buildNarrativeFacts = (report: AnnualReportResult): { facts: string
   }
 
   const spending = report.categories.filter((item) => item.money > 0).slice(0, TOP_CATEGORY_LIMIT)
-  const label = (item: { name: string; invest: boolean }) => `「${safeName(item.name)}」${item.invest ? '（投资）' : ''}`
+  const label = (item: { name: string; nameEn?: string | null; invest: boolean }) => `「${safeName(locale === 'en-US' ? (item.nameEn || item.name) : item.name)}」${item.invest ? '（投资）' : ''}`
   const headline = spending.slice(0, HEADLINE_CATEGORY_COUNT)
   if (headline.length) {
     const headlineSum = fixMoney(headline.reduce((sum, item) => sum + item.money, 0))
@@ -238,7 +239,7 @@ export const checkNarrative = (paragraphs: string[], report: AnnualReportResult)
   const normalized = stripNarrativeMarks(paragraphs.join('\n')).replace(/,/g, '')
   const amounts: number[] = []
   // 带小数点的数字，排除后面紧跟比率单位的
-  for (const match of normalized.matchAll(/(\d+\.\d+)(?!\d)\s*(%|％|倍|个百分点)?/g)) {
+  for (const match of normalized.matchAll(/(\d+\.\d+)(?!\d)\s*(%|％|percent|x|×|times|-?fold|倍|pp|pts?|points?|percentage points?|个百分点)?/gi)) {
     if (!match[2]) amounts.push(Number(match[1]))
   }
   // 紧挨「元」的数字，含整数
@@ -259,14 +260,22 @@ export const parseParagraphs = (content: string): string[] | null => {
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
-  try {
-    const parsed = JSON.parse(normalized) as { paragraphs?: unknown }
-    if (!parsed || !Array.isArray(parsed.paragraphs)) return null
-    if (!parsed.paragraphs.every((item) => typeof item === 'string')) return null
-    return (parsed.paragraphs as string[]).map((item) => item.trim())
-  } catch {
-    return null
+  const tryParse = (input: string): string[] | null => {
+    try {
+      const parsed = JSON.parse(input) as { paragraphs?: unknown }
+      if (!parsed || !Array.isArray(parsed.paragraphs)) return null
+      if (!parsed.paragraphs.every((item) => typeof item === 'string')) return null
+      return (parsed.paragraphs as string[]).map((item) => item.trim())
+    } catch {
+      return null
+    }
   }
+  const direct = tryParse(normalized)
+  if (direct) return direct
+  const start = normalized.indexOf('{')
+  const end = normalized.lastIndexOf('}')
+  if (start >= 0 && end > start) return tryParse(normalized.slice(start, end + 1))
+  return null
 }
 
 type NarrativeSuccess = {
@@ -294,16 +303,30 @@ type NarrativeOutcome = NarrativeSuccess | NarrativeFailure
  * @param report 服务端刚算好的年报
  * @returns 成功时带正文，失败时带说明和错误类别
  */
-export const generateAnnualNarrative = async (report: AnnualReportResult): Promise<NarrativeOutcome> => {
+const EN_NARRATIVE_ADDON = `
+
+## Output Language (Mandatory)
+- Write all paragraphs strictly in natural, concise English (address the readers as "you").
+- Output ONLY a raw JSON object with 3 to 5 non-empty paragraphs: {"paragraphs": ["...", "...", "..."]}. No code fences, no extra text.
+- Use the English category names given in <facts>.
+- Copy currency amounts verbatim from <facts> with ¥ (e.g., **¥12,345.67**). NEVER abbreviate amounts with k, K, M, or million, NEVER round amounts, and NEVER invent or compute new numbers.
+- Always write percentages with % (e.g., **12.50%**).
+- Example: {"paragraphs":["In <year>, your total income was **¥<amount>** and total spending was **¥<amount>**, leaving an estimated surplus of **¥<amount>** (**<ratio>%** of income)."]}`
+
+export const generateAnnualNarrative = async (
+  report: AnnualReportResult,
+  locale: Locale = 'zh-CN'
+): Promise<NarrativeOutcome> => {
   try {
-    const { facts } = buildNarrativeFacts(report)
+    const { facts } = buildNarrativeFacts(report, locale)
     const { text: content, usage } = await generateTextOnce({
-      instructions: SYSTEM_PROMPT,
+      instructions: locale === 'en-US' ? SYSTEM_PROMPT + EN_NARRATIVE_ADDON : SYSTEM_PROMPT,
       prompt: buildUserMessage(report, facts),
       temperature: NARRATIVE_TEMPERATURE
     })
     const paragraphs = parseParagraphs(content)
     if (!paragraphs || !checkNarrative(paragraphs, report)) {
+      console.warn('年度文字校验未通过：', { locale, parsedCount: paragraphs?.length ?? null })
       return {
         ok: false,
         message: NARRATIVE_MISMATCH_MESSAGE,
@@ -335,3 +358,4 @@ export const generateAnnualNarrative = async (report: AnnualReportResult): Promi
 }
 
 export type { NarrativeOutcome }
+

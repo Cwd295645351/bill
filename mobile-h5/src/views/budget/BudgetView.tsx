@@ -1,3 +1,5 @@
+import { displayCatalogName, displayCatalogText, getCurrentLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
@@ -15,6 +17,8 @@ import type { BudgetDetail } from '@/api/budget'
 import { budgetTone } from '@/utils/budget-tone'
 
 export default function BudgetView() {
+  const { t, i18n } = useTranslation('budget')
+  const locale = i18n.language === 'en-US' ? 'en-US' : 'zh-CN'
   const { id } = useParams()
   const billId = String(id || '')
   const navigate = useNavigate()
@@ -41,32 +45,32 @@ export default function BudgetView() {
 
   const typesQuery = useBillDetailQuery(billId, showAdd)
   const saving = addMutation.isPending || editMutation.isPending
-  const loadError = !billId ? '缺少账本' : error ? error.message || '加载失败' : ''
+  const loadError = !billId ? t('missingBill') : error ? error.message || t('loadFailed') : ''
 
   const totalBudget = Number(data?.totalBudget || 0)
   const totalCost = Number(data?.currCost || 0)
   const details = useMemo(() => (Array.isArray(data?.details) ? data.details : []), [data])
 
   const cards = useMemo(
-    () => details.map((item) => ({ ...item, tone: budgetTone(item.cost, item.budget) })),
-    [details],
+    () => details.map((item) => ({ ...item, displayName: displayCatalogText(item.costTypeName, item.costTypeNameEn, locale), tone: budgetTone(item.cost, item.budget) })),
+    [details, locale],
   )
 
   const pieSlices = useMemo(
-    () => details.map((d) => ({ name: d.costTypeName, value: Number(d.budget) || 0 })),
-    [details],
+    () => details.map((d) => ({ name: displayCatalogText(d.costTypeName, d.costTypeNameEn, locale), value: Number(d.budget) || 0 })),
+    [details, locale],
   )
 
   const typeColumns = useMemo(() => {
     const used = new Set(details.map((d) => d.costTypeId))
-    const costTypes = (typesQuery.data?.costTypes || []) as { id: string; name: string; hidden?: boolean }[]
+    const costTypes = (typesQuery.data?.costTypes || []) as { id: string; name: string; nameEn?: string | null; hidden?: boolean }[]
     return costTypes
-      .filter((t) => !t.hidden && !used.has(t.id))
-      .map((t) => ({ label: t.name, value: t.id }))
-  }, [details, typesQuery.data])
+      .filter((ct) => !ct.hidden && !used.has(ct.id))
+      .map((ct) => ({ label: displayCatalogName(ct, locale), value: ct.id }))
+  }, [details, typesQuery.data, locale])
 
   function formatMoney(n: number) {
-    return Math.abs(Number(n) || 0).toLocaleString('zh-CN', {
+    return Math.abs(Number(n) || 0).toLocaleString(getCurrentLocale(), {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })
@@ -77,6 +81,10 @@ export default function BudgetView() {
     const abs = Math.abs(Number(n) || 0)
     if (abs < 10000) return formatMoney(abs)
     const wan = Math.round(abs / 100) / 100
+    if (locale === 'en-US') {
+      if (abs >= 1_000_000) return (abs / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M'
+      return (abs / 1_000).toFixed(1).replace(/\.0$/, '') + 'k'
+    }
     return (Math.abs(wan - Math.round(wan)) < 0.001 ? String(Math.round(wan)) : wan.toFixed(2)) + '万'
   }
 
@@ -119,26 +127,26 @@ export default function BudgetView() {
 
   async function saveAdd() {
     if (!addTypeId) {
-      Toast.show('请选择支出类型')
+      Toast.show(t('selectTypeRequired'))
       return
     }
     const money = Number(addMoney)
     if (!(money > 0)) {
-      Toast.show('金额须大于 0')
+      Toast.show(t('amountPositive'))
       return
     }
     const res = await addMutation.mutateAsync({ billId, date: year, costTypeId: addTypeId, money })
     if (res.retCode === 0) {
-      Toast.show('新增成功')
+      Toast.show(t('addSuccess'))
       setShowAdd(false)
     } else {
-      Toast.show(res.message || '新增失败')
+      Toast.show(res.message || t('addFailed'))
     }
   }
 
   function openEdit(item: BudgetDetail) {
     setEditId(item.id)
-    setEditTypeName(item.costTypeName)
+    setEditTypeName(displayCatalogText(item.costTypeName, item.costTypeNameEn, locale))
     setEditMoney(String(item.budget))
     setShowEdit(true)
   }
@@ -146,46 +154,43 @@ export default function BudgetView() {
   async function saveEdit() {
     const money = Number(editMoney)
     if (!(money > 0)) {
-      Toast.show('金额须大于 0')
+      Toast.show(t('amountPositive'))
       return
     }
     const res = await editMutation.mutateAsync({ id: editId, billId, date: year, money })
     if (res.retCode === 0) {
-      Toast.show('已保存')
+      Toast.show(t('saved'))
       setShowEdit(false)
     } else {
-      Toast.show(res.message || '保存失败')
+      Toast.show(res.message || t('saveFailed'))
     }
   }
 
   async function openDelete(item: BudgetDetail) {
-    try {
-      await Dialog.confirm({
-        title: '确定删除该预算？',
-        confirmText: '确认',
-        cancelText: '取消',
-      })
-    } catch {
-      return
-    }
+    const ok = await Dialog.confirm({
+      title: t('deleteTitle'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
+    })
+    if (!ok) return
     const res = await deleteMutation.mutateAsync({ id: item.id, billId, date: year })
     if (res.retCode === 0) {
-      Toast.show('已删除')
+      Toast.show(t('deleted'))
     } else {
-      Toast.show(res.message || '删除失败')
+      Toast.show(res.message || t('deleteFailed'))
     }
   }
 
   return (
     <div className="page budget-page">
-      <NavBar onBack={() => navigate(-1)} right={<AssistantNavAction billId={billId} />}>预算</NavBar>
+      <NavBar onBack={() => navigate(-1)} right={<AssistantNavAction billId={billId} />}>{t('title')}</NavBar>
 
       {loadError ? (
         <div className="page-pad">
           <Empty description={loadError} />
           <div className="retry">
             <Button size="small" color="primary" onClick={() => void refetch()}>
-              重试
+              {t('common:retry')}
             </Button>
           </div>
         </div>
@@ -193,41 +198,41 @@ export default function BudgetView() {
         <div className="budget-main">
           <div className="budget-head">
             <div className="a-hero">
-              <div className="label">{year} 年</div>
+              <div className="label">{t('yearLabel', { year })}</div>
               <div className="split">
                 <div>
-                  <div className="k">年度预算</div>
+                  <div className="k">{t('annualBudget')}</div>
                   <div className="v">{shortMoney(totalBudget)}</div>
                 </div>
                 <div>
-                  <div className="k">年度支出</div>
+                  <div className="k">{t('annualExpense')}</div>
                   <div className="v">{shortMoney(totalCost)}</div>
                 </div>
               </div>
-              <div className="a-fx">点卡片空白处，打开当年该类型的记账。进度条最多到 100%，超支后花费数字仍会更大。</div>
+              <div className="a-fx">{t('hint')}</div>
             </div>
 
             {details.length ? (
               <div className="a-card">
-                <h3>预算占比</h3>
+                <h3>{t('ratioTitle')}</h3>
                 <BudgetPieChart slices={pieSlices} />
               </div>
             ) : null}
           </div>
 
           <div className="budget-list">
-            {!isFetching && !details.length ? <Empty description="今年还没有预算" /> : null}
+            {!isFetching && !details.length ? <Empty description={t('emptyYear')} /> : null}
 
             {cards.map((item) => (
               <div key={item.id} className="b-card" onClick={() => onCardClick(item)}>
                 <div className="a-top">
-                  <span className="type">{item.costTypeName}</span>
+                  <span className="type">{item.displayName}</span>
                   <span className="a-note">{item.tone.label}</span>
                 </div>
                 <div className="b-meta">
-                  <span>预算 {formatMoney(item.budget)}</span>
+                  <span>{t('budgetLabel')} {formatMoney(item.budget)}</span>
                   <span>
-                    花费{' '}
+                    {t('spentLabel')}{' '}
                     <span className={item.tone.rate >= 1 ? 'cost' : undefined}>{formatMoney(item.cost)}</span>
                   </span>
                 </div>
@@ -241,10 +246,10 @@ export default function BudgetView() {
                   }}
                 >
                   <button type="button" className="edit" onClick={() => openEdit(item)}>
-                    编辑
+                    {t('common:edit')}
                   </button>
                   <button type="button" className="del" onClick={() => void openDelete(item)}>
-                    删除
+                    {t('common:delete')}
                   </button>
                 </div>
               </div>
@@ -253,7 +258,7 @@ export default function BudgetView() {
 
           <div className="a-foot">
             <button type="button" className="primary" onClick={openAdd}>
-              新增预算
+              {t('addBudget')}
             </button>
           </div>
         </div>
@@ -270,31 +275,31 @@ export default function BudgetView() {
         <div className="budget-sheet">
           <div className="sheet-bar">
             <button type="button" className="cancel" onClick={() => setShowAdd(false)}>
-              取消
+              {t('common:cancel')}
             </button>
-            <div className="sheet-title">新增预算</div>
+            <div className="sheet-title">{t('addBudget')}</div>
             <button type="button" className="confirm" disabled={saving} onClick={() => void saveAdd()}>
-              保存
+              {t('common:save')}
             </button>
           </div>
           <List>
             <List.Item
-              extra={addTypeName || '请选择'}
+              extra={addTypeName || t('selectPlaceholder')}
               arrow
               onClick={() => setShowTypePicker(true)}
             >
-              支出类型
+              {t('costType')}
             </List.Item>
-            <List.Item extra={<Input type="number" value={addMoney} onChange={setAddMoney} placeholder="须大于 0" clearable />}>
-              金额
+            <List.Item extra={<Input type="number" value={addMoney} onChange={setAddMoney} placeholder={t('amountPlaceholder')} clearable />}>
+              {t('amount')}
             </List.Item>
           </List>
-          <div className="hint">金额须大于 0；同一类型一年只设一条；删除不影响已有记账。</div>
+          <div className="hint">{t('addHint')}</div>
         </div>
       </Popup>
 
       <Picker
-        title="支出类型"
+        title={t('costType')}
         columns={[typeColumns]}
         visible={showTypePicker}
         onClose={() => setShowTypePicker(false)}
@@ -311,17 +316,17 @@ export default function BudgetView() {
         <div className="budget-sheet">
           <div className="sheet-bar">
             <button type="button" className="cancel" onClick={() => setShowEdit(false)}>
-              取消
+              {t('common:cancel')}
             </button>
-            <div className="sheet-title">编辑预算</div>
+            <div className="sheet-title">{t('editBudget')}</div>
             <button type="button" className="confirm" disabled={saving} onClick={() => void saveEdit()}>
-              保存
+              {t('common:save')}
             </button>
           </div>
           <List>
-            <List.Item extra={editTypeName}>支出类型</List.Item>
-            <List.Item extra={<Input type="number" value={editMoney} onChange={setEditMoney} placeholder="须大于 0" clearable />}>
-              金额
+            <List.Item extra={editTypeName}>{t('costType')}</List.Item>
+            <List.Item extra={<Input type="number" value={editMoney} onChange={setEditMoney} placeholder={t('amountPlaceholder')} clearable />}>
+              {t('amount')}
             </List.Item>
           </List>
         </div>

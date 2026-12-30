@@ -1,3 +1,6 @@
+import { displayCatalogName } from '@/i18n/preset-catalog'
+import { useLocale } from '@/i18n'
+import { useTranslation } from 'react-i18next'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button, DatePicker, Spin, Table, Tag, Tooltip } from 'antd'
 import dayjs from 'dayjs'
@@ -43,6 +46,8 @@ function sampleList(value: unknown) {
 }
 
 function AnnualPage() {
+  const { t } = useTranslation('annual')
+  const locale = useLocale()
   const { billId } = Route.useParams()
   const search = Route.useSearch()
   const thisYear = new Date().getFullYear()
@@ -63,7 +68,7 @@ function AnnualPage() {
     const res = await getAnnualReport(params)
     setLoading(false)
     if (res.retCode !== 0) {
-      toast.error(res.message ? `查询年度回顾失败，${res.message}` : '查询年度回顾失败')
+      toast.error(res.message ? t('queryFailedWithMsg', { message: res.message }) : t('queryFailed'))
       return
     }
     setReport(res.data)
@@ -91,7 +96,7 @@ function AnnualPage() {
     const res = await generateAnnualNarrative(data)
     setNarrativeLoading(false)
     if (res.retCode !== 0) {
-      toast.error(res.message || '年度文字未能生成')
+      toast.error(res.message || t('narrativeFailed'))
       return
     }
     const result = res.data as { year: number; narrative: string; report: { totalExpense: number; totalConsumption: number; totalIncome: number } }
@@ -112,7 +117,7 @@ function AnnualPage() {
       <Spin spinning={loading}>
         <div className="report-content">
           <div className="report-header">
-            <div className="header-title">年度回顾</div>
+            <div className="header-title">{t('title')}</div>
             <DatePicker
               picker="year"
               value={selectedYear ? dayjs(`${selectedYear}-01-01`) : null}
@@ -123,8 +128,8 @@ function AnnualPage() {
                 void loadReport(year)
               }}
               allowClear={false}
-              format="YYYY 年"
-              placeholder="选择年份"
+              format={t('yearFormat')}
+              placeholder={t('selectYear')}
               disabledDate={(d) => d.year() < MIN_YEAR || d.year() > Math.min(MAX_YEAR, thisYear)}
             />
           </div>
@@ -132,32 +137,32 @@ function AnnualPage() {
           {report ? (
             <div className="metric-grid">
               <div className="metric-card">
-                <div className="metric-label">总支出</div>
+                <div className="metric-label">{t('totalExpense')}</div>
                 <div className="metric-value color-red">{moneyText(report.totalExpense)}</div>
                 <div className={`metric-yoy ${changeTone(report.yoy?.totalExpense?.delta, 'expense')}`}>{yoyText(report.yoy?.totalExpense as YoyItem)}</div>
               </div>
               <div className="metric-card">
-                <div className="metric-label">总投资</div>
+                <div className="metric-label">{t('totalInvest')}</div>
                 <div className="metric-value color-red">{moneyText(report.investCost)}</div>
                 <div className={`metric-yoy ${changeTone(report.yoy?.investCost?.delta, 'income')}`}>{yoyText(report.yoy?.investCost as YoyItem)}</div>
               </div>
               <div className="metric-card">
-                <div className="metric-label">总消费</div>
+                <div className="metric-label">{t('totalConsumption')}</div>
                 <div className="metric-value color-red">{moneyText(report.totalConsumption)}</div>
                 <div className={`metric-yoy ${changeTone(report.yoy?.totalConsumption?.delta, 'expense')}`}>{yoyText(report.yoy?.totalConsumption as YoyItem)}</div>
               </div>
               <div className="metric-card">
-                <div className="metric-label">总收入</div>
+                <div className="metric-label">{t('totalIncome')}</div>
                 <div className="metric-value color-green">{moneyText(report.totalIncome)}</div>
                 <div className={`metric-yoy ${changeTone(report.yoy?.totalIncome?.delta, 'income')}`}>{yoyText(report.yoy?.totalIncome as YoyItem)}</div>
               </div>
               <div className="metric-card">
-                <div className="metric-label">粗算结余</div>
+                <div className="metric-label">{t('roughBalance')}</div>
                 <div className="metric-value">{moneyText(report.surplus)}</div>
-                <div className="metric-yoy">总收入减总消费，只作参考，不是家庭资产的变化</div>
+                <div className="metric-yoy">{t('roughBalanceHint')}</div>
               </div>
             </div>
-          ) : !loading ? <div className="empty-tip">暂无年度数据</div> : null}
+          ) : !loading ? <div className="empty-tip">{t('noData')}</div> : null}
 
           <div className="panel">
             <MonthChart year={Number(report?.year || selectedYear || thisYear)} months={report?.months || []} />
@@ -167,23 +172,23 @@ function AnnualPage() {
             <>
               <div className="panel">
                 <div className="insight-head">
-                  <div className="panel-title">规则洞察</div>
-                  {insights.length ? <div className="insight-head-hint">短标签移上去可以看到完整说明。金额仍以支出分类表为准。</div> : null}
+                  <div className="panel-title">{t('insightsTitle')}</div>
+                  {insights.length ? <div className="insight-head-hint">{t('insightsHint')}</div> : null}
                 </div>
                 {insights.length ? (
                   <div className="insight-columns">
                     <InsightColumn
                       kind="warn"
-                      title="需要留意"
-                      empty="没有需要留意的变化"
+                      title={t('warnTitle')}
+                      empty={t('warnEmpty')}
                       items={split.warning}
                       prose={split.warningProse}
                       groups={split.warningGroups}
                     />
                     <InsightColumn
                       kind="good"
-                      title="有所改善"
-                      empty="没有比上年变好的项目"
+                      title={t('goodTitle')}
+                      empty={t('goodEmpty')}
                       items={split.improvement}
                       prose={split.improvementProse}
                       groups={split.improvementGroups}
@@ -193,7 +198,7 @@ function AnnualPage() {
               </div>
 
               <div className="panel">
-                <div className="panel-title">支出分类</div>
+                <div className="panel-title">{t('categoriesTitle')}</div>
                 <Table
                   className="report-table"
                   size="small"
@@ -202,26 +207,26 @@ function AnnualPage() {
                   dataSource={report.categories || []}
                   columns={[
                     {
-                      title: '分类',
+                      title: t('colCategory'),
                       dataIndex: 'name',
                       render: (_: string, row: any) => (
                         <>
-                          {row.name}
-                          {row.invest ? <Tag className="invest-tag" color="default">投资</Tag> : null}
+                          {displayCatalogName(row, locale)}
+                          {row.invest ? <Tag className="invest-tag" color="default">{t('investTag')}</Tag> : null}
                         </>
                       ),
                     },
-                    { title: '金额', dataIndex: 'money', align: 'right', render: (v: number) => moneyText(v) },
+                    { title: t('colAmount'), dataIndex: 'money', align: 'right', render: (v: number) => moneyText(v) },
                     {
-                      title: '同比',
+                      title: t('colYoy'),
                       align: 'right',
                       render: (_: unknown, row: any) => (
                         <span className={changeTone(row.yoy?.delta, 'expense')}>{categoryYoyText(row.yoy)}</span>
                       ),
                     },
-                    { title: '占比', dataIndex: 'share', align: 'right', render: (v: number) => `${Number(v || 0).toFixed(2)}%` },
+                    { title: t('colShare'), dataIndex: 'share', align: 'right', render: (v: number) => `${Number(v || 0).toFixed(2)}%` },
                     {
-                      title: '占比变化',
+                      title: t('colShareChange'),
                       align: 'right',
                       render: (_: unknown, row: any) => (
                         <span className={changeTone(row.shareDelta, 'expense')}>{shareChangeText(row.shareDelta)}</span>
@@ -232,8 +237,8 @@ function AnnualPage() {
               </div>
 
               <div className="panel">
-                <div className="panel-title">成员负担</div>
-                <div className="panel-hint member-hint">按该年已保存的数量整年分摊，不使用「按累计收入分」。净额为正表示应收。</div>
+                <div className="panel-title">{t('membersTitle')}</div>
+                <div className="panel-hint member-hint">{t('membersHint')}</div>
                 <Table
                   className="report-table"
                   size="small"
@@ -241,12 +246,12 @@ function AnnualPage() {
                   pagination={false}
                   dataSource={report.members || []}
                   columns={[
-                    { title: '成员', dataIndex: 'name' },
-                    { title: '收入', dataIndex: 'income', align: 'right', render: (v: number) => moneyText(v) },
-                    { title: '实付', dataIndex: 'paid', align: 'right', render: (v: number) => moneyText(v) },
-                    { title: '应承担', dataIndex: 'borne', align: 'right', render: (v: number) => moneyText(v) },
+                    { title: t('colMember'), dataIndex: 'name' },
+                    { title: t('colIncome'), dataIndex: 'income', align: 'right', render: (v: number) => moneyText(v) },
+                    { title: t('colPaid'), dataIndex: 'paid', align: 'right', render: (v: number) => moneyText(v) },
+                    { title: t('colBorne'), dataIndex: 'borne', align: 'right', render: (v: number) => moneyText(v) },
                     {
-                      title: '净额',
+                      title: t('colNet'),
                       dataIndex: 'net',
                       align: 'right',
                       render: (v: number) => <span className={v >= 0 ? 'color-green' : 'color-red'}>{moneyText(v)}</span>,
@@ -256,12 +261,12 @@ function AnnualPage() {
               </div>
 
               <div className="panel">
-                <div className="panel-title">年度文字</div>
-                <div className="panel-hint">点击后才会生成，成功一次占用 1 次每日智能解析次数。文字只供阅读，不是权威数字，请以上面的数字为准。</div>
+                <div className="panel-title">{t('narrativeTitle')}</div>
+                <div className="panel-hint">{t('narrativeHint')}</div>
                 <Button type="primary" loading={narrativeLoading} disabled={narrativeLoading} onClick={() => void createNarrative()}>
-                  生成年度回顾
+            {t('generateNarrative')}
                 </Button>
-                {narrativeStale ? <div className="stale-tip">生成期间账目有变化，文字可能与当前数字不一致。</div> : null}
+                {narrativeStale ? <div className="stale-tip">{t('narrativeStale')}</div> : null}
                 {narrative ? <NarrativeView content={narrative} /> : null}
               </div>
             </>
@@ -287,6 +292,9 @@ function InsightColumn({
   prose: AnnualInsight[]
   groups: { code: string; title: string; chips: { key: string; text: string; label: string; change: string; delta: number | null }[] }[]
 }) {
+  const { t } = useTranslation('annual')
+  const warnTag = t('warnTag')
+  const goodTag = t('goodTag')
   return (
     <section className="insight-section">
       <div className="insight-section-title">
@@ -296,7 +304,7 @@ function InsightColumn({
       </div>
       {prose.map((item, index) => (
         <div className="insight-item" key={`${item.code}-${index}`}>
-          <Tag color={kind === 'warn' ? 'warning' : 'success'}>{kind === 'warn' ? '警示' : '改善'}</Tag>
+          <Tag color={kind === 'warn' ? 'warning' : 'success'}>{kind === 'warn' ? warnTag : goodTag}</Tag>
           <div className="insight-body">
             <div className="insight-text">
               {insightSegments(item).map((segment, i) => (
@@ -318,7 +326,7 @@ function InsightColumn({
           <div className="subgroup-label">{group.title}</div>
           <div className="insight-chips">
             {group.chips.map((chip) => (
-              <Tooltip key={chip.key} title={chip.text} overlayClassName="annual-insight-tip">
+              <Tooltip key={chip.key} title={chip.text} classNames={{ root: 'annual-insight-tip' }}>
                 <span className="insight-chip">
                   <span className="chip-name">{chip.label}</span>
                   <span className={`chip-change ${changeTone(chip.delta, 'expense')}`}>{chip.change}</span>

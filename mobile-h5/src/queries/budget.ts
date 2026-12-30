@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { budgetAdd, budgetDelete, budgetEdit, getBudgetList, type YearBudget } from '@/api/budget'
 
@@ -12,7 +13,7 @@ export function useBudgetListQuery(billId: string, year: number) {
     enabled: !!billId && !!year,
     queryFn: async (): Promise<YearBudget> => {
       const res = await getBudgetList(billId, year)
-      if (res.retCode !== 0) throw new Error(res.message || '加载预算失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadBudget'))
       return res.data || { totalBudget: 0, currCost: 0, details: [] }
     },
   })

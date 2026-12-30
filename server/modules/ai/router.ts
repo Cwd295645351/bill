@@ -1,4 +1,5 @@
 import { currentUserId } from '../../http/current-user'
+import { getRequestLocale } from '../../http/locale'
 import { readBody, type HttpContext } from '../../types/domain'
 import KoaRouter from 'koa-router'
 import { ResModel } from '../../http/res-model'
@@ -470,7 +471,8 @@ router.post('/annual-narrative', async (ctx: HttpContext) => {
   }
 
   // 服务端按该年重算年报，不采用请求体里的任何数字
-  const [reportErr, report] = await getAnnualReport({ billId, year, timezone: timeZone.timeZone }, userId)
+  const locale = getRequestLocale(ctx)
+  const [reportErr, report] = await getAnnualReport({ billId, year, timezone: timeZone.timeZone }, userId, locale)
   if (!report) {
     ctx.body = new ResModel(null, reportErr || '查询失败', 'error')
     return
@@ -497,7 +499,7 @@ router.post('/annual-narrative', async (ctx: HttpContext) => {
   }
 
   // ⑤ 上游调用与正文检查
-  const outcome = await generateAnnualNarrative(report)
+  const outcome = await generateAnnualNarrative(report, locale)
 
   // ⑥ 审计（不含密钥、提示词和正文）
   audit({
@@ -533,6 +535,7 @@ router.post('/chat', async (ctx: HttpContext) => {
     billId?: string
     sessionId?: string
     timezone?: string
+    locale?: string
     messages?: UIMessage[]
   }>(ctx)
   const result = await handleChat(ctx, body, userId)
@@ -762,4 +765,5 @@ router.get('/quota', async (ctx: HttpContext) => {
 })
 
 export default router
+
 

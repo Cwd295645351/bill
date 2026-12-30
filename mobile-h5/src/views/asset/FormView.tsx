@@ -1,10 +1,12 @@
+import AssetDatePicker from './AssetDatePicker'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { Dialog, NavBar, Popup } from 'antd-mobile'
 import { assetApi, type AssetPayload, type AssetRow } from '@/api/asset'
 import { useAssetViewStore } from '@/stores/asset-view'
 import { useAssetMembersQuery, useAssetMutations, useAssetStatsQuery } from '@/queries/asset'
-import { ASSET_TYPES, CURRENCIES, FOUR_TYPES, dayStamp, labelOf, todayText } from '@/utils/asset-format'
+import { dayStamp, getAssetTypes, getCurrencies, getFourTypes, labelOf, todayText } from '@/utils/asset-format'
 import './asset.css'
 
 type PickKind = 'member' | 'type' | 'four' | 'currency'
@@ -23,6 +25,10 @@ const emptyForm = {
 }
 
 export default function FormView() {
+  const { t } = useTranslation('asset')
+  const assetTypes = getAssetTypes()
+  const fourTypes = getFourTypes()
+  const currencies = getCurrencies()
   const { id = '' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -75,22 +81,22 @@ export default function FormView() {
   const premiumShown = maskSaved && form.annualPremium !== '' && !premiumOpen ? '****' : form.annualPremium
   const unchanged = !!form.id && origin != null && Number(form.latestAmount) === origin
   const insured = form.type !== 'debt' && form.fourMoneyType === 'insurance'
-  const memberName = members.find((item) => item.id === form.memberId)?.name || '请选择'
+  const memberName = members.find((item) => item.id === form.memberId)?.name || t('selectPlaceholder')
   const hint = form.id && unchanged
-    ? '金额没有变化，这次不会新增盘点。币种登记后不能修改。'
+    ? t('form.hintUnchanged')
     : form.id
-      ? '金额有变化时，会在今天追加一条盘点，原来的盘点不动。币种登记后不能修改。'
+      ? t('form.hintChanged')
       : form.type === 'debt'
-        ? '类型为负债时计入总负债，不计入总资产，也不选四笔钱。盘点日可以改成补记的那一天。'
+        ? t('form.hintDebt')
         : insured
-          ? '现金价值不要填保额。保障计入总资产。盘点日可以改成补记的那一天。'
-          : '金额不能小于 0。盘点日可以改成补记的那一天，保存后留下这一条。'
-  const pickTitle = { member: '成员', type: '资产属性', four: '四笔钱', currency: '币种' }[pickKind]
+          ? t('form.hintInsurance')
+          : t('form.hintDefault')
+  const pickTitle = { member: t('form.memberLabel'), type: t('form.typeLabel'), four: t('form.fourLabel'), currency: t('form.currencyLabel') }[pickKind]
   const pickOptions = useMemo(() => {
     if (pickKind === 'member') return members.map((item) => ({ value: item.id, label: item.name }))
-    if (pickKind === 'type') return ASSET_TYPES
-    if (pickKind === 'four') return FOUR_TYPES
-    return CURRENCIES
+    if (pickKind === 'type') return assetTypes
+    if (pickKind === 'four') return fourTypes
+    return currencies
   }, [pickKind, members])
   const pickCurrent =
     pickKind === 'member' ? form.memberId : pickKind === 'type' ? form.type : pickKind === 'four' ? form.fourMoneyType : form.currency
@@ -128,17 +134,17 @@ export default function FormView() {
   }
 
   async function save() {
-    if (!members.length) return setError('请先添加资产成员')
-    if (!form.name.trim()) return setError('名称不能为空')
-    if (!form.memberId) return setError('请选择成员')
+    if (!members.length) return setError(t('form.errors.addMemberFirst'))
+    if (!form.name.trim()) return setError(t('form.errors.nameRequired'))
+    if (!form.memberId) return setError(t('form.errors.memberRequired'))
     if (form.latestAmount.trim() === '' || !Number.isFinite(Number(form.latestAmount)) || Number(form.latestAmount) < 0) {
-      return setError('当前金额不能小于 0，也不能留空')
+      return setError(t('form.errors.amountInvalid'))
     }
-    if (form.type !== 'debt' && !form.fourMoneyType) return setError('请选择四笔钱')
+    if (form.type !== 'debt' && !form.fourMoneyType) return setError(t('form.errors.fourRequired'))
     if (form.fourMoneyType === 'insurance' && form.annualPremium !== '' && Number(form.annualPremium) < 0) {
-      return setError('年交保费不能小于 0')
+      return setError(t('form.errors.premiumInvalid'))
     }
-    if (!form.id && !form.date) return setError('请填写盘点日')
+    if (!form.id && !form.date) return setError(t('form.errors.dateRequired'))
     setError('')
     const payload: AssetPayload = {
       id: form.id || undefined,
@@ -158,7 +164,7 @@ export default function FormView() {
     }
     // 仅当前金额变化才新增盘点；币种保存后不能再改（编辑态不传改币种入口）
     const res = form.id ? await mutations.editAsset.mutateAsync(payload) : await mutations.addAsset.mutateAsync(payload)
-    if (res.retCode !== 0) return setError(res.message || '没有保存')
+    if (res.retCode !== 0) return setError(res.message || t('form.errors.saveFailed'))
     if (!form.id && form.date !== today) {
       const created = res.data as { id?: string } | null
       const createdId = created?.id || ''
@@ -178,80 +184,79 @@ export default function FormView() {
 
   async function remove() {
     const res = await mutations.deleteAsset.mutateAsync(form.id)
-    if (res.retCode !== 0) setError(res.message || '没有删除')
+    if (res.retCode !== 0) setError(res.message || t('form.errors.deleteFailed'))
     else navigate(-1)
   }
 
   async function askDelete() {
-    try {
-      await Dialog.confirm({
-        title: '删除这笔资产',
-        content: '删除后，这笔资产和全部盘点不再出现。',
-      })
-    } catch {
-      return
-    }
+    const ok = await Dialog.confirm({
+      title: t('form.deleteTitle'),
+      content: t('form.deleteContent'),
+      confirmText: t('common:confirm'),
+      cancelText: t('common:cancel'),
+    })
+    if (!ok) return
     await remove()
   }
 
-  const memberError = membersQuery.isError ? (membersQuery.error as Error).message || '无权查看该账本' : ''
+  const memberError = membersQuery.isError ? (membersQuery.error as Error).message || t('overview.noAccess') : ''
 
   return (
     <div className="asset-screen">
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f6f5f2' }}>
-        <NavBar onBack={() => navigate(-1)}>{form.id ? '编辑资产' : '登记资产'}</NavBar>
+        <NavBar onBack={() => navigate(-1)}>{form.id ? t('form.editTitle') : t('form.addTitle')}</NavBar>
       </div>
       {memberError ? <p className="a-hint warn">{memberError}</p> : null}
-      {membersQuery.isLoading ? <p className="a-hint">加载中</p> : null}
+      {membersQuery.isLoading ? <p className="a-hint">{t('loading')}</p> : null}
       {!membersQuery.isLoading && !members.length ? (
         <p className="a-hint">
-          还没有资产成员。请先添加成员，不能保存没有归属的资产。
+          {t('form.noMembersHint')}
           <button type="button" className="a-link" onClick={() => navigate(`/bill/${billId}/asset/members`)}>
-            去添加
+            {t('form.goAddMember')}
           </button>
         </p>
       ) : !membersQuery.isLoading ? (
         <>
           <div className="panel">
             <div className="field">
-              <label>名称</label>
-              <input value={form.name} placeholder="例如工资卡" onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} />
+              <label>{t('form.nameLabel')}</label>
+              <input value={form.name} placeholder={t('form.namePlaceholder')} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} />
             </div>
             <button type="button" className="cell" onClick={() => openPick('member')}>
-              <span className="grow">成员</span>
+              <span className="grow">{t('form.memberLabel')}</span>
               <span className="val">{memberName}</span>
               <span className="arrow">›</span>
             </button>
             <button type="button" className="cell" onClick={() => openPick('type')}>
-              <span className="grow">资产属性</span>
-              <span className="val">{labelOf(ASSET_TYPES, form.type)}</span>
+              <span className="grow">{t('form.typeLabel')}</span>
+              <span className="val">{labelOf(assetTypes, form.type)}</span>
               <span className="arrow">›</span>
             </button>
             {form.type !== 'debt' ? (
               <button type="button" className="cell" onClick={() => openPick('four')}>
-                <span className="grow">四笔钱</span>
-                <span className="val">{labelOf(FOUR_TYPES, form.fourMoneyType)}</span>
+                <span className="grow">{t('form.fourLabel')}</span>
+                <span className="val">{labelOf(fourTypes, form.fourMoneyType)}</span>
                 <span className="arrow">›</span>
               </button>
             ) : null}
             {form.id ? (
               <div className="cell">
-                <span className="grow">币种</span>
-                <span className="val">{labelOf(CURRENCIES, form.currency)}</span>
+                <span className="grow">{t('form.currencyLabel')}</span>
+                <span className="val">{labelOf(currencies, form.currency)}</span>
               </div>
             ) : (
               <button type="button" className="cell" onClick={() => openPick('currency')}>
-                <span className="grow">币种</span>
-                <span className="val">{labelOf(CURRENCIES, form.currency)}</span>
+                <span className="grow">{t('form.currencyLabel')}</span>
+                <span className="val">{labelOf(currencies, form.currency)}</span>
                 <span className="arrow">›</span>
               </button>
             )}
             <div className="field">
-              <label>{insured ? '现金价值' : '当前金额'}</label>
+              <label>{insured ? t('form.cashValueLabel') : t('form.amountLabel')}</label>
               <input
                 value={amountShown}
                 inputMode="decimal"
-                placeholder={insured ? '不要填保额' : '不能小于 0'}
+                placeholder={insured ? t('form.cashValuePlaceholder') : t('form.amountPlaceholder')}
                 onFocus={() => setAmountOpen(true)}
                 onBlur={() => setAmountOpen(false)}
                 onChange={(e) => {
@@ -262,26 +267,26 @@ export default function FormView() {
             </div>
             {!form.id ? (
               <div className="field">
-                <label>盘点日</label>
-                <input value={form.date} type="date" max={today} onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))} />
+                <label>{t('form.dateLabel')}</label>
+                <AssetDatePicker value={form.date} max={today} title={t('form.dateLabel')} onChange={(v) => setForm((prev) => ({ ...prev, date: v }))} />
               </div>
             ) : null}
             {insured ? (
               <>
                 <div className="field">
-                  <label>险种</label>
+                  <label>{t('form.insuranceCategoryLabel')}</label>
                   <input
                     value={form.insuranceCategory}
-                    placeholder="不填则归入其他"
+                    placeholder={t('form.insuranceCategoryPlaceholder')}
                     onChange={(e) => setForm((prev) => ({ ...prev, insuranceCategory: e.target.value }))}
                   />
                 </div>
                 <div className="field">
-                  <label>年交保费</label>
+                  <label>{t('form.annualPremiumLabel')}</label>
                   <input
                     value={premiumShown}
                     inputMode="decimal"
-                    placeholder="可选"
+                    placeholder={t('form.optionalPlaceholder')}
                     onFocus={() => setPremiumOpen(true)}
                     onBlur={() => setPremiumOpen(false)}
                     onChange={(e) => {
@@ -297,20 +302,20 @@ export default function FormView() {
           {error ? <p className="a-hint warn">{error}</p> : null}
           {form.id ? (
             <button type="button" className="danger" onClick={() => void askDelete()}>
-              删除这笔资产
+              {t('form.deleteBtn')}
             </button>
           ) : null}
           <div className="submit-bar">
             <button type="button" className="ok" onClick={() => void save()}>
-              保存
+              {t('common:save')}
             </button>
           </div>
         </>
       ) : null}
-      <Popup visible={picking} onMaskClick={() => setPicking(false)} position="bottom" bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
+      <Popup bodyClassName="asset-sheet" visible={picking} onMaskClick={() => setPicking(false)} position="bottom" bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
         <div className="sheet-bar">
           <button type="button" className="cancel" onClick={() => setPicking(false)}>
-            取消
+            {t('common:cancel')}
           </button>
           <div className="sheet-title">{pickTitle}</div>
           <span />

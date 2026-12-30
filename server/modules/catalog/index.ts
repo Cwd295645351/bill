@@ -1,3 +1,10 @@
 import router from './router'
 export default router
-export { loadTypeLists, loadOverviewRules } from './service'
+export {
+  loadTypeLists,
+  loadOverviewRules,
+  loadCatalogNameEnMap,
+  resolveCatalogNameEn,
+  type CatalogNameEntry,
+  type CatalogNameEnMaps
+} from './service'

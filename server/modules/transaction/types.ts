@@ -299,6 +299,12 @@ export interface TransactionListedRow {
 export type TransactionListItem = Omit<TransactionListedRow, 'belongUserId'> & {
   /** 归属人编号 */
   belongUserIds: string[]
+  /** 支出类型英文默认名 */
+  costTypeNameEn?: string | null
+  /** 收入类型英文默认名 */
+  incomesTypeNameEn?: string | null
+  /** 支付方式英文默认名 */
+  payMethodNameEn?: string | null
 }
 
 /** 按月汇总。只在游标查询且要求汇总时返回 */
@@ -346,6 +352,8 @@ export interface CurrentMonthCostType {
   type?: string | number | null
   /** 分类名称 */
   name?: string | null
+  /** 分类英文默认名 */
+  nameEn?: string | null
   /** 金额，单位元 */
   money: number
 }
@@ -362,3 +370,4 @@ export interface CurrentMonthCostResult {
 
 /** 导入成功时放进响应 data 的内容。现在就是这句说明 */
 export type TransactionImportResult = '导入成功'
+

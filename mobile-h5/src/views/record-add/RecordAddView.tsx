@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Empty, NavBar, Picker, Popup, SpinLoading, TextArea, Toast } from 'antd-mobile'
@@ -9,7 +10,7 @@ import { setLastPref } from '@/utils/record-pref'
 import { hideSaveLoading, showSaveLoading, uploadPendingPhotos } from '@/utils/upload-photos'
 import { useAddTransactionMutation } from '@/queries/transactions'
 
-const PREFILL_HINT = '已预填，请确认后保存；归属沿用默认，请手改'
+
 
 const MODE_SWITCH_STYLE = `
   .record-entry { min-height: 100%; display: flex; flex-direction: column; background: #fff; }
@@ -91,6 +92,8 @@ const MODE_SWITCH_STYLE = `
 `
 
 export default function RecordAddView() {
+  const { t } = useTranslation('record')
+  const PREFILL_HINT = t('entry.prefillHint')
   const navigate = useNavigate()
   const currentBillId = useBillContextStore((s) => s.currentBillId)
   const setCurrentBill = useBillContextStore((s) => s.setCurrentBill)
@@ -98,7 +101,7 @@ export default function RecordAddView() {
 
   const [bills, setBills] = useState<any[]>([])
   const [bill, setBill] = useState<any>(null)
-  const [billName, setBillName] = useState('请选择账本')
+  const [billName, setBillName] = useState('')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [showBills, setShowBills] = useState(false)
@@ -138,7 +141,7 @@ export default function RecordAddView() {
   async function useBill(id: string, name?: string) {
     const res = await getBillDetail(id)
     if (res.retCode !== 0 || !res.data) {
-      Toast.show({ content: res.message || '加载账本失败' })
+      Toast.show({ content: res.message || t('common:errors.loadBills') })
       return
     }
     setBill(res.data)
@@ -155,7 +158,7 @@ export default function RecordAddView() {
       setBills(list)
       if (!list.length) {
         setBill(null)
-        setBillName('还没有账本')
+        setBillName(t('entry.noBillsShort'))
         return
       }
       const last = currentBillId
@@ -188,19 +191,19 @@ export default function RecordAddView() {
     formRef.current?.applyAiDraft?.(item)
     setEntryMode('manual')
     setPrefillHint(PREFILL_HINT)
-    setQueueHint(remain > 0 ? `还剩 ${remain} 条待确认` : '')
+    setQueueHint(remain > 0 ? t('entry.queueRemain', { count: remain }) : '')
     setCanSkip(true)
   }
 
   async function onParseSentence() {
     if (parsing) return
     if (!bill?.id) {
-      Toast.show({ content: '请选择账本' })
+      Toast.show({ content: t('entry.selectBill') })
       return
     }
     const text = sentenceText.trim()
     if (!text) {
-      Toast.show({ content: '请输入一句话' })
+      Toast.show({ content: t('entry.enterSentence') })
       return
     }
     setParsing(true)
@@ -211,7 +214,7 @@ export default function RecordAddView() {
         timezone: readClientTimeZone(),
       })
       if (res.retCode !== 0 || !res.data || !Array.isArray(res.data.items) || !res.data.items.length) {
-        Toast.show({ content: res.message || '解析失败，可继续手填' })
+        Toast.show({ content: res.message || t('entry.parseFailed') })
         return
       }
       const items = res.data.items
@@ -224,7 +227,7 @@ export default function RecordAddView() {
       setDraftList(items)
       setShowDraftList(true)
     } catch {
-      Toast.show({ content: '解析失败，可继续手填' })
+      Toast.show({ content: t('entry.parseFailed') })
     } finally {
       setParsing(false)
     }
@@ -240,11 +243,11 @@ export default function RecordAddView() {
   async function onParseScreenshot() {
     if (parsing) return
     if (!bill?.id) {
-      Toast.show({ content: '请选择账本' })
+      Toast.show({ content: t('entry.selectBill') })
       return
     }
     if (!shotFiles.length) {
-      Toast.show({ content: '请选择 1～9 张图片' })
+      Toast.show({ content: t('entry.pick1to9') })
       return
     }
     setParsing(true)
@@ -255,7 +258,7 @@ export default function RecordAddView() {
         timezone: readClientTimeZone(),
       })
       if (res.retCode !== 0 || !res.data || !Array.isArray(res.data.items) || !res.data.items.length) {
-        Toast.show({ content: res.message || '解析失败，可继续手填' })
+        Toast.show({ content: res.message || t('entry.parseFailed') })
         return
       }
       const items = res.data.items
@@ -268,7 +271,7 @@ export default function RecordAddView() {
       setDraftList(items)
       setShowDraftList(true)
     } catch {
-      Toast.show({ content: '解析失败，可继续手填' })
+      Toast.show({ content: t('entry.parseFailed') })
     } finally {
       setParsing(false)
     }
@@ -323,20 +326,20 @@ export default function RecordAddView() {
           formRef.current?.setPhotoServerIds?.(ids)
         })
         if (!serverIds) return
-        showSaveLoading('保存中')
+        showSaveLoading()
         res = await addMutation.mutateAsync({ ...payload, imageIds: serverIds })
       } else {
-        showSaveLoading('保存中')
+        showSaveLoading()
         res = await addMutation.mutateAsync(payload)
       }
       if (res.retCode !== 0) {
-        Toast.show({ content: res.message || '保存失败' })
+        Toast.show({ content: res.message || t('entry.saveFailed') })
         return
       }
       setLastPref(pref)
       setCurrentBillId(payload.billId)
       hideSaveLoading()
-      Toast.show({ content: '已保存' })
+      Toast.show({ content: t('entry.saved') })
       if (again) {
         formRef.current?.resetForAgain?.()
         setSentenceText('')
@@ -364,17 +367,17 @@ export default function RecordAddView() {
   return (
     <div className="record-entry">
       <NavBar back={null} backArrow={false} right={<span className="record-entry__link" onClick={openBills}>{billName}</span>}>
-        记一笔
+        {t('entry.title')}
       </NavBar>
 
       {!loading && !bills.length ? (
         <Empty
           description={
             <div>
-              <div>还没有账本，请先加入或在电脑端创建</div>
+              <div>{t('entry.noBillsEmpty')}</div>
               <div style={{ marginTop: 12 }}>
                 <Button size="small" color="primary" onClick={goBills}>
-                  去账本
+                  {t('entry.goBills')}
                 </Button>
               </div>
             </div>
@@ -392,21 +395,21 @@ export default function RecordAddView() {
               className={`record-entry__mode${entryMode === 'manual' ? ' on' : ''}`}
               onClick={() => setEntryMode('manual')}
             >
-              手工记账
+              {t('entry.manual')}
             </button>
             <button
               type="button"
               className={`record-entry__mode${entryMode === 'sentence' ? ' on' : ''}`}
               onClick={() => setEntryMode('sentence')}
             >
-              一句话解析
+              {t('entry.sentence')}
             </button>
             <button
               type="button"
               className={`record-entry__mode${entryMode === 'screenshot' ? ' on' : ''}`}
               onClick={() => setEntryMode('screenshot')}
             >
-              账单截图
+              {t('entry.screenshot')}
             </button>
           </div>
           <div className="record-entry__sentence-bar" style={{ display: entryMode === 'sentence' ? undefined : 'none' }}>
@@ -415,7 +418,7 @@ export default function RecordAddView() {
               rows={2}
               autoSize={{ minRows: 2 }}
               maxLength={2000}
-              placeholder="用一句话描述花费、收入或混合内容，例如今天午饭 35、工资到账 12000"
+              placeholder={t('entry.sentencePlaceholder')}
               onChange={setSentenceText}
             />
             <div className="record-entry__sentence-actions">
@@ -426,14 +429,14 @@ export default function RecordAddView() {
                 disabled={parsing}
                 onClick={() => void onParseSentence()}
               >
-                {parsing ? '解析中' : '解析'}
+                {parsing ? t('entry.parsing') : t('entry.parse')}
               </Button>
             </div>
-            <div className="record-entry__sentence-tip">解析只预填草稿，确认后才保存。解析失败仍可切回手工记账。</div>
+            <div className="record-entry__sentence-tip">{t('entry.sentenceTip')}</div>
           </div>
           <div className="record-entry__sentence-bar" style={{ display: entryMode === 'screenshot' ? undefined : 'none' }}>
             <div className="record-entry__sentence-tip">
-              从相册选择 1～9 张账单列表截图（jpeg/png/webp），一次解析；截图不会保存为附图。
+              {t('entry.screenshotTip')}
             </div>
             <input
               ref={shotInputRef}
@@ -445,11 +448,11 @@ export default function RecordAddView() {
             />
             <div className="record-entry__sentence-actions">
               <Button size="small" fill="outline" color="primary" onClick={() => shotInputRef.current?.click()}>
-                选图（{shotFiles.length}/9）
+                {t('entry.pickImages', { count: shotFiles.length })}
               </Button>
               {shotFiles.length ? (
                 <Button size="small" fill="outline" onClick={() => setShotFiles([])}>
-                  清空
+                  {t('entry.clear')}
                 </Button>
               ) : null}
               <Button
@@ -459,7 +462,7 @@ export default function RecordAddView() {
                 disabled={parsing}
                 onClick={() => void onParseScreenshot()}
               >
-                {parsing ? '解析中' : '解析'}
+                {parsing ? t('entry.parsing') : t('entry.parse')}
               </Button>
             </div>
           </div>
@@ -469,7 +472,7 @@ export default function RecordAddView() {
                 {queueHint ? <span className="record-entry__queue-hint">{queueHint}</span> : null}
                 {canSkip ? (
                   <span className="record-entry__skip" onClick={onSkipDraft}>
-                    跳过当前条
+                    {t('entry.skipCurrent')}
                   </span>
                 ) : null}
                 {prefillHint ? <div className="record-entry__prefill-hint">{prefillHint}</div> : null}
@@ -481,7 +484,7 @@ export default function RecordAddView() {
       ) : null}
 
       <Picker
-        title="选择账本"
+        title={t('entry.pickBillTitle')}
         columns={billColumns}
         visible={showBills}
         onClose={() => setShowBills(false)}
@@ -501,21 +504,21 @@ export default function RecordAddView() {
         bodyStyle={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}
       >
         <div className="record-entry__draft-sheet">
-          <div className="record-entry__draft-title">请选择要记的一条</div>
+          <div className="record-entry__draft-title">{t('entry.pickDraftTitle')}</div>
           {draftList.map((item, index) => (
             <div
               key={index}
               className="record-entry__draft-item"
               onClick={() => onPickDraft(index)}
             >
-              <span>{item.type === 2 ? '收入' : '支出'}</span>
-              <span>{(item.type === 2 ? item.incomesTypeName : item.costTypeName) || '类型待选'}</span>
+              <span>{item.type === 2 ? t('income') : t('expense')}</span>
+              <span>{(item.type === 2 ? item.incomesTypeName : item.costTypeName) || t('entry.categoryPending')}</span>
               <span>{item.money}</span>
               <span>{item.date}</span>
             </div>
           ))}
           <Button block fill="outline" onClick={abandonDraftList}>
-            关闭并放弃
+            {t('entry.closeAndDiscard')}
           </Button>
         </div>
       </Popup>

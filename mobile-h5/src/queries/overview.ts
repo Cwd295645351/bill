@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { getCategoryRecords, getMobileOverview } from '@/api/overview'
 
@@ -20,7 +21,7 @@ export function useMobileOverviewQuery(
     enabled: !!billId && !!beginDate && !!endDate,
     queryFn: async () => {
       const res = await getMobileOverview(billId, beginDate, endDate, cumulativeIncome)
-      if (res.retCode !== 0) throw new Error(res.message || '加载概览失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadOverview'))
       return res.data
     },
   })
@@ -40,7 +41,7 @@ export function useCategoryRecordsQuery(
     enabled: !!params?.billId && !!params?.costTypeId,
     queryFn: async () => {
       const res = await getCategoryRecords(params as NonNullable<typeof params>)
-      if (res.retCode !== 0) throw new Error(res.message || '加载明细失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:errors.loadRecords'))
       return res.data
     },
   })

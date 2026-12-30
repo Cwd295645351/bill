@@ -2,6 +2,7 @@ import { LogoutOutlined, SettingOutlined, ShareAltOutlined, DeleteOutlined } fro
 import { Form, Input, Modal } from 'antd'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from '@/utils/toast'
 import { BillInfoDialog } from '@/components/BillInfoDialog'
 import { useBillList, useCreateBill, useDeleteBill, useQuitBill, useShareBill } from '@/queries/bills'
@@ -15,6 +16,7 @@ export const Route = createFileRoute('/layout/bill/')({
 type Bill = { id: string; name: string; creator: string }
 
 function BillsPage() {
+  const { t } = useTranslation(['bill', 'common'])
   const navigate = useNavigate()
   const { data, isError, error, refetch } = useBillList()
   const createMut = useCreateBill()
@@ -44,10 +46,10 @@ function BillsPage() {
     }
     const res = await createMut.mutateAsync(next)
     if (res.retCode !== 0) {
-      toast.error(res.message ? `新增账本失败，${res.message}` : '新增账本失败')
+      toast.error(res.message ? t('bill:list.createFailedWithMsg', { message: res.message }) : t('bill:list.createFailed'))
       return
     }
-    toast.success('新增账本成功')
+    toast.success(t('bill:list.createSuccess'))
     setAddOpen(false)
     addForm.resetFields()
   }
@@ -63,19 +65,19 @@ function BillsPage() {
           onKeyDown={(e) => e.key === 'Enter' && enter(item)}
           role="button"
           tabIndex={0}
-          aria-label={`进入账本：${item.name}`}
+          aria-label={t('bill:list.enterAria', { name: item.name })}
         >
           <div className="bill-mask">
             {item.creator === me ? (
               <>
                 <button
                   type="button"
-                  title="分享"
+                  title={t('bill:list.share')}
                   onClick={async (e) => {
                     e.stopPropagation()
                     const res = await shareMut.mutateAsync(item.id)
                     if (res.retCode !== 0) {
-                      toast.error(res.message || '生成分享码失败')
+                      toast.error(res.message || t('bill:list.shareCodeFailed'))
                       return
                     }
                     setShareCode(String(res.data || ''))
@@ -84,23 +86,23 @@ function BillsPage() {
                 >
                   <ShareAltOutlined />
                 </button>
-                <button type="button" title="账本信息" onClick={(e) => { e.stopPropagation(); setInfoId(item.id) }}>
+                <button type="button" title={t('bill:list.info')} onClick={(e) => { e.stopPropagation(); setInfoId(item.id) }}>
                   <SettingOutlined />
                 </button>
                 <button
                   type="button"
-                  title="删除"
+                  title={t('bill:list.delete')}
                   onClick={(e) => {
                     e.stopPropagation()
                     Modal.confirm({
-                      title: '您确定要删除吗？',
-                      content: '删除后账本相关数据将无法恢复',
-                      okText: '确定',
-                      cancelText: '取消',
+                      title: t('bill:list.deleteConfirmTitle'),
+                      content: t('bill:list.deleteConfirmContent'),
+                      okText: t('common:actions.confirm'),
+                      cancelText: t('common:actions.cancel'),
                       onOk: async () => {
                         const res = await deleteMut.mutateAsync(item.id)
-                        if (res.retCode !== 0) toast.error(res.message ? `删除账本失败，${res.message}` : '删除账本失败')
-                        else toast.success('删除账本成功')
+                        if (res.retCode !== 0) toast.error(res.message ? t('bill:list.deleteFailedWithMsg', { message: res.message }) : t('bill:list.deleteFailed'))
+                        else toast.success(t('bill:list.deleteSuccess'))
                       },
                     })
                   }}
@@ -111,19 +113,19 @@ function BillsPage() {
             ) : (
               <button
                 type="button"
-                title="退出账本"
+                title={t('bill:list.quit')}
                 onClick={(e) => {
                   e.stopPropagation()
                   Modal.confirm({
-                    title: '退出账本',
-                    content: '退出后将无法再查看该账本，历史记账仍保留在账本中。',
-                    okText: '确定退出',
-                    cancelText: '取消',
+                    title: t('bill:list.quitConfirmTitle'),
+                    content: t('bill:list.quitConfirmContent'),
+                    okText: t('bill:list.quitConfirmOk'),
+                    cancelText: t('common:actions.cancel'),
                     onOk: async () => {
                       const res = await quitMut.mutateAsync({ id: item.id, userId: me })
-                      if (res.retCode !== 0) toast.error(res.message || '退出失败')
+                      if (res.retCode !== 0) toast.error(res.message || t('bill:list.quitFailed'))
                       else {
-                        toast.success('已退出账本')
+                        toast.success(t('bill:list.quitSuccess'))
                         void refetch()
                       }
                     },
@@ -141,39 +143,39 @@ function BillsPage() {
         +
       </button>
       <Modal
-        title="新增账本"
+        title={t('bill:list.createTitle')}
         open={addOpen}
         onCancel={() => {
           setAddOpen(false)
           addForm.resetFields()
         }}
         onOk={() => void add()}
-        okText="确定"
-        cancelText="取消"
+        okText={t('common:actions.confirm')}
+        cancelText={t('common:actions.cancel')}
         width={380}
       >
         <Form form={addForm} layout="vertical">
           <Form.Item
             name="name"
             rules={[
-              { required: true, whitespace: true, message: '请输入账本名称' },
-              { pattern: /^[\u4e00-\u9fa5A-Za-z0-9_]{3,10}$/, message: '名称 3～10 位中英文数字下划线' },
+              { required: true, whitespace: true, message: t('bill:list.nameRequired') },
+              { pattern: /^[\u4e00-\u9fa5A-Za-z0-9_]{3,10}$/, message: t('bill:list.namePattern') },
             ]}
           >
-            <Input placeholder="账本名称" />
+            <Input placeholder={t('bill:list.namePlaceholder')} />
           </Form.Item>
         </Form>
       </Modal>
       <Modal
-        title="分享码已生成，时长为 30 分钟"
+        title={t('bill:list.shareModalTitle')}
         open={shareOpen}
         onCancel={() => setShareOpen(false)}
-        okText="复制"
-        cancelText="确定"
-        onOk={() => { void navigator.clipboard.writeText(shareCode); toast.success('已复制') }}
+        okText={t('common:actions.copy')}
+        cancelText={t('common:actions.confirm')}
+        onOk={() => { void navigator.clipboard.writeText(shareCode); toast.success(t('common:actions.copied')) }}
         width={380}
       >
-        <p className="break-all text-sm">分享码：{shareCode}</p>
+        <p className="break-all text-sm">{t('bill:list.shareCodeLabel', { code: shareCode })}</p>
       </Modal>
       <BillInfoDialog open={Boolean(infoId)} billId={infoId} onOpenChange={(v) => !v && setInfoId('')} />
     </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button, DatePicker, Form, Switch } from 'antd'
 import dayjs from 'dayjs'
@@ -26,6 +27,7 @@ function moneyText(value: number | undefined) {
 }
 
 function OverviewPage() {
+  const { t } = useTranslation(['overview', 'common'])
   const { billId } = Route.useParams()
   const search = Route.useSearch()
   const defaultStart = search.beginDate || dayjs().startOf('year').format('YYYY-MM-DD')
@@ -40,7 +42,7 @@ function OverviewPage() {
   const [detail, setDetail] = useState<CategoryRecordsPayload | null>(null)
   const crossYear = dayjs(start).year() !== dayjs(end).year()
   const serverDiffer = settle && (settle.incomeBeginDate !== settle.expenseBeginDate || settle.incomeEndDate !== settle.expenseEndDate)
-  const incomeLabel = serverDiffer ? '总收入（分账区间）' : '总收入'
+  const incomeLabel = serverDiffer ? t('overview:totalIncomeSettlementRange') : t('overview:totalIncome')
   const incomeRows = ((settle?.members || []) as { userId: string; name: string; income: number }[])
     .filter((item) => Number(item.income) > 0)
 
@@ -48,8 +50,9 @@ function OverviewPage() {
     if (!byIncome || crossYear) return ''
     const incomeStart = dayjs(start).startOf('year')
     const same = dayjs(start).startOf('day').valueOf() === incomeStart.valueOf()
-    const text = `收入区间：${incomeStart.format('YYYY-MM-DD')} 至 ${dayjs(end).format('YYYY-MM-DD')}`
-    return same ? `${text}，与支出区间相同` : text
+    const startStr = incomeStart.format('YYYY-MM-DD')
+    const endStr = dayjs(end).format('YYYY-MM-DD')
+    return same ? t('overview:incomeRangeSame', { start: startStr, end: endStr }) : t('overview:incomeRange', { start: startStr, end: endStr })
   })()
   const incomeNote = !byIncome || crossYear ? '' : (noteDirty || !serverNote ? localNote : serverNote)
 
@@ -68,7 +71,7 @@ function OverviewPage() {
   async function query(startDate = start, endDate = end, cumulative = byIncome) {
     const isCross = dayjs(startDate).year() !== dayjs(endDate).year()
     if (cumulative && isCross) {
-      toast.warning('跨年时按支出区间自身的收入分账')
+      toast.warning(t('overview:crossYearWarning'))
       setByIncome(false)
       cumulative = false
     }
@@ -84,15 +87,15 @@ function OverviewPage() {
       getSettlement(useCumulative ? { ...params, cumulativeIncome: true } : params),
     ])
     if (bal.retCode !== 0) {
-      toast.error(bal.message ? `查询概览失败，${bal.message}` : '查询概览失败')
+      toast.error(bal.message ? t('overview:queryFailedWithMsg', { message: bal.message }) : t('overview:queryFailed'))
       return
     }
     if (incomeBal && incomeBal.retCode !== 0) {
-      toast.error(incomeBal.message ? `查询概览失败，${incomeBal.message}` : '查询概览失败')
+      toast.error(incomeBal.message ? t('overview:queryFailedWithMsg', { message: incomeBal.message }) : t('overview:queryFailed'))
       return
     }
     if (set.retCode !== 0) {
-      toast.error(set.message ? `查询概览失败，${set.message}` : '查询概览失败')
+      toast.error(set.message ? t('overview:queryFailedWithMsg', { message: set.message }) : t('overview:queryFailed'))
       return
     }
     const nextBalance = { ...(bal.data as any) }
@@ -103,8 +106,11 @@ function OverviewPage() {
     const same = result.incomeBeginDate === result.expenseBeginDate && result.incomeEndDate === result.expenseEndDate
     const begin = dayjs(result.incomeBeginDate).format('YYYY-MM-DD')
     const finish = dayjs(result.incomeEndDate).format('YYYY-MM-DD')
-    const text = `收入区间：${begin} 至 ${finish}`
-    setServerNote(same ? `${text}，与支出区间相同` : text)
+    setServerNote(
+      same
+        ? t('overview:incomeRangeSame', { start: begin, end: finish })
+        : t('overview:incomeRange', { start: begin, end: finish }),
+    )
     setNoteDirty(false)
   }
 
@@ -115,18 +121,18 @@ function OverviewPage() {
   return (
     <div className="pc-overview">
       <aside className="side">
-        <div className="title">收支概览</div>
+        <div className="title">{t('overview:title')}</div>
         <div className="metrics">
           <div className="metric">
-            <div className="metric-label">总支出</div>
+            <div className="metric-label">{t('overview:totalExpense')}</div>
             <div className="metric-value color-red">{moneyText(balance?.totalCost)}</div>
           </div>
           <div className="metric">
-            <div className="metric-label">总投资</div>
+            <div className="metric-label">{t('overview:totalInvest')}</div>
             <div className="metric-value color-red">{moneyText(balance?.investCost)}</div>
           </div>
           <div className="metric">
-            <div className="metric-label">总消费</div>
+            <div className="metric-label">{t('overview:totalConsumption')}</div>
             <div className="metric-value color-red">{moneyText(balance?.consumptionCost)}</div>
           </div>
           <div className="metric">
@@ -137,14 +143,14 @@ function OverviewPage() {
         <div className="income-rows">
           {incomeRows.map((item) => (
             <div className="metric" key={item.userId}>
-              <div className="metric-label">{item.name}收入</div>
+              <div className="metric-label">{t('overview:memberIncome', { name: item.name })}</div>
               <div className="metric-value color-green">{moneyText(item.income)}</div>
             </div>
           ))}
         </div>
         <div className="query-box">
           <Form layout="vertical" size="small">
-            <Form.Item label="开始时间" required>
+            <Form.Item label={t('overview:startTime')} required>
               <DatePicker
                 value={start ? dayjs(start) : null}
                 onChange={(_, s) => {
@@ -153,16 +159,16 @@ function OverviewPage() {
                   setNoteDirty(true)
                   if (dayjs(next).year() !== dayjs(end).year() && byIncome) {
                     setByIncome(false)
-                    toast.warning('跨年时按支出区间自身的收入分账')
+                    toast.warning(t('overview:crossYearWarning'))
                   }
                 }}
-                placeholder="开始时间"
+                placeholder={t('overview:startTime')}
                 allowClear={false}
                 getPopupContainer={() => document.body}
                 style={{ width: '100%' }}
               />
             </Form.Item>
-            <Form.Item label="结束时间" required>
+            <Form.Item label={t('overview:endTime')} required>
               <DatePicker
                 value={end ? dayjs(end) : null}
                 onChange={(_, s) => {
@@ -171,10 +177,10 @@ function OverviewPage() {
                   setNoteDirty(true)
                   if (dayjs(start).year() !== dayjs(next).year() && byIncome) {
                     setByIncome(false)
-                    toast.warning('跨年时按支出区间自身的收入分账')
+                    toast.warning(t('overview:crossYearWarning'))
                   }
                 }}
-                placeholder="结束时间"
+                placeholder={t('overview:endTime')}
                 allowClear={false}
                 getPopupContainer={() => document.body}
                 style={{ width: '100%' }}
@@ -182,13 +188,13 @@ function OverviewPage() {
             </Form.Item>
             <Form.Item>
               <div className="cumulative">
-                <span>按累计收入分</span>
+                <span>{t('overview:splitByCumIncome')}</span>
                 <Switch
                   checked={byIncome}
                   disabled={crossYear}
                   onChange={(v) => {
                     if (crossYear) {
-                      toast.warning('跨年时按支出区间自身的收入分账')
+                      toast.warning(t('overview:crossYearWarning'))
                       return
                     }
                     setByIncome(v)
@@ -199,7 +205,7 @@ function OverviewPage() {
               {incomeNote ? <div className="income-note">{incomeNote}</div> : null}
             </Form.Item>
             <Form.Item className="query-action">
-              <Button type="primary" onClick={() => void query()}>查询</Button>
+              <Button type="primary" onClick={() => void query()}>{t('overview:query')}</Button>
             </Form.Item>
           </Form>
           <div className="settlement-lines">

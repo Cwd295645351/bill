@@ -10,6 +10,7 @@ export const billCostTypes = defineTable(
     id: varchar('id', { length: 32 }).notNull(),
     billId: char('bill_id', { length: 36 }).notNull(),
     name: varchar('name', { length: 64 }).notNull(),
+    nameEn: varchar('name_en', { length: 64 }),
     isDel: flag('is_del'),
     hidden: flag('hidden')
   },
@@ -24,6 +25,7 @@ export const billIncomeTypes = defineTable(
     id: varchar('id', { length: 32 }).notNull(),
     billId: char('bill_id', { length: 36 }).notNull(),
     name: varchar('name', { length: 64 }).notNull(),
+    nameEn: varchar('name_en', { length: 64 }),
     isDel: flag('is_del'),
     hidden: flag('hidden')
   },
@@ -38,6 +40,7 @@ export const billPayMethods = defineTable(
     id: varchar('id', { length: 32 }).notNull(),
     billId: char('bill_id', { length: 36 }).notNull(),
     name: varchar('name', { length: 64 }).notNull(),
+    nameEn: varchar('name_en', { length: 64 }),
     isDel: flag('is_del')
   },
   (table) => [primaryKey({ columns: [table.id, table.billId] })]
@@ -79,3 +82,4 @@ export const billOverviewRuleYears = defineTable(
     index('idx_rule_years_bill_year').on(table.billId, table.year)
   ]
 )
+

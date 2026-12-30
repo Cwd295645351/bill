@@ -5,16 +5,14 @@ import { getAdminActionLogs } from '@/api/admin'
 import { dayEndTs, dayStartTs } from '@/utils/date'
 import { toast } from '@/utils/toast'
 import { fmtCompact } from './format'
-import { ACTION_LOG_LABEL, actionLabel } from './labels'
+import { useTranslation } from 'react-i18next'
+import { getActionLogLabel } from './labels'
 
-const ADMIN_ACTIONS = [
-  { value: 'catalog_create', label: ACTION_LOG_LABEL.catalog_create },
-  { value: 'catalog_rename', label: ACTION_LOG_LABEL.catalog_rename },
-  { value: 'catalog_delete', label: ACTION_LOG_LABEL.catalog_delete },
-  { value: 'encryption_rotate', label: ACTION_LOG_LABEL.encryption_rotate },
-]
+const ADMIN_ACTION_KEYS = ['catalog_create', 'catalog_rename', 'catalog_delete', 'encryption_rotate'] as const
 
 export function ActionLogsPanel() {
+  const { t } = useTranslation(['admin', 'common'])
+  const ADMIN_ACTIONS = ADMIN_ACTION_KEYS.map((value) => ({ value, label: getActionLogLabel(value) }))
   const [action, setAction] = useState('')
   const [windowMode, setWindowMode] = useState<'all' | '7' | '30' | 'custom'>('all')
   const [customRange, setCustomRange] = useState<[Dayjs, Dayjs] | null>(null)
@@ -40,7 +38,7 @@ export function ActionLogsPanel() {
       }
       const res = await getAdminActionLogs(params)
       if (res.retCode !== 0) {
-        toast.error(res.message || '加载管理操作失败')
+        toast.error(res.message || t('admin:actionsPanel.loadFailed'))
         return
       }
       const data = res.data as { list?: any[]; total?: number }
@@ -64,7 +62,7 @@ export function ActionLogsPanel() {
         <div className="admin-filter-main">
           <Select
             allowClear
-            placeholder="全部操作"
+            placeholder={t('admin:actionsPanel.allActions')}
             style={{ width: 160 }}
             value={action || undefined}
             onChange={(v) => setAction(v || '')}
@@ -74,10 +72,10 @@ export function ActionLogsPanel() {
             value={windowMode}
             optionType="button"
             options={[
-              { label: '不限', value: 'all' },
-              { label: '近 7 日', value: '7' },
-              { label: '近 30 日', value: '30' },
-              { label: '自定义', value: 'custom' },
+              { label: t('admin:ranges.all'), value: 'all' },
+              { label: t('admin:ranges.d7'), value: '7' },
+              { label: t('admin:ranges.d30'), value: '30' },
+              { label: t('admin:ranges.custom'), value: 'custom' },
             ]}
             onChange={(e) => {
               setWindowMode(e.target.value)
@@ -87,11 +85,11 @@ export function ActionLogsPanel() {
           {windowMode === 'custom' ? (
             <DatePicker.RangePicker value={customRange} onChange={(v) => setCustomRange(v && v[0] && v[1] ? [v[0], v[1]] : null)} />
           ) : null}
-          <Button type="primary" onClick={() => search()}>查询</Button>
+          <Button type="primary" onClick={() => search()}>{t('common:actions.search')}</Button>
         </div>
       </div>
       <div className="admin-table-card">
-        <div className="admin-table-title"><div><strong>管理操作</strong><span>共 {total} 条 · 不含密钥</span></div></div>
+        <div className="admin-table-title"><div><strong>{t('admin:actionsPanel.listTitle')}</strong><span>{t('admin:actionsPanel.totalCount', { total })}</span></div></div>
         <div className="admin-table-body">
           <Table
             size="small"
@@ -100,12 +98,12 @@ export function ActionLogsPanel() {
             pagination={false}
             dataSource={list}
             columns={[
-              { title: '时间', width: 176, render: (_: unknown, row: any) => fmtCompact(row.createdAt) },
-              { title: '操作', render: (_: unknown, row: any) => actionLabel(ACTION_LOG_LABEL, row.action) },
-              { title: '操作者', dataIndex: 'actorName', ellipsis: true },
-              { title: '摘要', dataIndex: 'summary', ellipsis: true },
-              { title: '对象种类', dataIndex: 'targetKind', width: 100, ellipsis: true },
-              { title: '对象编号', dataIndex: 'targetId', width: 100, ellipsis: true },
+              { title: t('admin:actionsPanel.colTime'), width: 176, render: (_: unknown, row: any) => fmtCompact(row.createdAt) },
+              { title: t('admin:actionsPanel.colAction'), render: (_: unknown, row: any) => getActionLogLabel(row.action) },
+              { title: t('admin:actionsPanel.colActor'), dataIndex: 'actorName', ellipsis: true },
+              { title: t('admin:actionsPanel.colSummary'), dataIndex: 'summary', ellipsis: true },
+              { title: t('admin:actionsPanel.colTargetKind'), dataIndex: 'targetKind', width: 116, ellipsis: true },
+              { title: t('admin:actionsPanel.colTargetId'), dataIndex: 'targetId', width: 110, ellipsis: true },
             ]}
           />
         </div>

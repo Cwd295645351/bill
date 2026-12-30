@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getBillDetail } from '@/api/bill'
 import * as api from '@/api/billtype'
+import i18n from '@/i18n'
 import { queryClient } from './client'
 
 const SYSTEM_COST = 1020
@@ -20,7 +21,7 @@ export function useBillTypes(billId: string) {
     enabled: Boolean(billId),
     queryFn: async () => {
       const res = await getBillDetail(billId)
-      if (res.retCode !== 0) throw new Error(res.message || '加载类型失败')
+      if (res.retCode !== 0) throw new Error(res.message || i18n.t('common:queries.loadTypesFailed'))
       return res.data as Record<string, unknown>
     },
   })

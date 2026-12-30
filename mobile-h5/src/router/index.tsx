@@ -9,6 +9,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { useSessionStore } from '@/stores/session'
 import { useAssetViewStore } from '@/stores/asset-view'
 import { setLoginNavigator } from '@/router/nav'
@@ -84,7 +85,8 @@ function NavigatorBridge() {
 }
 
 function Fallback() {
-  return <div className="page page-pad muted">加载中…</div>
+  const { t } = useTranslation('common')
+  return <div className="page page-pad muted">{t('loading')}</div>
 }
 
 export default function AppRouter() {

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { getSiteConfig } from '@/lib/site-config'
-import { SITE_NAME } from '@/lib/site-identity'
+import { DEFAULT_DESCRIPTION_EN, SITE_NAME_EN } from '@/lib/site-identity'
 import '@/styles/main.css'
 import '@/styles/components.css'
 import '@/styles/pages.css'
@@ -11,9 +11,8 @@ const { siteUrl } = getSiteConfig()
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: SITE_NAME,
-  description:
-    '记亿由薪是面向个人、情侣、家庭和小团队的联合记账产品。共享账本按归属记账，公共开销按有效收入分摊并给出转账建议。电脑、手机浏览器和微信小程序都能用。',
+  title: SITE_NAME_EN,
+  description: DEFAULT_DESCRIPTION_EN,
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -32,23 +31,23 @@ export const viewport: Viewport = {
   themeColor: '#1f6f5b',
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function EnRootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN">
+    <html lang="en">
       <head>
         <meta name="applicable-device" content="pc,mobile" />
         <meta name="renderer" content="webkit" />
       </head>
       <body>
         <a className="skip-link" href="#main-content">
-          跳到主要内容
+          Skip to main content
         </a>
         <div className="shell">
-          <SiteHeader />
+          <SiteHeader locale="en-US" />
           <main id="main-content" className="shell__main">
             {children}
           </main>
-          <SiteFooter />
+          <SiteFooter locale="en-US" />
         </div>
       </body>
     </html>

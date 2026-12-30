@@ -11,7 +11,12 @@ import type { AssetMember } from '@/components/asset/types'
 import { useAssetMembers } from '@/queries/asset'
 import '@/styles/asset.css'
 
+type Search = { tab?: 'overview' | 'four' }
+
 export const Route = createFileRoute('/layout/bill/$billId/asset')({
+  validateSearch: (s: Record<string, unknown>): Search => ({
+    tab: s.tab === 'four' || s.tab === 'overview' ? s.tab : undefined,
+  }),
   component: AssetRoute,
 })
 
@@ -26,17 +31,18 @@ const TABS = [
 
 function AssetRoute() {
   const { billId } = Route.useParams()
+  const search = Route.useSearch()
   // 切换账本时整页状态重置
-  return <AssetPage key={billId} billId={billId} />
+  return <AssetPage key={billId} billId={billId} initialTab={search.tab || 'overview'} />
 }
 
 // 名单未返回时复用同一个空数组，避免图表反复重绘
 const NO_MEMBERS: AssetMember[] = []
 
-function AssetPage({ billId }: { billId: string }) {
+function AssetPage({ billId, initialTab }: { billId: string; initialTab: string }) {
   const membersQuery = useAssetMembers(billId)
   const members = membersQuery.data || NO_MEMBERS
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState(initialTab)
   const [memberId, setMemberId] = useState('')
   const [memberOpen, setMemberOpen] = useState(false)
   const memberName = members.find((item) => item.id === memberId)?.name || ''

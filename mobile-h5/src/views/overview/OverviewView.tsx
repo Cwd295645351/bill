@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import { DatePicker, NavBar, Popup, Switch, Toast } from 'antd-mobile'
 import BookTabBar from '@/components/BookTabBar'
@@ -44,6 +44,22 @@ function currentMonthPeriod(): Period {
   return { dimension: 'month', labelYear, labelMonth, begin: range.begin, end: range.end }
 }
 
+function periodFromQuery(params: URLSearchParams): Period | null {
+  const yearText = params.get('year') || ''
+  if (/^\d{4}$/.test(yearText)) {
+    const year = Number(yearText)
+    const range = boundsOf('year', year, 1)
+    return { dimension: 'year', labelYear: year, labelMonth: 1, begin: range.begin, end: range.end }
+  }
+  const begin = params.get('beginDate') || ''
+  const end = params.get('endDate') || ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(begin) && /^\d{4}-\d{2}-\d{2}$/.test(end)) {
+    const [y, m] = begin.split('-').map(Number)
+    return { dimension: 'month', labelYear: y, labelMonth: m, begin, end }
+  }
+  return null
+}
+
 function dotted(value: string) {
   return (value || '').replace(/-/g, '.')
 }
@@ -85,8 +101,9 @@ export default function OverviewView() {
   const { id } = useParams()
   const billId = String(id || '')
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
-  const [period, setPeriod] = useState(currentMonthPeriod)
+  const [period, setPeriod] = useState(() => periodFromQuery(searchParams) || currentMonthPeriod())
   const [cumulative, setCumulative] = useState(false)
   const [memberId, setMemberId] = useState('')
   const [showMonth, setShowMonth] = useState(false)

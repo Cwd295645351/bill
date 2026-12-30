@@ -29,6 +29,7 @@ import { readBillRole } from '../access'
 import * as AI_CONFIG from '../../config/ai'
 import {
   acquireDailyQuota,
+  peekDailyQuota,
   messageFor,
   RateLimitUnavailableError,
   writeAiAudit,
@@ -729,6 +730,35 @@ router.delete('/chat/preferences', async (ctx: HttpContext) => {
   }
   const preferences = await preferenceStore.clearPreferences(userId, billId)
   ctx.body = new ResModel({ preferences }, 'ok')
+})
+
+/**
+ * 当日智能额度只读查看。不计次、不 INCR。
+ */
+router.get('/quota', async (ctx: HttpContext) => {
+  const userId = currentUserId(ctx) || ''
+  if (!userId) {
+    ctx.body = new ResModel(null, '请先登录', 'error')
+    return
+  }
+  const parsed = parseOrFail(ctx, chatBillIdSchema, ctx.query)
+  if (!parsed) return
+  const { billId } = parsed
+  const member = await readBillRole(userId, billId)
+  if (member.kind !== 'member') {
+    ctx.body = new ResModel(null, '不是该账本成员', 'error')
+    return
+  }
+  try {
+    const quota = await peekDailyQuota(userId)
+    ctx.body = new ResModel(quota, 'ok')
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      ctx.body = new ResModel(null, messageFor('rate_limit_unavailable'), 'error')
+      return
+    }
+    throw err
+  }
 })
 
 export default router

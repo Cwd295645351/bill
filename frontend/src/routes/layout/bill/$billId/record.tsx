@@ -15,11 +15,23 @@ import { resolveCategoryIcon } from '@/utils/category-icon'
 import { dayEndTs, dayStartTs, formatDate, pickerString, weekLabel } from '@/utils/date'
 import '@/styles/record.css'
 
-type Search = { costTypeId?: string }
+type Search = {
+  costTypeId?: string
+  incomesTypeId?: string
+  beginDate?: string
+  endDate?: string
+  type?: 1 | 2
+  belongUserId?: string
+}
 
 export const Route = createFileRoute('/layout/bill/$billId/record')({
   validateSearch: (s: Record<string, unknown>): Search => ({
     costTypeId: typeof s.costTypeId === 'string' ? s.costTypeId : undefined,
+    incomesTypeId: typeof s.incomesTypeId === 'string' ? s.incomesTypeId : undefined,
+    beginDate: typeof s.beginDate === 'string' ? s.beginDate : undefined,
+    endDate: typeof s.endDate === 'string' ? s.endDate : undefined,
+    type: s.type === 1 || s.type === '1' ? 1 : s.type === 2 || s.type === '2' ? 2 : undefined,
+    belongUserId: typeof s.belongUserId === 'string' ? s.belongUserId : undefined,
   }),
   component: RecordPage,
 })
@@ -48,13 +60,13 @@ function RecordPage() {
   const costTypes = (bill?.costTypes || []) as { id: string; name: string; hidden?: boolean }[]
   const incomeTypes = (bill?.incomesTypes || bill?.incomeTypes || []) as { id: string; name: string; hidden?: boolean }[]
 
-  const [type, setType] = useState<1 | 2>(1)
-  const [beginDate, setBeginDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  const [type, setType] = useState<1 | 2>(search.type === 2 ? 2 : 1)
+  const [beginDate, setBeginDate] = useState(search.beginDate || '')
+  const [endDate, setEndDate] = useState(search.endDate || '')
   const [userId, setUserId] = useState('')
-  const [belongUserId, setBelongUserId] = useState('')
+  const [belongUserId, setBelongUserId] = useState(search.belongUserId || '')
   const [costTypeId, setCostTypeId] = useState(search.costTypeId || '')
-  const [incomesTypeId, setIncomesTypeId] = useState('')
+  const [incomesTypeId, setIncomesTypeId] = useState(search.incomesTypeId || '')
   const [remark, setRemark] = useState('')
   const [condition, setCondition] = useState('gte')
   const [rangeMoney, setRangeMoney] = useState('0')
@@ -82,12 +94,25 @@ function RecordPage() {
   filtersRef.current = { beginDate, endDate, userId, belongUserId, costTypeId, incomesTypeId, remark, condition, rangeMoney, type, billId }
 
   useEffect(() => {
+    if (search.beginDate) setBeginDate(search.beginDate)
+    if (search.endDate) setEndDate(search.endDate)
+    if (search.type === 1 || search.type === 2) setType(search.type)
+    if (search.belongUserId) setBelongUserId(search.belongUserId)
     if (search.costTypeId) {
       setCostTypeId(search.costTypeId)
-      setBeginDate(dayjs().startOf('year').format('YYYY-MM-DD'))
-      setEndDate(dayjs().endOf('year').format('YYYY-MM-DD'))
+      if (!search.beginDate) {
+        setBeginDate(dayjs().startOf('year').format('YYYY-MM-DD'))
+        setEndDate(dayjs().endOf('year').format('YYYY-MM-DD'))
+      }
     }
-  }, [search.costTypeId])
+    if (search.incomesTypeId) {
+      setIncomesTypeId(search.incomesTypeId)
+      if (!search.beginDate) {
+        setBeginDate(dayjs().startOf('year').format('YYYY-MM-DD'))
+        setEndDate(dayjs().endOf('year').format('YYYY-MM-DD'))
+      }
+    }
+  }, [search.costTypeId, search.incomesTypeId, search.beginDate, search.endDate, search.type, search.belongUserId])
 
   function buildParams(mode: 'latest' | 'older' | 'anchor', extra?: Record<string, unknown>) {
     const f = filtersRef.current
@@ -237,7 +262,7 @@ function RecordPage() {
     oldestRef.current = null
     setDays([])
     if (billId) void load('latest')
-  }, [billId, type, search.costTypeId])
+  }, [billId, type, search.costTypeId, search.incomesTypeId])
 
   const months: MonthGroup[] = useMemo(() => {
     const byMonth = new Map<string, DayGroup[]>()

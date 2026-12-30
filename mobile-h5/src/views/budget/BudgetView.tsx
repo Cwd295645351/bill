@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { AssistantNavAction } from '@/components/assistant/AssistantNavAction'
 import { Button, Dialog, Empty, Input, List, NavBar, Picker, Popup, Toast } from 'antd-mobile'
 import BookTabBar from '@/components/BookTabBar'
@@ -18,7 +18,11 @@ export default function BudgetView() {
   const { id } = useParams()
   const billId = String(id || '')
   const navigate = useNavigate()
-  const [year] = useState(() => new Date().getFullYear())
+  const [searchParams] = useSearchParams()
+  const [year] = useState(() => {
+    const parsed = Number(searchParams.get('year'))
+    return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100 ? parsed : new Date().getFullYear()
+  })
 
   const { data, error, isFetching, refetch } = useBudgetListQuery(billId, year)
   const addMutation = useBudgetAddMutation(billId, year)

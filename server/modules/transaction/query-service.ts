@@ -315,3 +315,17 @@ export const exportData = async (data: TransactionFilterInput) => {
   const buffer = createXlsx(excelSrcData, headerMaps)
   return buffer
 }
+
+/** 与 getList 同一 where 的金额合计，供助手明细观察；不改 HTTP 列表契约 */
+export const sumListMoney = async (
+  data: TransactionFilterInput
+): Promise<[string, null] | [null, number]> => {
+  const member = await readBillRole(data.viewerUserId, data.billId)
+  if (member.kind !== 'member') return ['不是该账本成员', null]
+  const filterWhere = buildConditions(data)
+  const [row] = await db
+    .select({ money: sql<string | number | null>`coalesce(sum(${transactions.money}), 0)` })
+    .from(transactions)
+    .where(filterWhere)
+  return [null, fixMoney(Number(row?.money) || 0)]
+}

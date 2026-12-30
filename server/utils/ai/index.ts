@@ -10,7 +10,7 @@ export type { AiErrorCategory } from './errors'
 export { writeAiAudit } from './audit'
 export type { AiAuditEntry } from './audit'
 
-export { acquireDailyQuota, RateLimitUnavailableError, shanghaiDayKey, dailyKey } from './rateLimit'
-export type { AcquireDailyQuotaResult } from './rateLimit'
+export { acquireDailyQuota, peekDailyQuota, RateLimitUnavailableError, shanghaiDayKey, dailyKey } from './rateLimit'
+export type { AcquireDailyQuotaResult, PeekDailyQuotaResult } from './rateLimit'
 
 export { getChatModel, isAiConfigured, generateTextOnce } from './sdk-provider'

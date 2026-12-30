@@ -17,7 +17,7 @@ export function listChatSessions(params: Record<string, unknown>) {
 }
 
 export function getChatSession(sessionId: string, params?: Record<string, unknown>) {
-  return request<{ messages?: { role: string; content: string }[] }>({
+  return request<{ messages?: { role: string; content: string; citations?: unknown }[] }>({
     url: `ai/chat/sessions/${encodeURIComponent(sessionId)}`,
     method: 'GET',
     params,
@@ -42,4 +42,10 @@ export function putChatPreferences(data: Record<string, unknown>) {
 
 export function deleteChatPreferences(params: Record<string, unknown>) {
   return request({ url: 'ai/chat/preferences', method: 'DELETE', params })
+}
+
+export type AiQuota = { used: number; limit: number; remaining: number }
+
+export function getQuota(params: { billId: string }) {
+  return request<AiQuota>({ url: 'ai/quota', method: 'GET', params })
 }

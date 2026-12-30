@@ -76,5 +76,26 @@ const acquireDailyQuota = async (userId: string, limit = dailyLimit): Promise<Ac
   }
 }
 
-export type { AcquireDailyQuotaResult }
-export { RateLimitUnavailableError, acquireDailyQuota, shanghaiDayKey, dailyKey }
+type PeekDailyQuotaResult = { used: number; limit: number; remaining: number }
+
+/**
+ * 只读查看当日已用额度，不得 INCR。无 key 视为 used = 0。
+ * @throws {RateLimitUnavailableError} Redis 读写失败
+ */
+const peekDailyQuota = async (userId: string, limit = dailyLimit): Promise<PeekDailyQuotaResult> => {
+  if (!userId) {
+    throw new RateLimitUnavailableError(new Error('userId 为空，无法查看额度'))
+  }
+  const key = dailyKey(userId)
+  try {
+    const raw = await client.get(key)
+    const used = raw == null || raw === '' ? 0 : Math.max(0, Number(raw) || 0)
+    const remaining = Math.max(0, limit - used)
+    return { used, limit, remaining }
+  } catch (err) {
+    throw new RateLimitUnavailableError(err)
+  }
+}
+
+export type { AcquireDailyQuotaResult, PeekDailyQuotaResult }
+export { RateLimitUnavailableError, acquireDailyQuota, peekDailyQuota, shanghaiDayKey, dailyKey }

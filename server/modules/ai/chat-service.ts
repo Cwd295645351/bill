@@ -32,6 +32,7 @@ import {
 } from './intent-gate'
 import { runAskStream } from './agent-runtime'
 import { acquireSessionExclusive, registerActiveStream } from './active-streams'
+import { assembleCitations, stripUnsafeAssistantText, type CitationsPayload } from './citations'
 
 
 const todayLabel = (timeZone: string) => {
@@ -312,7 +313,7 @@ export const handleChat = async (
     unregisterStream()
   }
 
-  const { result, clearTimer } = await runAskStream({
+  const { result, clearTimer, toolObservations } = await runAskStream({
     billId,
     userId,
     timeZone: tz.timeZone,
@@ -327,6 +328,7 @@ export const handleChat = async (
   // 边转发边累积已生成正文：用户点「停止」时把已经看到的这部分留下，
   // 否则重开会话只看到提问、没有回答，像是白白丢了一次提问。
   let partialText = ''
+  let streamedCitations: CitationsPayload | null = null
   const uiStream = result
     .toUIMessageStream({
       onError: (err) => {
@@ -340,6 +342,16 @@ export const handleChat = async (
         transform(chunk, controller) {
           if (chunk.type === 'text-delta') partialText += chunk.delta
           controller.enqueue(chunk)
+        },
+        flush(controller) {
+          const citations = assembleCitations(toolObservations)
+          streamedCitations = citations
+          if (citations.chart) {
+            controller.enqueue({
+              type: 'data-bill-citations',
+              data: citations
+            } as UIMessageChunk)
+          }
         }
       })
     )
@@ -395,7 +407,7 @@ export const handleChat = async (
         return
       }
       const usage = await usagePromise
-      const content = String(fullText || '').trim()
+      const content = stripUnsafeAssistantText(String(fullText || ''))
       if (!content) {
         await chatStore.appendTurn({
           sessionId,
@@ -414,12 +426,15 @@ export const handleChat = async (
         })
         return
       }
+      const citations = streamedCitations || assembleCitations(toolObservations)
+      const persistCitations = citations.chart ? citations : null
       await chatStore.appendTurn({
         sessionId,
         userId,
         billId,
         userContent: userText,
-        assistantContent: content
+        assistantContent: content,
+        citations: persistCitations
       })
       audit({
         upstreamRequested: true,

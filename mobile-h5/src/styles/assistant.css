@@ -529,3 +529,31 @@
   gap: 8px;
   margin-top: 16px;
 }
+
+.assistant-welcome-quota {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ledger-muted, #6b7280);
+}
+
+.assistant-citations {
+  margin-top: 8px;
+}
+
+.assistant-chart-caption {
+  font-size: 12px;
+  color: var(--ledger-muted, #6b7280);
+  margin-bottom: 4px;
+}
+
+.assistant-chart svg {
+  max-width: 100%;
+  height: auto;
+  background: transparent;
+}
+
+.assistant-chart-fallback {
+  font-size: 12px;
+  color: var(--ledger-muted, #6b7280);
+  padding: 8px 0;
+}

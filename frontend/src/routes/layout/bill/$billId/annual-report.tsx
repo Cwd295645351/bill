@@ -21,7 +21,13 @@ import {
 import { toast } from '@/utils/toast'
 import '@/styles/pc-pages.css'
 
+type Search = { year?: number }
+
 export const Route = createFileRoute('/layout/bill/$billId/annual-report')({
+  validateSearch: (s: Record<string, unknown>): Search => {
+    const year = Number(s.year)
+    return Number.isInteger(year) && year >= 1900 && year <= 2100 ? { year } : {}
+  },
   component: AnnualPage,
 })
 
@@ -38,6 +44,7 @@ function sampleList(value: unknown) {
 
 function AnnualPage() {
   const { billId } = Route.useParams()
+  const search = Route.useSearch()
   const thisYear = new Date().getFullYear()
   const [selectedYear, setSelectedYear] = useState('')
   const [report, setReport] = useState<any>(null)
@@ -70,10 +77,10 @@ function AnnualPage() {
     setNarrative('')
     setNarrativeStale(false)
     setSelectedYear('')
-    void loadReport()
-    // 换账本时按浏览器时区取今年
+    void loadReport(search.year ? String(search.year) : undefined)
+    // 换账本时按浏览器时区取今年；有核对 query 则用所问年
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [billId])
+  }, [billId, search.year])
 
   async function createNarrative() {
     if (!report || narrativeLoading) return

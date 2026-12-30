@@ -10,7 +10,13 @@ import { useBudgetList, useBudgetMutations } from '@/queries/budget'
 import { billTabPath } from '@/session'
 import '@/styles/pc-pages.css'
 
+type Search = { year?: number }
+
 export const Route = createFileRoute('/layout/bill/$billId/budget')({
+  validateSearch: (s: Record<string, unknown>): Search => {
+    const year = Number(s.year)
+    return Number.isInteger(year) && year >= 1900 && year <= 2100 ? { year } : {}
+  },
   component: BudgetPage,
 })
 
@@ -27,7 +33,8 @@ function costColor(percent: number) {
 function BudgetPage() {
   const { billId } = Route.useParams()
   const navigate = useNavigate()
-  const year = dayjs().year()
+  const search = Route.useSearch()
+  const year = search.year || dayjs().year()
   const q = useBudgetList(billId, year)
   const mut = useBudgetMutations(billId)
   const bill = useBillDetail(billId).data as any

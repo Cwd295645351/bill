@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { NavBar } from 'antd-mobile'
 import 'markstream-react/index.css'
 import '@/styles/assistant.css'
+import { getQuota } from '@/api/assistant'
 import { useAssistantChat } from '@/components/assistant/use-assistant-chat'
 import { AssistantThread } from '@/components/assistant/AssistantThread'
 import { AssistantHistoryDrawer } from '@/components/assistant/AssistantHistoryDrawer'
@@ -16,7 +17,16 @@ export default function AssistantView() {
   const assistant = useAssistantChat(billId)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
+  const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null)
   const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>(undefined)
+  const chatStatus = assistant.chat.status
+
+  useEffect(() => {
+    if (!billId) return
+    void getQuota({ billId }).then((res) => {
+      if (res.retCode === 0 && res.data) setQuota({ remaining: res.data.remaining, limit: res.data.limit })
+    })
+  }, [billId, chatStatus])
 
   useEffect(() => {
     const vv = window.visualViewport
@@ -96,6 +106,7 @@ export default function AssistantView() {
       <AssistantThread
         chat={assistant.chat}
         loading={assistant.viewLoading || assistant.historyLoading}
+        quota={quota}
         accessError={assistant.accessError}
         onSend={assistant.send}
         onStop={assistant.stop}

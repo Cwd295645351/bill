@@ -22,6 +22,7 @@
     "echarts": "^6.1.0",
     "ky": "^2.3.0",
     "markstream-react": "^2.0.42",
+    "mermaid": "^11.17.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^8.5.5",

@@ -32,3 +32,9 @@ export function putChatPreferences(data: Record<string, unknown>) {
 export function deleteChatPreferences(params: Record<string, unknown>) {
   return request({ url: 'ai/chat/preferences', method: 'DELETE', params })
 }
+
+export type AiQuota = { used: number; limit: number; remaining: number }
+
+export function getQuota(params: { billId: string }) {
+  return request<AiQuota>({ url: 'ai/quota', method: 'GET', params })
+}

@@ -11,7 +11,13 @@ import { dayEndTs, dayStartTs, pickerString } from '@/utils/date'
 import { toast } from '@/utils/toast'
 import '@/styles/pc-pages.css'
 
+type Search = { beginDate?: string; endDate?: string }
+
 export const Route = createFileRoute('/layout/bill/$billId/overview')({
+  validateSearch: (s: Record<string, unknown>): Search => ({
+    beginDate: typeof s.beginDate === 'string' ? s.beginDate : undefined,
+    endDate: typeof s.endDate === 'string' ? s.endDate : undefined,
+  }),
   component: OverviewPage,
 })
 
@@ -21,8 +27,11 @@ function moneyText(value: number | undefined) {
 
 function OverviewPage() {
   const { billId } = Route.useParams()
-  const [start, setStart] = useState(dayjs().startOf('year').format('YYYY-MM-DD'))
-  const [end, setEnd] = useState(dayjs().format('YYYY-MM-DD'))
+  const search = Route.useSearch()
+  const defaultStart = search.beginDate || dayjs().startOf('year').format('YYYY-MM-DD')
+  const defaultEnd = search.endDate || dayjs().format('YYYY-MM-DD')
+  const [start, setStart] = useState(defaultStart)
+  const [end, setEnd] = useState(defaultEnd)
   const [byIncome, setByIncome] = useState(false)
   const [noteDirty, setNoteDirty] = useState(true)
   const [serverNote, setServerNote] = useState('')
@@ -48,11 +57,13 @@ function OverviewPage() {
     setByIncome(false)
     setNoteDirty(true)
     setServerNote('')
-    setStart(dayjs().startOf('year').format('YYYY-MM-DD'))
-    setEnd(dayjs().format('YYYY-MM-DD'))
-    void query(dayjs().startOf('year').format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD'), false)
+    const nextStart = search.beginDate || dayjs().startOf('year').format('YYYY-MM-DD')
+    const nextEnd = search.endDate || dayjs().format('YYYY-MM-DD')
+    setStart(nextStart)
+    setEnd(nextEnd)
+    void query(nextStart, nextEnd, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [billId])
+  }, [billId, search.beginDate, search.endDate])
 
   async function query(startDate = start, endDate = end, cumulative = byIncome) {
     const isCross = dayjs(startDate).year() !== dayjs(endDate).year()

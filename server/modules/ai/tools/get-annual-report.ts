@@ -7,11 +7,14 @@ import { getAnnualReport, isValidReportYear } from '../../overview'
 import { resolveNaturalYear, DEFAULT_TZ } from '../relative-range'
 import type { ToolBillContext } from './list-transactions'
 
+const TOP = 12
+
 export const createGetAnnualReportTool = (ctx: ToolBillContext) =>
   tool({
-    description: '查询当前账本某自然年的年报类汇总指标，口径与年报页一致，禁止另算，只读。',
+    description:
+      '查询当前账本某自然年的年报结构（总量、同比、分类、成员负担、各月、洞察），口径与电脑端年度回顾页一致，禁止另算或用少量明细拼凑，只读。',
     inputSchema: z.object({
-      yearHint: z.string().optional().describe('如 2025、今年、去年；缺省为今年')
+      yearHint: z.string().optional().describe('如 2025、今年、去年、前年；缺省为今年')
     }),
     execute: async (input) => {
       const year =
@@ -24,24 +27,39 @@ export const createGetAnnualReportTool = (ctx: ToolBillContext) =>
         { billId: ctx.billId, year, timezone: ctx.timeZone || DEFAULT_TZ },
         ctx.userId
       )
-      if (err) return { ok: false, error: err, year }
-      // 只回传摘要字段，避免整包过大
-      const report = res as unknown as Record<string, unknown>
+      if (err || !res) return { ok: false, error: err || '查询失败', year }
+      const categoriesAll = res.categories || []
+      const membersAll = res.members || []
+      const categories = categoriesAll.slice(0, TOP).map((c) => ({
+        name: c.name,
+        money: c.money,
+        share: c.share,
+        invest: c.invest
+      }))
+      const members = membersAll.slice(0, TOP).map((m) => ({
+        name: m.name,
+        income: m.income,
+        paid: m.paid,
+        borne: m.borne,
+        net: m.net
+      }))
       return {
         ok: true,
         year,
         data: {
-          year: report.year,
-          totalExpense: report.totalExpense,
-          totalConsumption: report.totalConsumption,
-          totalIncome: report.totalIncome,
-          rawKeys: Object.keys(report).slice(0, 40)
-        },
-        snapshot: {
-          year: report.year,
-          totalExpense: report.totalExpense,
-          totalConsumption: report.totalConsumption,
-          totalIncome: report.totalIncome
+          year: res.year,
+          totalExpense: res.totalExpense,
+          totalConsumption: res.totalConsumption,
+          totalIncome: res.totalIncome,
+          investCost: res.investCost,
+          surplus: res.surplus,
+          yoy: res.yoy,
+          categories,
+          categoriesTruncated: categoriesAll.length > TOP,
+          members,
+          membersTruncated: membersAll.length > TOP,
+          months: res.months || [],
+          insights: (res.insights || []).map((item) => item.text)
         }
       }
     }

@@ -112,14 +112,22 @@ export const resolveRelativeRange = (text: string, timeZone = DEFAULT_TZ): DateR
     }
   }
   if (/本周|这周/.test(raw)) {
-    // 近 7 天（含今天）
-    return { beginDate: today.begin - 6 * DAY_MS, endDate: today.end, label: '本周' }
+    // 近 7 天（含今天）；对外标签写「近 7 天」，避免被当成自然周
+    return { beginDate: today.begin - 6 * DAY_MS, endDate: today.end, label: '近 7 天' }
   }
   if (/上周/.test(raw)) {
     const end = dayjs.tz(`${today.y}-${String(today.m).padStart(2, '0')}-${String(today.d).padStart(2, '0')}`, tz).subtract(7, 'day')
     const weekEnd = dayEndMs(end.year(), end.month() + 1, end.date(), tz)
     const weekBegin = dayStartMs(end.year(), end.month() + 1, end.date(), tz) - 6 * DAY_MS
     return { beginDate: weekBegin, endDate: weekEnd, label: '上周' }
+  }
+  if (/上个月|上月/.test(raw)) {
+    const prev = dayjs.tz(`${today.y}-${String(today.m).padStart(2, '0')}-01`, tz).subtract(1, 'month')
+    return {
+      beginDate: dayStartMs(prev.year(), prev.month() + 1, 1, tz),
+      endDate: dayEndMs(prev.year(), prev.month() + 1, prev.daysInMonth(), tz),
+      label: '上个月'
+    }
   }
   if (/这个月|本月/.test(raw)) {
     // 覆盖完整自然月（含已录入的未来日期），不停在今天
@@ -135,6 +143,36 @@ export const resolveRelativeRange = (text: string, timeZone = DEFAULT_TZ): DateR
       beginDate: dayStartMs(today.y, 1, 1, tz),
       endDate: dayEndMs(today.y, 12, 31, tz),
       label: '今年'
+    }
+  }
+  if (/前年/.test(raw) && !/近/.test(raw)) {
+    const y = today.y - 2
+    return {
+      beginDate: dayStartMs(y, 1, 1, tz),
+      endDate: dayEndMs(y, 12, 31, tz),
+      label: `${y}年`
+    }
+  }
+  if (/去年/.test(raw) && !/近/.test(raw)) {
+    const y = today.y - 1
+    return {
+      beginDate: dayStartMs(y, 1, 1, tz),
+      endDate: dayEndMs(y, 12, 31, tz),
+      label: `${y}年`
+    }
+  }
+  if (/近几个月/.test(raw)) {
+    // 含当月在内的近 3 个完整自然月
+    const start = dayjs.tz(`${today.y}-${String(today.m).padStart(2, '0')}-01`, tz).subtract(2, 'month')
+    return {
+      beginDate: dayStartMs(start.year(), start.month() + 1, 1, tz),
+      endDate: dayEndMs(
+        today.y,
+        today.m,
+        dayjs.tz(`${today.y}-${String(today.m).padStart(2, '0')}-01`, tz).daysInMonth(),
+        tz
+      ),
+      label: '近 3 个自然月'
     }
   }
 
@@ -157,6 +195,7 @@ export const resolveNaturalYear = (text: string, timeZone = DEFAULT_TZ): number 
   const m = String(text || '').match(/(20\d{2})\s*年?/)
   if (m) return Number(m[1])
   if (/今年/.test(text)) return localToday(timeZone || DEFAULT_TZ).y
+  if (/前年/.test(text)) return localToday(timeZone || DEFAULT_TZ).y - 2
   if (/去年/.test(text)) return localToday(timeZone || DEFAULT_TZ).y - 1
   return null
 }

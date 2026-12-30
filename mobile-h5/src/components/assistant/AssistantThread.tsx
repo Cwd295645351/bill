@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, TextArea, Toast } from 'antd-mobile'
 import type { UIMessage } from 'ai'
 import { AssistantMarkdown } from './assistant-markdown'
+import { AssistantCitations, citationsFromMessage } from './assistant-citations'
 
 type ChatLike = {
   messages: UIMessage[]
@@ -9,9 +10,12 @@ type ChatLike = {
   error?: Error
 }
 
+type QuotaInfo = { remaining: number; limit: number } | null
+
 type Props = {
   chat: ChatLike
   loading?: boolean
+  quota?: QuotaInfo
   /** 非成员或账本不存在时的服务端提示，有值时不展示示例问题与输入 */
   accessError?: string
   onSend: (text: string) => Promise<boolean>
@@ -23,7 +27,7 @@ const SAMPLE_QUESTIONS = [
   '这个月花了多少',
   '本月餐饮支出明细',
   '今年预算还剩多少',
-  '近几个月开销对比',
+  '这个月谁该转给谁',
 ]
 
 const MAX_CHARS = 2000
@@ -37,7 +41,7 @@ function textOf(m: UIMessage) {
     .join('')
 }
 
-export function AssistantThread({ chat, loading, accessError, onSend, onStop, onRetry }: Props) {
+export function AssistantThread({ chat, loading, quota, accessError, onSend, onStop, onRetry }: Props) {
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -105,6 +109,9 @@ export function AssistantThread({ chat, loading, accessError, onSend, onStop, on
                 ? '正在载入这段对话'
                 : '想查本账本的花销、预算或年度数据，直接问我。助手只读，不会改账。'}
             </p>
+            {quota ? (
+              <p className="assistant-welcome-quota">今日还剩 {quota.remaining} / {quota.limit} 次</p>
+            ) : null}
             {!loading ? (
               <div className="assistant-samples">
                 {SAMPLE_QUESTIONS.map((q) => (
@@ -125,6 +132,7 @@ export function AssistantThread({ chat, loading, accessError, onSend, onStop, on
 
         {messages.map((m) => {
           const body = textOf(m)
+          const citations = m.role === 'assistant' ? citationsFromMessage(m) : null
           return (
             <div key={m.id} className={`assistant-bubble ${m.role}`}>
               {m.role === 'user' ? (
@@ -134,6 +142,7 @@ export function AssistantThread({ chat, loading, accessError, onSend, onStop, on
                   {body ? (
                     <AssistantMarkdown content={body} />
                   ) : null}
+                  <AssistantCitations citations={citations} />
                 </div>
               )}
             </div>

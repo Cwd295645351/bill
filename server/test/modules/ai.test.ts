@@ -62,6 +62,8 @@ describe('ai schema', () => {
     // abort 保留「账本和会话不能为空」
     assert.equal(errOf(chatAbortBodySchema, { billId: 'b1' }), '账本和会话不能为空')
     assert.equal(errOf(chatBillIdSchema, {}), '账本id不能为空')
+    // quota 查询复用 chatBillIdSchema：缺 billId → 账本id不能为空
+    assert.equal(errOf(chatBillIdSchema, { billId: '' }), '账本id不能为空')
 
     // preferences 保留「请至少提供一项偏好」，透传非法枚举
     assert.equal(errOf(putPreferencesFieldsSchema, {}), '请至少提供一项偏好')

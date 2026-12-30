@@ -239,12 +239,20 @@ export default function RecordSearchView() {
       const qEnd = q.get('endDate') || ''
       if (qBegin) setBeginDate(qBegin)
       if (qEnd) setEndDate(qEnd)
+      const qBelong = q.get('belongUserId') || ''
+      if (qBelong) {
+        setBelongUserId(qBelong)
+        const hitUser = nextUsers.find((u) => u.id === qBelong)
+        setBelongUserName(hitUser?.name || '指定成员')
+      }
       const qCostTypeId = q.get('costTypeId') || ''
+      const qIncomesTypeId = q.get('incomesTypeId') || ''
+      const qCategoryId = nextType === 2 ? qIncomesTypeId || qCostTypeId : qCostTypeId
       let nextCategoryName = '全部分类'
-      if (qCostTypeId) {
-        setCategoryId(qCostTypeId)
+      if (qCategoryId) {
+        setCategoryId(qCategoryId)
         const list = nextType === 2 ? nextIncomes : nextCost
-        const hit = list.find((c: any) => c.id === qCostTypeId)
+        const hit = list.find((c: any) => c.id === qCategoryId)
         nextCategoryName = hit?.name || '指定分类'
         setCategoryName(nextCategoryName)
       }
@@ -254,10 +262,10 @@ export default function RecordSearchView() {
         type: nextType,
         beginDate: qBegin,
         endDate: qEnd,
-        categoryId: qCostTypeId,
+        belongUserId: qBelong,
+        categoryId: qCategoryId,
       }
-      if (q.get('autoSearch') === '1') {
-        // 预算下钻：带该类型与当年日期后自动搜
+      if (q.get('autoSearch') === '1' || qBegin || qBelong || qCategoryId) {
         setSearched(true)
         void load(true)
       }

@@ -96,14 +96,19 @@ function textOfMessage(m: UIMessage) {
 }
 
 function toUiMessages(
-	rows: { role: string; content: string }[],
+	rows: { role: string; content: string; citations?: unknown }[],
 	prefix: string,
 ): UIMessage[] {
 	return (rows || []).map((m, index) => ({
 		id: `${prefix}-${index}`,
 		role: m.role as "user" | "assistant",
-		parts: [{ type: "text" as const, text: m.content }],
-	}));
+		parts: [
+			{ type: "text" as const, text: m.content },
+			...(m.role === "assistant" && m.citations
+				? [{ type: "data-bill-citations" as const, data: m.citations }]
+				: []),
+		],
+	})) as UIMessage[];
 }
 
 function withStoppedMark(msgs: UIMessage[]): UIMessage[] {
@@ -465,7 +470,7 @@ export function useAssistantChat(billId: string) {
 			const rows =
 				(
 					res.data as
-						| { messages?: { role: string; content: string }[] }
+						| { messages?: { role: string; content: string; citations?: unknown }[] }
 						| undefined
 				)?.messages || [];
 			historyCache.set(id, toUiMessages(rows, id));

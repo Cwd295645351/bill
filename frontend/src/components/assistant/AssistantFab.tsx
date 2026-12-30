@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import { Button } from 'antd'
 import { useEffect, useState } from 'react'
+import { getQuota } from '@/api/assistant'
 import { AssistantHistory } from './AssistantHistory'
 import { AssistantPrefs } from './AssistantPrefs'
 import { AssistantThread } from './AssistantThread'
@@ -12,14 +13,19 @@ export function AssistantFab() {
   const billId = params.billId || ''
   const [open, setOpen] = useState(false)
   const [showPrefs, setShowPrefs] = useState(false)
+  const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null)
   const assistant = useAssistantChat(billId)
+  const chatStatus = assistant.chat.status
 
   useEffect(() => {
     if (open && billId) {
       void assistant.refreshHistory()
       void assistant.loadPrefs()
+      void getQuota({ billId }).then((res) => {
+        if (res.retCode === 0 && res.data) setQuota({ remaining: res.data.remaining, limit: res.data.limit })
+      })
     }
-  }, [open, billId])
+  }, [open, billId, chatStatus])
 
   if (!billId) return null
 
@@ -33,6 +39,9 @@ export function AssistantFab() {
               <span className="session-name" title={assistant.sessionTitle}>
                 {assistant.sessionTitle}
               </span>
+              {quota ? (
+                <span className="quota-chip">今日还剩 {quota.remaining} / {quota.limit} 次</span>
+              ) : null}
             </div>
             <div className="header-actions">
               <Button type="text" size="small" onClick={() => setShowPrefs((v) => !v)}>
@@ -68,6 +77,7 @@ export function AssistantFab() {
                 <AssistantThread
                   chat={assistant.chat}
                   loading={assistant.viewLoading}
+                  quota={quota}
                   onSend={(t) => void assistant.send(t)}
                   onStop={() => void assistant.stop()}
                   onRetry={() => void assistant.retry()}

@@ -22,7 +22,13 @@ function AssistantLink({ node }: { node?: { text?: string } }) {
   return <span>{String(node?.text ?? '')}</span>
 }
 
+/** 正文里的 mermaid 不作为图规格；图画不出时占位 */
+function AssistantMermaid() {
+  return <div className="assistant-chart-fallback">图暂不可用</div>
+}
+
 setCustomComponents(ASSISTANT_CUSTOM_ID, {
   image: AssistantImage,
   link: AssistantLink,
+  mermaid: AssistantMermaid,
 } as CustomComponentMap)

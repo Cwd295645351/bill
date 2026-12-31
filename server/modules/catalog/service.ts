@@ -108,6 +108,13 @@ const overviewRuleColumns = {
   sort: billOverviewRules.sort
 }
 
+/** 分类编号自然升序：纯数字按数值排（避免 '10' 排在 '2' 前），其余按字典序排在后面 */
+const catalogIdOrder = (col: typeof billCostTypes.id | typeof billIncomeTypes.id | typeof billPayMethods.id) => [
+  sql`CASE WHEN ${col} ~ '^[0-9]+$' THEN 0 ELSE 1 END`,
+  sql`CASE WHEN ${col} ~ '^[0-9]+$' THEN ${col}::bigint ELSE 0 END`,
+  asc(col)
+]
+
 /** 读取本账本未删除的支出、收入、支付方式。供记账和账本详情使用 */
 export interface CatalogNameEnMaps {
   cost: Map<string, CatalogNameEntry>
@@ -150,6 +157,7 @@ export async function loadCatalogNameEnMap(
   }
 }
 
+
 /** 读取本账本未删除的支出、收入、支付方式。供记账和账本详情使用 */
 export async function loadTypeLists(billId: string | null | undefined, tx?: DbTransaction | null): Promise<TypeListsResult> {
   const client = clientOf(tx)
@@ -164,7 +172,8 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
         hidden: billCostTypes.hidden
       })
       .from(billCostTypes)
-      .where(and(eq(billCostTypes.billId, id), eq(billCostTypes.isDel, false))),
+      .where(and(eq(billCostTypes.billId, id), eq(billCostTypes.isDel, false)))
+      .orderBy(...catalogIdOrder(billCostTypes.id)),
     client
       .select({
         id: billIncomeTypes.id,
@@ -174,7 +183,8 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
         hidden: billIncomeTypes.hidden
       })
       .from(billIncomeTypes)
-      .where(and(eq(billIncomeTypes.billId, id), eq(billIncomeTypes.isDel, false))),
+      .where(and(eq(billIncomeTypes.billId, id), eq(billIncomeTypes.isDel, false)))
+      .orderBy(...catalogIdOrder(billIncomeTypes.id)),
     client
       .select({
         id: billPayMethods.id,
@@ -184,6 +194,7 @@ export async function loadTypeLists(billId: string | null | undefined, tx?: DbTr
       })
       .from(billPayMethods)
       .where(and(eq(billPayMethods.billId, id), eq(billPayMethods.isDel, false)))
+      .orderBy(...catalogIdOrder(billPayMethods.id))
   ])
   return {
     costTypes: costTypes.map((plain) => ({

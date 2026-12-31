@@ -5,10 +5,9 @@
   </view>
   <!-- 游客可浏览首页，符合审核「先体验再登录」 -->
   <view wx:elif="{{ !loggedIn }}" class="guest">
-    <view class="guest-brand">记账</view>
-    <view class="guest-desc">家庭账本，一笔一笔记清楚。可先了解功能，登录后同步账本与记账。</view>
+    <view class="guest-brand">记亿由薪</view>
+    <view class="guest-desc">一笔一笔记清楚。可先了解功能，登录后同步账本与记账。</view>
     <view class="guest-points">
-      <view class="guest-point">多人共用一本账</view>
       <view class="guest-point">支持手工记账与智能解析</view>
       <view class="guest-point">资产、预算、概览一站查看</view>
     </view>

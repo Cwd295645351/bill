@@ -2,8 +2,8 @@ import { importPublicKey, sha256 } from './rsa-oaep-encryption'
 
 /** 单次拉取微信随机数的上限，多段拼成种子池 */
 const WX_RANDOM_CHUNK = 1024
-/** OAEP 内部 Fortuna 再播种大约需要上千字节，多留余量 */
-const RANDOM_POOL_SIZE = 4096
+/** OAEP 内部 Fortuna 再播种（1024 字节需调用 1025 次 Math.random × 4 字节 = 4100 字节），留足 8192 字节余量 */
+const RANDOM_POOL_SIZE = 8192
 
 type CryptoHolder = {
   crypto?: {
@@ -23,23 +23,33 @@ async function wxRandomBytes(length: number): Promise<Uint8Array> {
   return new Uint8Array(res.randomValues)
 }
 
-async function collectWxRandom(size: number): Promise<Uint8Array> {
+async function collectEntropy(size: number): Promise<Uint8Array> {
   const pool = new Uint8Array(size)
-  let offset = 0
-  while (offset < size) {
-    const chunk = Math.min(WX_RANDOM_CHUNK, size - offset)
-    pool.set(await wxRandomBytes(chunk), offset)
-    offset += chunk
+  if (typeof wx !== 'undefined' && typeof wx.getRandomValues === 'function') {
+    let offset = 0
+    while (offset < size) {
+      const chunk = Math.min(WX_RANDOM_CHUNK, size - offset)
+      pool.set(await wxRandomBytes(chunk), offset)
+      offset += chunk
+    }
+    return pool
   }
-  return pool
+  const nativeCrypto = (globalThis as typeof globalThis & CryptoHolder).crypto
+  if (nativeCrypto && typeof nativeCrypto.getRandomValues === 'function') {
+    nativeCrypto.getRandomValues(pool)
+    return pool
+  }
+  throw new Error('CSPRNG unavailable')
 }
 
 /**
- * 加密前注入 CSPRNG：同步 crypto.getRandomValues，并临时替换 Math.random。
- * rsa-oaep-encryption 的 OAEP 种子走 Fortuna，默认会退回 Math.random。
+ * 加密前注入 CSPRNG：
+ * - 若运行环境没有 crypto.getRandomValues，则临时挂载到 globalThis.crypto；
+ * - 若环境已提供只读的 globalThis.crypto，不覆盖（避免只读属性抛出 TypeError）；
+ * - 同时临时替换 Math.random，确保 Fortuna 回落 defaultSeedFile 时也全部使用安全随机字节。
  */
 async function withWxEntropy<T>(fn: () => T): Promise<T> {
-  const pool = await collectWxRandom(RANDOM_POOL_SIZE)
+  const pool = await collectEntropy(RANDOM_POOL_SIZE)
   let offset = 0
   const take = (n: number) => {
     if (offset + n > pool.length) {
@@ -49,26 +59,53 @@ async function withWxEntropy<T>(fn: () => T): Promise<T> {
     offset += n
     return slice
   }
+
   const holder = globalThis as typeof globalThis & CryptoHolder
-  const previousCrypto = holder.crypto
+  const hasNativeGetRandomValues = typeof holder.crypto?.getRandomValues === 'function'
+  let createdCrypto = false
+  let replacedGetRandomValues = false
+  const previousGetRandomValues = holder.crypto?.getRandomValues
   const previousMathRandom = Math.random
-  if (!holder.crypto) holder.crypto = {}
-  holder.crypto.getRandomValues = (array: ArrayBufferView) => {
-    const view = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
-    view.set(take(view.length))
-    return array
+
+  if (!hasNativeGetRandomValues) {
+    const polyfillGetRandomValues = (array: ArrayBufferView) => {
+      const view = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
+      view.set(take(view.length))
+      return array
+    }
+    try {
+      if (!holder.crypto) {
+        holder.crypto = { getRandomValues: polyfillGetRandomValues }
+        createdCrypto = true
+      } else {
+        holder.crypto.getRandomValues = polyfillGetRandomValues
+        replacedGetRandomValues = true
+      }
+    } catch {
+      // globalThis.crypto 为只读属性时跳过挂载，交由下方 Math.random 注入熵源
+    }
   }
+
   Math.random = () => {
     const bytes = take(4)
     const value = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0
     return value / 4294967296
   }
+
   try {
     return fn()
   } finally {
     Math.random = previousMathRandom
-    if (previousCrypto) holder.crypto = previousCrypto
-    else delete holder.crypto
+    try {
+      if (createdCrypto) {
+        delete holder.crypto
+      } else if (replacedGetRandomValues && holder.crypto) {
+        if (previousGetRandomValues) holder.crypto.getRandomValues = previousGetRandomValues
+        else delete holder.crypto.getRandomValues
+      }
+    } catch {
+      // 忽略只读属性清理异常
+    }
   }
 }
 
@@ -79,7 +116,7 @@ function utf8ToBinaryString(text: string): string {
 
 /** ArrayBuffer 转标准 Base64 */
 function bufferToBase64(buffer: ArrayBuffer): string {
-  if (typeof wx.arrayBufferToBase64 === 'function') {
+  if (typeof wx !== 'undefined' && typeof wx.arrayBufferToBase64 === 'function') {
     return wx.arrayBufferToBase64(buffer)
   }
   const bytes = new Uint8Array(buffer)
@@ -92,7 +129,7 @@ function bufferToBase64(buffer: ArrayBuffer): string {
 
 /**
  * 用当前登录公钥做 RSA-OAEP SHA-256 加密。
- * OAEP 种子必须来自 wx.getRandomValues，不得用未加种子的 Math.random。
+ * OAEP 种子必须来自 wx.getRandomValues（或原生 crypto.getRandomValues），不得用未加种子的 Math.random。
  */
 export async function encryptPassword(publicKeyPem: string, password: string): Promise<string> {
   return withWxEntropy(() => {

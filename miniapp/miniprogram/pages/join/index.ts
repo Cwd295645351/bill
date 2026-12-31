@@ -9,7 +9,7 @@ Page({
   prompted: false,
   data: {
     code: '',
-    name: '共享账本',
+    name: '账本',
     message: '',
     joined: false,
     needLogin: false,
@@ -19,7 +19,7 @@ Page({
   onLoad(query: Record<string, string>) {
     this.setData({
       code: query.code ? decodeURIComponent(query.code) : '',
-      name: query.name ? decodeURIComponent(query.name) : '共享账本'
+      name: query.name ? decodeURIComponent(query.name) : '账本'
     })
   },
 
